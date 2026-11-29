@@ -187,8 +187,12 @@ export function buildFallbackStack(
     };
   }
 
-  // 1. LiteLLM Proxy YAML with cooldown failover
-  const litellmEntries = selectedRoutes.map((route) => {
+  const directApiRoutes = selectedRoutes.filter(
+    (route) => providersConfig[route.offering.provider_slug]?.access_mode !== 'harness_only'
+  );
+
+  // 1. LiteLLM Proxy YAML with cooldown failover (Direct API providers only)
+  const litellmEntries = directApiRoutes.map((route) => {
     const keyCfg = getEffectiveApiKeyConfig(route.offering.provider_slug, route.envVar);
     return `  - model_name: free-${options.task}
     litellm_params:
@@ -197,18 +201,26 @@ export function buildFallbackStack(
       api_key: ${keyCfg.litellm}`;
   });
 
-  const litellmCode = `model_list:
+  const litellmCode =
+    litellmEntries.length > 0
+      ? `model_list:
 ${litellmEntries.join('\n')}
 
 router_settings:
   routing_strategy: simple-shuffle
   num_retries: 3
   allowed_fails: 1
-  cooldown_time: 60`;
+  cooldown_time: 60`
+      : `# Select at least one Direct API provider (OpenRouter, Groq, Google, etc.) for LiteLLM failover.`;
 
-  // 2. OpenCode strict JSON config
+  // 2. OpenCode strict JSON config (allows OpenCode Zen + Direct API, excludes Kilo Gateway)
+  const openCodeEligibleRoutes = selectedRoutes.filter(
+    (route) => route.offering.provider_slug !== 'kilo'
+  );
+  const openCodeSourceRoutes =
+    openCodeEligibleRoutes.length > 0 ? openCodeEligibleRoutes : selectedRoutes;
   const openCodeProviders: Record<string, unknown> = {};
-  for (const route of selectedRoutes) {
+  for (const route of openCodeSourceRoutes) {
     const slug = route.offering.provider_slug;
     const keyCfg = getEffectiveApiKeyConfig(slug, route.envVar);
     if (slug === 'google') {
@@ -239,20 +251,22 @@ router_settings:
     }
   }
 
-  const primaryRoute = selectedRoutes[0]!;
+  const primaryOpenCodeRoute = openCodeSourceRoutes[0]!;
+  const openCodeSmallRoute =
+    openCodeSourceRoutes.find((r) => r !== primaryOpenCodeRoute) ?? primaryOpenCodeRoute;
   const openCodeObj = {
     $schema: 'https://opencode.ai/config.json',
     provider: openCodeProviders,
-    model: `${primaryRoute.offering.provider_slug}/${primaryRoute.offering.provider_model_id}`,
-    ...(smallRoute
+    model: `${primaryOpenCodeRoute.offering.provider_slug}/${primaryOpenCodeRoute.offering.provider_model_id}`,
+    ...(openCodeSmallRoute
       ? {
-          small_model: `${smallRoute.offering.provider_slug}/${smallRoute.offering.provider_model_id}`,
+          small_model: `${openCodeSmallRoute.offering.provider_slug}/${openCodeSmallRoute.offering.provider_model_id}`,
         }
       : {}),
   };
 
-  // 3. TypeScript + OpenRouter failover array
-  const openRouterRoutes = selectedRoutes.filter((r) => r.offering.provider_slug === 'openrouter');
+  // 3. TypeScript + OpenRouter failover array (Direct API providers only)
+  const openRouterRoutes = directApiRoutes.filter((r) => r.offering.provider_slug === 'openrouter');
   const openRouterBlock =
     openRouterRoutes.length > 0
       ? `// OpenRouter native fallback array:\nconst openRouterFallbackModels = ${JSON.stringify(
@@ -262,7 +276,7 @@ router_settings:
         )};\n\n`
       : '';
 
-  const tsRoutesLiteral = selectedRoutes
+  const tsRoutesLiteral = directApiRoutes
     .filter((r) => r.offering.provider_slug !== 'google' || r.baseUrl.includes('v1beta'))
     .map((r) => {
       const keyCfg = getEffectiveApiKeyConfig(r.offering.provider_slug, r.envVar);
@@ -274,7 +288,9 @@ router_settings:
     })
     .join(',\n');
 
-  const tsCode = `import OpenAI from "openai";
+  const tsCode =
+    directApiRoutes.length > 0
+      ? `import OpenAI from "openai";
 
 ${openRouterBlock}const FREE_STACK = [
 ${tsRoutesLiteral}
@@ -297,7 +313,8 @@ export async function runWithFreeFallback(prompt: string): Promise<string> {
     }
   }
   throw new Error("All free-tier stack routes exhausted");
-}`;
+}`
+      : `// Select at least one Direct API provider (OpenRouter, Groq, Google, etc.) for TS SDK failover.`;
 
   // 4. Local FreeBench Failover Proxy
   const proxyTask =
@@ -327,7 +344,7 @@ npx tsx bin/freebench.ts proxy ${proxyFlags.join(' ')}
   // 5. .env.example
   const seenEnv = new Set<string>();
   const envLines: string[] = [];
-  for (const route of selectedRoutes) {
+  for (const route of directApiRoutes) {
     if (route.offering.provider_slug === 'pollinations') continue;
     if (seenEnv.has(route.envVar)) continue;
     seenEnv.add(route.envVar);

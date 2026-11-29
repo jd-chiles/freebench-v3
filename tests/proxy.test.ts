@@ -266,19 +266,41 @@ describe('local failover proxy', () => {
     }
   });
 
-  it('includes Local Proxy tab in buildFallbackStack', () => {
-    const stack = buildFallbackStack([makeModel({})], {
-      ownedProviders: ['groq'],
-      task: 'agentic',
-      alwaysFreeOnly: true,
-      zeroTrainingOnly: true,
-      minContext: 32_768,
-    });
+  it('includes Local Proxy tab in buildFallbackStack and excludes harness-only providers from direct API configs', () => {
+    const stack = buildFallbackStack(
+      [
+        makeModel({
+          providers: [
+            makeOffering({ provider_slug: 'groq', provider_model_id: 'llama-3.3-70b-versatile' }),
+            makeOffering({ provider_slug: 'kilo', provider_model_id: 'kilo/free-model' }),
+            makeOffering({ provider_slug: 'opencode', provider_model_id: 'opencode/free-model' }),
+          ],
+        }),
+      ],
+      {
+        ownedProviders: ['groq', 'kilo', 'opencode'],
+        task: 'agentic',
+        alwaysFreeOnly: true,
+        directApiOnly: false,
+        zeroTrainingOnly: true,
+        minContext: 32_768,
+      }
+    );
     const proxyCfg = stack.configs.find((c) => c.id === 'freebench-proxy');
     expect(proxyCfg).toBeDefined();
     expect(proxyCfg?.code).toContain('bin/freebench.ts proxy');
     expect(proxyCfg?.code).toContain('--task=agentic-coding');
     expect(proxyCfg?.code).toContain('--always-free');
     expect(proxyCfg?.code).toContain('--zero-training');
+    expect(proxyCfg?.code).not.toContain('kilo');
+    expect(proxyCfg?.code).not.toContain('opencode');
+
+    const litellmCfg = stack.configs.find((c) => c.id === 'litellm')?.code ?? '';
+    expect(litellmCfg).not.toContain('kilo/free-model');
+    expect(litellmCfg).not.toContain('opencode/free-model');
+
+    const tsCfg = stack.configs.find((c) => c.id === 'openrouter-ts')?.code ?? '';
+    expect(tsCfg).not.toContain('kilo/free-model');
+    expect(tsCfg).not.toContain('opencode/free-model');
   });
 });

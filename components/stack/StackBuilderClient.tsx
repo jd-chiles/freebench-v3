@@ -42,10 +42,12 @@ export function StackBuilderClient({ models }: StackBuilderClientProps) {
   const providersConfig = getProvidersConfig();
   const allSlugs = Object.keys(providersConfig) as ProviderSlug[];
 
-  const [ownedProviders, setOwnedProviders] = useState<ProviderSlug[]>([...KEYLESS_PROVIDERS]);
+  const [ownedProviders, setOwnedProviders] = useState<ProviderSlug[]>(() =>
+    KEYLESS_PROVIDERS.filter((slug) => providersConfig[slug]?.access_mode !== 'harness_only')
+  );
   const [task, setTask] = useState<SortCategory>('agentic');
   const [alwaysFreeOnly, setAlwaysFreeOnly] = useState(true);
-  const [directApiOnly, setDirectApiOnly] = useState(false);
+  const [directApiOnly, setDirectApiOnly] = useState(true);
   const [zeroTrainingOnly, setZeroTrainingOnly] = useState(false);
   const [minContext, setMinContext] = useState(32_768);
   const [activeConfigId, setActiveConfigId] =
