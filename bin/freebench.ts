@@ -1,7 +1,12 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
 import { filterApiModels, selectBestRoute } from '../lib/api/router';
-import type { LeaderboardModel } from '../lib/supabase/types';
+import { parseEnvFile } from '../lib/keys/manager';
+import { createFreeBenchProxyServer } from '../lib/proxy/server';
+import { detectConfiguredProviders } from '../lib/proxy/upstream';
+import type { LeaderboardModel, ProviderSlug } from '../lib/supabase/types';
 
 function loadOfflineModels(): LeaderboardModel[] {
   const seedUrl = new URL('../data/seed-snapshot.json', import.meta.url);
@@ -9,11 +14,20 @@ function loadOfflineModels(): LeaderboardModel[] {
   return parsed.models;
 }
 
-async function loadModels(offline: boolean): Promise<{ models: LeaderboardModel[]; source: string }> {
-  if (offline) {
-    return { models: loadOfflineModels(), source: 'seed-snapshot' };
+function loadLocalEnvFiles(): void {
+  for (const filename of ['.env.local', '.env']) {
+    const filePath = path.resolve(process.cwd(), filename);
+    if (!existsSync(filePath)) continue;
+    const parsed = parseEnvFile(readFileSync(filePath, 'utf8'));
+    for (const [key, value] of Object.entries(parsed)) {
+      if (!process.env[key] && value) {
+        process.env[key] = value;
+      }
+    }
   }
+}
 
+async function fetchRemoteModels(): Promise<{ models: LeaderboardModel[]; source: string } | null> {
   const baseUrl = (process.env.FREEBENCH_API_URL?.trim() || 'https://freebench.org').replace(
     /\/$/,
     ''
@@ -32,12 +46,139 @@ async function loadModels(offline: boolean): Promise<{ models: LeaderboardModel[
   } finally {
     clearTimeout(timeout);
   }
+  return null;
+}
 
+async function loadModels(offline: boolean): Promise<{ models: LeaderboardModel[]; source: string }> {
+  if (offline) {
+    return { models: loadOfflineModels(), source: 'seed-snapshot' };
+  }
+  const remote = await fetchRemoteModels();
+  if (remote) return remote;
   return { models: loadOfflineModels(), source: 'seed-snapshot' };
+}
+
+function printProxyHelp(): void {
+  process.stdout.write(`Usage: freebench proxy [options]
+
+Start a local OpenAI-compatible HTTP failover proxy powered by live FreeBench rankings.
+
+Options:
+  --port=<n>             Port to bind (default: 4141)
+  --host=<addr>          Host to bind (default: 127.0.0.1)
+  --task=<task>          Default task for freebench/auto (default: agentic-coding)
+  --always-free          Restrict routes to recurring always-free tiers only
+  --zero-training        Restrict routes to zero-training providers only
+  --tools                Require tool/function-calling support
+  --min-context=<n>      Minimum context window (e.g. 128000)
+  --provider=<a,b>       Comma-separated provider slugs to allow
+  --offline              Use bundled seed snapshot instead of fetching freebench.org
+  --help                 Show this help message
+`);
+}
+
+async function runProxyCommand(args: string[]): Promise<void> {
+  if (args.includes('--help') || args.includes('-h')) {
+    printProxyHelp();
+    return;
+  }
+
+  loadLocalEnvFiles();
+
+  let port = 4141;
+  let host = '127.0.0.1';
+  let defaultTask = 'agentic-coding';
+  let alwaysFreeOnly = false;
+  let zeroTrainingOnly = false;
+  let toolsOnly = false;
+  let minContext = 0;
+  let offline = false;
+  let providerFilter: ProviderSlug[] | null = null;
+
+  for (const arg of args) {
+    if (arg === 'proxy') continue;
+    if (arg === '--always-free') alwaysFreeOnly = true;
+    else if (arg === '--zero-training') zeroTrainingOnly = true;
+    else if (arg === '--tools') toolsOnly = true;
+    else if (arg === '--offline') offline = true;
+    else if (arg.startsWith('--port=')) {
+      const n = Number(arg.slice('--port='.length));
+      if (Number.isFinite(n) && n > 0 && n < 65536) port = Math.floor(n);
+    } else if (arg.startsWith('--host=')) {
+      host = arg.slice('--host='.length).trim() || host;
+    } else if (arg.startsWith('--task=')) {
+      defaultTask = arg.slice('--task='.length).trim() || defaultTask;
+    } else if (arg.startsWith('--min-context=')) {
+      const n = Number(arg.slice('--min-context='.length));
+      if (Number.isFinite(n) && n >= 0) minContext = Math.floor(n);
+    } else if (arg.startsWith('--provider=')) {
+      providerFilter = arg
+        .slice('--provider='.length)
+        .split(',')
+        .map((s) => s.trim() as ProviderSlug)
+        .filter(Boolean);
+    }
+  }
+
+  const detected = detectConfiguredProviders(process.env);
+  const configuredProviders = providerFilter
+    ? detected.filter((slug) => providerFilter.includes(slug))
+    : detected;
+
+  const { models, source } = await loadModels(offline);
+
+  const proxy = createFreeBenchProxyServer({
+    models,
+    catalogSource: source,
+    configuredProviders,
+    defaultTask,
+    alwaysFreeOnly,
+    zeroTrainingOnly,
+    toolsOnly,
+    minContext,
+    host,
+    port,
+    onLog: (line) => process.stdout.write(`${line}\n`),
+    refreshCatalog: offline ? undefined : fetchRemoteModels,
+  });
+
+  const info = await proxy.start();
+  const routes = proxy.getRoutes('freebench/auto');
+
+  process.stdout.write(`\nFreeBench Local Failover Proxy running at ${info.baseUrl}\n`);
+  process.stdout.write(`  Catalog:   ${source} (${models.length} models)\n`);
+  process.stdout.write(`  Providers: ${configuredProviders.join(', ') || 'none'}\n`);
+  process.stdout.write(`  Task:      ${defaultTask} (model: freebench/auto)\n`);
+  if (routes.length > 0) {
+    process.stdout.write('\nTop failover chain:\n');
+    for (const [idx, r] of routes.slice(0, 5).entries()) {
+      process.stdout.write(
+        `  ${idx + 1}. ${r.displayName} -> ${r.offering.provider_slug}:${r.offering.provider_model_id}\n`
+      );
+    }
+  } else {
+    process.stdout.write(
+      '\nWarning: No matching routes found. Add provider API keys to .env.local or relax filters.\n'
+    );
+  }
+  process.stdout.write(
+    `\nPoint Cursor / Cline / OpenAI SDK to:\n  baseURL: "${info.baseUrl}"\n  apiKey:  "freebench-local"\n  model:   "freebench/auto"\n\nPress Ctrl+C to stop.\n`
+  );
+
+  const shutdown = () => {
+    void proxy.stop().finally(() => process.exit(0));
+  };
+  process.once('SIGINT', shutdown);
+  process.once('SIGTERM', shutdown);
 }
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
+  if (args[0] === 'proxy') {
+    await runProxyCommand(args);
+    return;
+  }
+
   let command: 'best' | 'route' = 'route';
   let task = 'agentic-coding';
   let jsonOutput = false;

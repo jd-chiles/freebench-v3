@@ -1,0 +1,415 @@
+import http, { type IncomingMessage, type ServerResponse } from 'node:http';
+import {
+  buildProxyRouteChain,
+  CooldownTracker,
+  VIRTUAL_MODEL_TASKS,
+  type ProxyRouteCandidate,
+} from '@/lib/proxy/cooldown';
+import { buildUpstreamChatRequest } from '@/lib/proxy/upstream';
+import type { LeaderboardModel, ProviderSlug } from '@/lib/supabase/types';
+
+export interface ProxyServerOptions {
+  models: LeaderboardModel[];
+  catalogSource: string;
+  configuredProviders: ProviderSlug[];
+  defaultTask?: string;
+  alwaysFreeOnly?: boolean;
+  zeroTrainingOnly?: boolean;
+  toolsOnly?: boolean;
+  minContext?: number;
+  host?: string;
+  port?: number;
+  maxFailovers?: number;
+  requestTimeoutMs?: number;
+  refreshIntervalMs?: number;
+  env?: Record<string, string | undefined>;
+  fetchFn?: typeof fetch;
+  now?: () => number;
+  onLog?: (line: string) => void;
+  refreshCatalog?: () => Promise<{ models: LeaderboardModel[]; source: string } | null>;
+}
+
+export interface ProxyServerStats {
+  totalRequests: number;
+  succeededRequests: number;
+  failedRequests: number;
+  failovers: number;
+  startedAt: string;
+}
+
+export interface FreeBenchProxyInstance {
+  server: http.Server;
+  start: () => Promise<{ host: string; port: number; baseUrl: string }>;
+  stop: () => Promise<void>;
+  getStats: () => ProxyServerStats;
+  getRoutes: (requestedModel?: string) => ProxyRouteCandidate[];
+}
+
+const MAX_BODY_BYTES = 10 * 1024 * 1024;
+const CORS_HEADERS: Record<string, string> = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+};
+
+function sendJson(
+  res: ServerResponse,
+  status: number,
+  payload: unknown,
+  extraHeaders: Record<string, string> = {}
+): void {
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    ...CORS_HEADERS,
+    ...extraHeaders,
+  });
+  res.end(JSON.stringify(payload));
+}
+
+async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
+  const chunks: Buffer[] = [];
+  let totalBytes = 0;
+
+  for await (const chunk of req) {
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    totalBytes += buf.length;
+    if (totalBytes > MAX_BODY_BYTES) {
+      throw new Error('Request payload exceeds 10MB limit');
+    }
+    chunks.push(buf);
+  }
+
+  const raw = Buffer.concat(chunks).toString('utf8').trim();
+  if (!raw) {
+    throw new Error('Empty JSON request body');
+  }
+  const parsed = JSON.parse(raw) as unknown;
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('Request body must be a JSON object');
+  }
+  return parsed as Record<string, unknown>;
+}
+
+/**
+ * Creates an OpenAI-compatible local HTTP failover proxy server backed by FreeBench rankings
+ * and automatic HTTP 429/5xx cooldown rotation.
+ */
+export function createFreeBenchProxyServer(
+  options: ProxyServerOptions
+): FreeBenchProxyInstance {
+  let activeModels = options.models;
+  let catalogSource = options.catalogSource;
+  const host = options.host ?? '127.0.0.1';
+  const port = options.port ?? 4141;
+  const defaultTask = options.defaultTask ?? 'agentic-coding';
+  const maxFailovers = Math.max(1, options.maxFailovers ?? 6);
+  const requestTimeoutMs = Math.max(1000, options.requestTimeoutMs ?? 45_000);
+  const refreshIntervalMs = options.refreshIntervalMs ?? 15 * 60_000;
+  const env = options.env ?? process.env;
+  const fetchFn = options.fetchFn ?? fetch;
+  const cooldowns = new CooldownTracker(options.now);
+
+  const stats: ProxyServerStats = {
+    totalRequests: 0,
+    succeededRequests: 0,
+    failedRequests: 0,
+    failovers: 0,
+    startedAt: new Date().toISOString(),
+  };
+
+  function getRoutes(requestedModel?: string): ProxyRouteCandidate[] {
+    return buildProxyRouteChain(
+      activeModels,
+      {
+        requestedModel,
+        defaultTask,
+        configuredProviders: options.configuredProviders,
+        alwaysFreeOnly: options.alwaysFreeOnly,
+        zeroTrainingOnly: options.zeroTrainingOnly,
+        toolsOnly: options.toolsOnly,
+        minContext: options.minContext,
+      },
+      cooldowns
+    );
+  }
+
+  async function handleChatCompletions(
+    req: IncomingMessage,
+    res: ServerResponse
+  ): Promise<void> {
+    stats.totalRequests += 1;
+    let body: Record<string, unknown>;
+
+    try {
+      body = await readJsonBody(req);
+    } catch (error) {
+      stats.failedRequests += 1;
+      sendJson(res, 400, {
+        error: {
+          message: error instanceof Error ? error.message : 'Invalid JSON request body',
+          type: 'invalid_request_error',
+        },
+      });
+      return;
+    }
+
+    if (!Array.isArray(body.messages) || body.messages.length === 0) {
+      stats.failedRequests += 1;
+      sendJson(res, 400, {
+        error: {
+          message: "'messages' must be a non-empty array",
+          type: 'invalid_request_error',
+        },
+      });
+      return;
+    }
+
+    const requestedModel = typeof body.model === 'string' ? body.model : 'freebench/auto';
+    const chain = getRoutes(requestedModel);
+    if (chain.length === 0) {
+      stats.failedRequests += 1;
+      sendJson(res, 503, {
+        error: {
+          message:
+            'No free-tier direct API routes match your configured providers and constraints.',
+          type: 'freebench_no_routes',
+        },
+      });
+      return;
+    }
+
+    const candidates = chain.slice(0, maxFailovers);
+    const attempts: Array<{ provider: string; model: string; status: number; detail: string }> =
+      [];
+
+    for (let idx = 0; idx < candidates.length; idx += 1) {
+      const candidate = candidates[idx]!;
+      if (idx > 0) stats.failovers += 1;
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), requestTimeoutMs);
+
+      try {
+        const upstream = buildUpstreamChatRequest(candidate.offering, body, env);
+        const upstreamRes = await fetchFn(upstream.url, {
+          method: 'POST',
+          headers: upstream.headers,
+          body: upstream.body,
+          signal: controller.signal,
+        });
+
+        if (!upstreamRes.ok) {
+          const errText = (await upstreamRes.text().catch(() => ''))
+            .slice(0, 240)
+            .replace(/\s+/g, ' ')
+            .trim();
+          const cooldownMs = cooldowns.markFailure(
+            candidate.offering.provider_slug,
+            candidate.offering.provider_model_id,
+            upstreamRes.status,
+            upstreamRes.headers.get('retry-after'),
+            errText
+          );
+          attempts.push({
+            provider: candidate.offering.provider_slug,
+            model: candidate.offering.provider_model_id,
+            status: upstreamRes.status,
+            detail: errText || upstreamRes.statusText,
+          });
+          options.onLog?.(
+            `[failover] ${candidate.offering.provider_slug}:${candidate.offering.provider_model_id} -> HTTP ${upstreamRes.status} (cooldown ${Math.round(cooldownMs / 1000)}s)`
+          );
+          continue;
+        }
+
+        const contentType =
+          upstreamRes.headers.get('content-type') ??
+          (body.stream === true ? 'text/event-stream; charset=utf-8' : 'application/json');
+
+        res.writeHead(200, {
+          'Content-Type': contentType,
+          ...CORS_HEADERS,
+          'X-FreeBench-Provider': candidate.offering.provider_slug,
+          'X-FreeBench-Model': candidate.offering.provider_model_id,
+          'X-FreeBench-Canonical-Id': candidate.canonicalId,
+          'X-FreeBench-Failovers': String(idx),
+        });
+
+        const isStreaming =
+          body.stream === true || contentType.toLowerCase().includes('text/event-stream');
+
+        if (isStreaming && upstreamRes.body) {
+          const reader = upstreamRes.body.getReader();
+          const abortOnClose = () => {
+            void reader.cancel().catch(() => {});
+          };
+          req.on('close', abortOnClose);
+          try {
+            while (true) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              if (value) {
+                res.write(Buffer.from(value));
+              }
+            }
+          } finally {
+            req.off('close', abortOnClose);
+            res.end();
+          }
+        } else {
+          const buf = Buffer.from(await upstreamRes.arrayBuffer());
+          res.end(buf);
+        }
+
+        stats.succeededRequests += 1;
+        options.onLog?.(
+          `[200] ${requestedModel} -> ${candidate.offering.provider_slug}:${candidate.offering.provider_model_id}${idx > 0 ? ` (after ${idx} failover${idx === 1 ? '' : 's'})` : ''}`
+        );
+        return;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        cooldowns.markFailure(
+          candidate.offering.provider_slug,
+          candidate.offering.provider_model_id,
+          503,
+          null,
+          message,
+          message
+        );
+        attempts.push({
+          provider: candidate.offering.provider_slug,
+          model: candidate.offering.provider_model_id,
+          status: 503,
+          detail: message,
+        });
+        options.onLog?.(
+          `[failover] ${candidate.offering.provider_slug}:${candidate.offering.provider_model_id} -> ${message}`
+        );
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    stats.failedRequests += 1;
+    const allRateLimited = attempts.length > 0 && attempts.every((a) => a.status === 429);
+    sendJson(res, allRateLimited ? 429 : 502, {
+      error: {
+        message: 'All configured free-tier upstream routes failed or are rate-limited.',
+        type: 'freebench_proxy_error',
+        attempts,
+      },
+    });
+  }
+
+  const server = http.createServer((req, res) => {
+    const urlPath = (req.url ?? '/').split('?')[0];
+
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, CORS_HEADERS);
+      res.end();
+      return;
+    }
+
+    if (req.method === 'GET' && urlPath === '/health') {
+      sendJson(res, 200, {
+        status: 'ok',
+        catalog_source: catalogSource,
+        default_task: defaultTask,
+        active_providers: options.configuredProviders,
+        active_cooldowns: cooldowns.getActiveCooldowns(),
+        stats,
+      });
+      return;
+    }
+
+    if (req.method === 'GET' && (urlPath === '/v1/models' || urlPath === '/models')) {
+      const created = Math.floor(Date.now() / 1000);
+      const virtualEntries = Object.keys(VIRTUAL_MODEL_TASKS).map((id) => ({
+        id,
+        object: 'model',
+        created,
+        owned_by: 'freebench',
+      }));
+      const seen = new Set<string>(Object.keys(VIRTUAL_MODEL_TASKS));
+      const concreteEntries = getRoutes('freebench/auto')
+        .filter((c) => {
+          const id = `freebench/${c.canonicalId}`;
+          if (seen.has(id)) return false;
+          seen.add(id);
+          return true;
+        })
+        .slice(0, 25)
+        .map((c) => ({
+          id: `freebench/${c.canonicalId}`,
+          object: 'model',
+          created,
+          owned_by: c.offering.provider_slug,
+        }));
+
+      sendJson(res, 200, {
+        object: 'list',
+        data: [...virtualEntries, ...concreteEntries],
+      });
+      return;
+    }
+
+    if (
+      req.method === 'POST' &&
+      (urlPath === '/v1/chat/completions' || urlPath === '/chat/completions')
+    ) {
+      void handleChatCompletions(req, res);
+      return;
+    }
+
+    sendJson(res, 404, {
+      error: {
+        message: `Unsupported endpoint: ${req.method} ${urlPath}`,
+        type: 'invalid_request_error',
+      },
+    });
+  });
+
+  let refreshTimer: ReturnType<typeof setInterval> | null = null;
+
+  return {
+    server,
+    start: () =>
+      new Promise((resolve, reject) => {
+        server.once('error', reject);
+        server.listen(port, host, () => {
+          server.off('error', reject);
+          const addr = server.address();
+          const boundPort = typeof addr === 'object' && addr ? addr.port : port;
+          if (options.refreshCatalog && refreshIntervalMs > 0) {
+            refreshTimer = setInterval(() => {
+              void options.refreshCatalog?.().then((next) => {
+                if (next && next.models.length > 0) {
+                  activeModels = next.models;
+                  catalogSource = next.source;
+                }
+              }).catch(() => {});
+            }, refreshIntervalMs);
+            refreshTimer.unref();
+          }
+          resolve({
+            host,
+            port: boundPort,
+            baseUrl: `http://${host}:${boundPort}/v1`,
+          });
+        });
+      }),
+    stop: () =>
+      new Promise((resolve, reject) => {
+        if (refreshTimer) {
+          clearInterval(refreshTimer);
+          refreshTimer = null;
+        }
+        server.close((err) => {
+          if (err) reject(err);
+          else resolve();
+        });
+      }),
+    getStats: () => ({ ...stats }),
+    getRoutes,
+  };
+}

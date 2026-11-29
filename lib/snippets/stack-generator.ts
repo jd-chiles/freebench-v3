@@ -31,7 +31,7 @@ export interface StackRoute {
 }
 
 export interface GeneratedStackConfig {
-  id: 'litellm' | 'opencode' | 'openrouter-ts' | 'env';
+  id: 'litellm' | 'opencode' | 'openrouter-ts' | 'freebench-proxy' | 'env';
   label: string;
   filename: string;
   language: string;
@@ -299,7 +299,32 @@ export async function runWithFreeFallback(prompt: string): Promise<string> {
   throw new Error("All free-tier stack routes exhausted");
 }`;
 
-  // 4. .env.example
+  // 4. Local FreeBench Failover Proxy
+  const proxyTask =
+    options.task === 'agentic'
+      ? 'agentic-coding'
+      : options.task === 'tools'
+        ? 'tool-calling'
+        : options.task;
+  const proxyFlags: string[] = [`--task=${proxyTask}`];
+  if (options.alwaysFreeOnly) proxyFlags.push('--always-free');
+  if (options.zeroTrainingOnly) proxyFlags.push('--zero-training');
+  if (options.minContext > 0) proxyFlags.push(`--min-context=${options.minContext}`);
+  const directOwned = options.ownedProviders.filter(
+    (p) => providersConfig[p]?.access_mode !== 'harness_only'
+  );
+  if (directOwned.length > 0) {
+    proxyFlags.push(`--provider=${directOwned.join(',')}`);
+  }
+  const proxyCode = `# Start a zero-config local OpenAI-compatible 429-failover proxy
+npx tsx bin/freebench.ts proxy ${proxyFlags.join(' ')}
+
+# Then point Cursor, Cline, OpenCode, or OpenAI SDK to:
+#   Base URL: http://127.0.0.1:4141/v1
+#   API Key:  freebench-local
+#   Model:    freebench/auto`;
+
+  // 5. .env.example
   const seenEnv = new Set<string>();
   const envLines: string[] = [];
   for (const route of selectedRoutes) {
@@ -339,6 +364,13 @@ export async function runWithFreeFallback(prompt: string): Promise<string> {
         filename: 'free-stack.ts',
         language: 'typescript',
         code: tsCode,
+      },
+      {
+        id: 'freebench-proxy',
+        label: 'Local Proxy',
+        filename: 'freebench-proxy.sh',
+        language: 'bash',
+        code: proxyCode,
       },
       {
         id: 'env',
