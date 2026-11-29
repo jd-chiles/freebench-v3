@@ -419,6 +419,11 @@ async function main(): Promise<void> {
 
     for (const offering of offerings) {
       if (attempts >= maxAttempts) break;
+      const remainingMs = maxDurationMs - (Date.now() - startedAt);
+      if (remainingMs < 60_000) {
+        out(`\nSoft time budget reached (${flags.maxMinutes}m); stopping cleanly.`);
+        break;
+      }
       attempts += 1;
 
       out(
@@ -431,7 +436,11 @@ async function main(): Promise<void> {
           provider_model_id: offering.provider_model_id,
         },
         suite,
-        { seedTag: flags.seedTag, delayMs: flags.delayMs }
+        {
+          seedTag: flags.seedTag,
+          delayMs: flags.delayMs,
+          maxDurationMs: Math.min(8 * 60_000, remainingMs),
+        }
       );
 
       if (summary.aborted) {

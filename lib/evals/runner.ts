@@ -372,6 +372,7 @@ export async function evaluateModel(
     delayMs?: number;
     env?: Record<string, string | undefined>;
     timeoutMs?: number;
+    maxDurationMs?: number;
   }
 ): Promise<ModelEvalSummary> {
   const baseDelay = options.delayMs ?? 400;
@@ -388,6 +389,8 @@ export async function evaluateModel(
   const delayMs = Math.max(baseDelay, providerMinDelay);
   const env = options.env ?? process.env;
   const timeoutMs = options.timeoutMs ?? 45_000;
+  const evalStartedAt = Date.now();
+  const maxDurationMs = options.maxDurationMs;
   const promptResults: PromptRunResult[] = [];
   const latencies: number[] = [];
   let consecutiveErrors = 0;
@@ -395,6 +398,11 @@ export async function evaluateModel(
   let abortReason: string | undefined;
 
   for (let i = 0; i < suite.length; i += 1) {
+    if (maxDurationMs && maxDurationMs > 0 && Date.now() - evalStartedAt >= maxDurationMs) {
+      aborted = true;
+      abortReason = 'Per-model time budget exceeded';
+      break;
+    }
     const prompt = suite[i]!;
     if (i > 0 && delayMs > 0) {
       await sleep(delayMs);

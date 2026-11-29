@@ -194,4 +194,26 @@ describe('FB-Eval v2 Frontier Suite, Multi-Turn, Sandbox & Correlation', () => {
     expect(parseRetryAfterMs(new Headers(), '', 3)).toBe(24000);
     expect(parseRetryAfterMs(new Headers(), '', 5)).toBe(45000);
   });
+
+  it('aborts cleanly when per-model maxDurationMs budget is exceeded', async () => {
+    const suite = buildEvalSuite('2026-11').slice(0, 3);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        await new Promise((r) => setTimeout(r, 15));
+        return new Response(
+          JSON.stringify({ choices: [{ message: { content: suite[0]!.referenceAnswer } }] }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      })
+    );
+
+    const summary = await evaluateModel(
+      { canonical_id: 'slow-model', provider_slug: 'groq', provider_model_id: 'slow' },
+      suite,
+      { seedTag: '2026-11', delayMs: 0, maxDurationMs: 5, env: { GROQ_API_KEY: 'test-key' } }
+    );
+    expect(summary.aborted).toBe(true);
+    expect(summary.abortReason).toContain('Per-model time budget exceeded');
+  });
 });
