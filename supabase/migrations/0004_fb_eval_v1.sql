@@ -122,13 +122,6 @@ select
   m.freebench_score,
   m.agentic_coding_score,
   m.benchmark_coverage,
-  m.fb_eval_score,
-  m.fb_eval_coding,
-  m.fb_eval_tools,
-  m.fb_eval_if,
-  m.fb_eval_reasoning,
-  m.fb_eval_version,
-  m.fb_eval_measured_at,
   m.updated_at,
   count(pa.id) filter (where pa.is_available = true)::integer as active_provider_count,
   coalesce(
@@ -163,7 +156,14 @@ select
       order by (pa.tier_type = 'trial_credit') asc, pa.trains_on_data asc, pa.provider_slug asc
     ) filter (where pa.is_available = true),
     '[]'::jsonb
-  ) as providers
+  ) as providers,
+  m.fb_eval_score,
+  m.fb_eval_coding,
+  m.fb_eval_tools,
+  m.fb_eval_if,
+  m.fb_eval_reasoning,
+  m.fb_eval_version,
+  m.fb_eval_measured_at
 from public.models m
 left join public.provider_availability pa
   on pa.canonical_id = m.canonical_id
