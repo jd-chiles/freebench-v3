@@ -8,6 +8,7 @@ import { getSupabaseAnonClient } from '@/lib/supabase/client';
 import type {
   AccessMode,
   AvailabilityEventRecord,
+  EvalRunRecord,
   FreeTierType,
   LeaderboardModel,
   ProviderSlug,
@@ -509,6 +510,64 @@ export async function getStatusPageData() {
     return await getStatusPageDataCached();
   } catch {
     return fetchStatusPageDataUncached();
+  }
+}
+
+async function fetchEvalRunsUncached(limit = 50): Promise<EvalRunRecord[]> {
+  const supabase = getSupabaseAnonClient();
+  if (!supabase) return [];
+
+  try {
+    const { data, error } = await supabase
+      .from('eval_runs')
+      .select('*')
+      .order('evaluated_at', { ascending: false })
+      .limit(limit);
+    if (error) return [];
+    return (data ?? []) as EvalRunRecord[];
+  } catch {
+    return [];
+  }
+}
+
+const getEvalRunsCached = unstable_cache(
+  async (limit: number) => fetchEvalRunsUncached(limit),
+  ['freebench-eval-runs'],
+  { tags: ['leaderboard'], revalidate: 3600 }
+);
+
+/**
+ * Fetches recent FB-Eval v2 evaluation runs from Supabase with prompt-level results.
+ */
+export async function getEvalRuns(limit = 50): Promise<EvalRunRecord[]> {
+  try {
+    return await getEvalRunsCached(limit);
+  } catch {
+    return fetchEvalRunsUncached(limit);
+  }
+}
+
+/**
+ * Fetches the latest FB-Eval v2 run (including prompt_results) for a single model.
+ */
+export async function getLatestEvalRunForModel(
+  canonicalId: string
+): Promise<EvalRunRecord | null> {
+  const supabase = getSupabaseAnonClient();
+  if (!supabase) return null;
+
+  try {
+    const { data, error } = await supabase
+      .from('eval_runs')
+      .select('*')
+      .eq('canonical_id', canonicalId)
+      .order('evaluated_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (error || !data) return null;
+    return data as EvalRunRecord;
+  } catch {
+    return null;
   }
 }
 

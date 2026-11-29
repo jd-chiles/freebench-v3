@@ -26,3 +26,7 @@ coverage/
 
 # Supabase CLI temp metadata
 supabase/.temp/
+
+# Built publishable CLI package artifacts
+packages/cli/dist/
+packages/cli/data/

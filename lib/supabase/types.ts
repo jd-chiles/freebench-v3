@@ -138,3 +138,32 @@ export interface PulseItemRecord {
   published_at: string;
   fetched_at?: string;
 }
+
+export interface EvalPromptResultRecord {
+  promptId: string;
+  pillar: 'coding' | 'tools' | 'if' | 'reasoning';
+  passed: boolean;
+  score: number;
+  latencyMs: number;
+  detail: string;
+  error?: string;
+}
+
+export interface EvalRunRecord {
+  id: number;
+  canonical_id: string;
+  provider_slug: string;
+  provider_model_id: string;
+  suite_version: string;
+  seed_tag: string;
+  overall_score: number;
+  coding_score: number;
+  tools_score: number;
+  if_score: number;
+  reasoning_score: number;
+  passed_count: number;
+  total_count: number;
+  avg_latency_ms: number | null;
+  prompt_results: EvalPromptResultRecord[];
+  evaluated_at: string;
+}

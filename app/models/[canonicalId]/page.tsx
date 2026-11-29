@@ -1,17 +1,32 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, ExternalLink, Eye, GitCompare, ShieldAlert, ShieldCheck, Wrench } from 'lucide-react';
+import {
+  ArrowLeft,
+  Compass,
+  ExternalLink,
+  Eye,
+  GitCompare,
+  ShieldAlert,
+  ShieldCheck,
+  Wrench,
+} from 'lucide-react';
 import { CopyButton } from '@/components/CopyButton';
 import { EndpointHealthBadge } from '@/components/EndpointHealthBadge';
+import { PromptBreakdownToggle } from '@/components/eval/PromptBreakdownToggle';
 import { JsonLd } from '@/components/JsonLd';
 import { PaidEscapeHatchCard } from '@/components/PaidEscapeHatchCard';
 import { ResetCountdown } from '@/components/ResetCountdown';
 import { ScoreBar } from '@/components/ScoreBar';
 import { SessionViabilityBadge } from '@/components/SessionViabilityBadge';
 import { SnippetPanel } from '@/components/SnippetPanel';
-import { getModelById } from '@/lib/data/queries';
+import { getLatestEvalRunForModel, getModelById } from '@/lib/data/queries';
 import { formatContextWindow, formatRelativeTime, formatScore } from '@/lib/format';
+import {
+  getPrimaryLimitsSummary,
+  getUnrankedReason,
+  isRankedModel,
+} from '@/lib/leaderboard/display';
 import {
   computeSessionViability,
   formatCompactNumber,
@@ -54,8 +69,10 @@ export default async function ModelDetailPage({
   const { model, latestSync } = await getModelById(canonicalId);
   if (!model) notFound();
 
+  const latestEvalRun = await getLatestEvalRunForModel(model.canonical_id);
   const providersConfig = getProvidersConfig();
   const sortedProviders = sortProviderOfferings(model.providers);
+  const bestProvider = sortedProviders[0];
   const siteUrl = getSiteUrl();
 
   const appJsonLd = {
@@ -132,73 +149,187 @@ export default async function ModelDetailPage({
           </div>
         </div>
 
-        {/* Metrics Grid */}
-        <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3">
-            <div className="text-[11px] text-zinc-400">FreeBench Composite</div>
-            <div className="mt-1">
-              <ScoreBar value={model.freebench_score} accent="emerald" />
-            </div>
-          </div>
-          <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3">
-            <div className="text-[11px] text-zinc-400">Agentic Coding</div>
-            <div className="mt-1">
-              <ScoreBar value={model.agentic_coding_score} accent="cyan" />
-            </div>
-          </div>
-          <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3">
-            <div className="text-[11px] text-zinc-400">LiveBench Global</div>
-            <div className="mt-1">
-              <ScoreBar value={model.livebench_global} accent="cyan" />
-            </div>
-          </div>
-          <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3">
-            <div className="text-[11px] text-zinc-400">BFCL Tool Use</div>
-            <div className="mt-1">
-              <ScoreBar value={model.bfcl_overall} accent="amber" />
-            </div>
-          </div>
-          <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3">
-            <div className="text-[11px] text-zinc-400">Epoch ECI</div>
-            <div className="mt-1 font-mono text-sm font-semibold text-zinc-100">
-              {formatScore(model.eci_score)}
-            </div>
-          </div>
-          <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3">
-            <div className="text-[11px] text-zinc-400">LiveBench Coding</div>
-            <div className="mt-1 font-mono text-sm font-semibold text-zinc-100">
-              {formatScore(model.livebench_coding)}
-            </div>
-          </div>
-          <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3">
-            <div className="text-[11px] text-zinc-400">LiveBench Reasoning</div>
-            <div className="mt-1 font-mono text-sm font-semibold text-zinc-100">
-              {formatScore(model.livebench_reasoning)}
-            </div>
-          </div>
-          <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3">
-            <div className="text-[11px] text-zinc-400">LiveBench Math</div>
-            <div className="mt-1 font-mono text-sm font-semibold text-zinc-100">
-              {formatScore(model.livebench_math)}
-            </div>
-          </div>
-          {typeof model.swebench_verified === 'number' ? (
-            <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3">
-              <div className="text-[11px] text-zinc-400">SWE-bench Verified</div>
-              <div className="mt-1 font-mono text-sm font-semibold text-zinc-100">
-                {formatScore(model.swebench_verified)}%
+        {/* Best Free Route Quick-Use Card */}
+        {bestProvider ? (
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3.5">
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono text-[10px] uppercase tracking-wider text-emerald-400">
+                  Best Free Route
+                </span>
+                <span className="text-xs font-semibold text-zinc-100">
+                  {providersConfig[bestProvider.provider_slug].display_name}
+                </span>
+                <SessionViabilityBadge
+                  viability={computeSessionViability(bestProvider)}
+                  compact
+                />
+              </div>
+              <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-zinc-300">
+                <code className="max-w-[260px] truncate rounded bg-zinc-950 px-1.5 py-0.5 text-zinc-200">
+                  {bestProvider.provider_model_id}
+                </code>
+                <CopyButton text={bestProvider.provider_model_id} label="Copy ID" />
+                <span className="text-zinc-400">· {getPrimaryLimitsSummary(bestProvider)}</span>
               </div>
             </div>
-          ) : null}
-          {typeof model.aider_polyglot === 'number' ? (
-            <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3">
-              <div className="text-[11px] text-zinc-400">Aider Polyglot</div>
-              <div className="mt-1 font-mono text-sm font-semibold text-zinc-100">
-                {formatScore(model.aider_polyglot)}%
+            <a
+              href={bestProvider.signup_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-medium text-emerald-200 hover:bg-emerald-500/25"
+            >
+              <span>API Key</span>
+              <ExternalLink className="h-3 w-3" />
+            </a>
+          </div>
+        ) : null}
+
+        {/* Metrics Grid / Unranked Callout */}
+        {!isRankedModel(model) ? (
+          <div className="mt-5 space-y-3">
+            <div className="flex items-start gap-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-100">
+              <Compass className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
+              <div className="space-y-1">
+                <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-amber-300">
+                  {getUnrankedReason(model).badge}
+                </div>
+                <p className="text-zinc-200">{getUnrankedReason(model).detail}</p>
               </div>
             </div>
-          ) : null}
-        </div>
+          </div>
+        ) : (
+          <div className="mt-6 space-y-3">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {model.freebench_score !== null ? (
+                <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3">
+                  <div className="text-[11px] text-zinc-400">FreeBench Composite</div>
+                  <div className="mt-1">
+                    <ScoreBar value={model.freebench_score} accent="emerald" />
+                  </div>
+                </div>
+              ) : null}
+              {model.agentic_coding_score !== null ? (
+                <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3">
+                  <div className="text-[11px] text-zinc-400">Agentic Coding</div>
+                  <div className="mt-1">
+                    <ScoreBar value={model.agentic_coding_score} accent="cyan" />
+                  </div>
+                </div>
+              ) : null}
+              {model.livebench_global !== null ? (
+                <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3">
+                  <div className="text-[11px] text-zinc-400">LiveBench Global</div>
+                  <div className="mt-1">
+                    <ScoreBar value={model.livebench_global} accent="cyan" />
+                  </div>
+                </div>
+              ) : null}
+              {model.bfcl_overall !== null ? (
+                <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3">
+                  <div className="text-[11px] text-zinc-400">BFCL Tool Use</div>
+                  <div className="mt-1">
+                    <ScoreBar value={model.bfcl_overall} accent="amber" />
+                  </div>
+                </div>
+              ) : null}
+              {model.eci_score !== null ? (
+                <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3">
+                  <div className="text-[11px] text-zinc-400">Epoch ECI</div>
+                  <div className="mt-1 font-mono text-sm font-semibold text-zinc-100">
+                    {formatScore(model.eci_score)}
+                  </div>
+                </div>
+              ) : null}
+              {model.livebench_coding !== null ? (
+                <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3">
+                  <div className="text-[11px] text-zinc-400">LiveBench Coding</div>
+                  <div className="mt-1 font-mono text-sm font-semibold text-zinc-100">
+                    {formatScore(model.livebench_coding)}
+                  </div>
+                </div>
+              ) : null}
+              {model.livebench_reasoning !== null ? (
+                <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3">
+                  <div className="text-[11px] text-zinc-400">LiveBench Reasoning</div>
+                  <div className="mt-1 font-mono text-sm font-semibold text-zinc-100">
+                    {formatScore(model.livebench_reasoning)}
+                  </div>
+                </div>
+              ) : null}
+              {model.livebench_math !== null ? (
+                <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3">
+                  <div className="text-[11px] text-zinc-400">LiveBench Math</div>
+                  <div className="mt-1 font-mono text-sm font-semibold text-zinc-100">
+                    {formatScore(model.livebench_math)}
+                  </div>
+                </div>
+              ) : null}
+              {typeof model.swebench_verified === 'number' ? (
+                <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3">
+                  <div className="text-[11px] text-zinc-400">SWE-bench Verified</div>
+                  <div className="mt-1 font-mono text-sm font-semibold text-zinc-100">
+                    {formatScore(model.swebench_verified)}%
+                  </div>
+                </div>
+              ) : null}
+              {typeof model.aider_polyglot === 'number' ? (
+                <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3">
+                  <div className="text-[11px] text-zinc-400">Aider Polyglot</div>
+                  <div className="mt-1 font-mono text-sm font-semibold text-zinc-100">
+                    {formatScore(model.aider_polyglot)}%
+                  </div>
+                </div>
+              ) : null}
+            </div>
+
+            {model.benchmark_coverage < 3 ? (
+              <p className="font-mono text-[11px] text-zinc-400">
+                Awaiting:{' '}
+                {[
+                  model.eci_score === null ? 'Epoch ECI' : null,
+                  model.livebench_global === null ? 'LiveBench' : null,
+                  model.bfcl_overall === null ? 'BFCL' : null,
+                ]
+                  .filter(Boolean)
+                  .join(', ')}
+              </p>
+            ) : null}
+          </div>
+        )}
+
+        {/* FB-Eval v2 Card (shown for both ranked and unranked models when scored) */}
+        {typeof model.fb_eval_score === 'number' ? (
+          <div className="mt-4 rounded-xl border border-violet-500/30 bg-violet-500/10 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-xs font-semibold text-violet-200">
+                  FB-Eval {model.fb_eval_version ?? 'v2'} (Deterministic Self-Eval)
+                </span>
+                <Link
+                  href="/eval"
+                  className="font-mono text-[11px] text-violet-300 hover:underline"
+                >
+                  Explorer →
+                </Link>
+              </div>
+              <span className="font-mono text-base font-bold text-violet-100">
+                {model.fb_eval_score.toFixed(1)}
+              </span>
+            </div>
+            <div className="mt-1.5 font-mono text-xs text-zinc-300">
+              Code {formatScore(model.fb_eval_coding)} · Tools {formatScore(model.fb_eval_tools)} ·
+              IFEval {formatScore(model.fb_eval_if)} · Logic {formatScore(model.fb_eval_reasoning)}
+            </div>
+            {latestEvalRun && Array.isArray(latestEvalRun.prompt_results) ? (
+              <PromptBreakdownToggle
+                results={latestEvalRun.prompt_results}
+                passedCount={latestEvalRun.passed_count}
+                totalCount={latestEvalRun.total_count}
+              />
+            ) : null}
+          </div>
+        ) : null}
       </section>
 
       {/* Free Providers Table */}
