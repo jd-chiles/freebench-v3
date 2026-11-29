@@ -2,15 +2,15 @@
   {
     "slug": "kilo-code",
     "name": "Kilo Code (Always-Free Models)",
-    "access_mode": "harness_only",
+    "access_mode": "direct_api",
     "harness_name": "Kilo Code",
     "tier_type": "always_free",
-    "tier_label": "Always Free · Harness-Only",
-    "target_agents": ["Kilo Code", "VS Code", "JetBrains"],
-    "highlights": "Ongoing zero-cost coding models built right into Kilo Code with zero subscription required plus seamless Kilo Gateway :free routing.",
-    "limits_note": "Ongoing free coding models inside Kilo Code",
+    "tier_label": "Always Free · Direct API",
+    "target_agents": ["Kilo Code", "VS Code", "JetBrains", "Any OpenAI SDK"],
+    "highlights": "Ongoing zero-cost coding models via Kilo Gateway :free routing — works both inside Kilo Code and directly over HTTP without an API key.",
+    "limits_note": "200 RPH anonymous on :free models (optional KILO_API_KEY)",
     "url": "https://kilocode.ai/",
-    "signup_note": "Install the Kilo Code extension and select a built-in free model — no credit card required.",
+    "signup_note": "Call https://api.kilo.ai/api/gateway/chat/completions anonymously on :free models or install the Kilo Code extension — no credit card required.",
     "direct_api_provider_slug": "kilo"
   },
   {

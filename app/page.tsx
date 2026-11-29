@@ -1,11 +1,11 @@
 import { Suspense } from 'react';
 import Link from 'next/link';
-import { ArrowRight, Layers, Radio, ShieldCheck, Sparkles, Terminal } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Radio, ShieldCheck, Sparkles, Terminal, Trophy } from 'lucide-react';
 import { JsonLd } from '@/components/JsonLd';
 import { SponsorSlot } from '@/components/SponsorSlot';
 import { LeaderboardClient } from '@/components/leaderboard/LeaderboardClient';
 import { getLeaderboardData, TASK_DEFINITIONS } from '@/lib/data/queries';
-import { formatContextWindow, formatRelativeTime } from '@/lib/format';
+import { formatRelativeTime } from '@/lib/format';
 import { sortProviderOfferings } from '@/lib/providers/limits';
 import { getProvidersConfig } from '@/lib/providers/types';
 import { getSiteUrl } from '@/lib/site';
@@ -35,11 +35,8 @@ export default async function HomePage() {
   const alwaysFreeRanked = [...models]
     .filter((m) => m.providers.some((p) => p.tier_type === 'always_free'))
     .sort((a, b) => (b.freebench_score ?? -1) - (a.freebench_score ?? -1));
-  const topModel =
-    alwaysFreeRanked.find((m) => m.benchmark_coverage >= 2) ??
-    alwaysFreeRanked[0] ??
-    models[0];
-  const topModelProvider = topModel ? pickBestAlwaysFreeProvider(topModel) : undefined;
+  const topOverall = alwaysFreeRanked[0] ?? models[0];
+  const topOverallProvider = topOverall ? pickBestAlwaysFreeProvider(topOverall) : undefined;
 
   const agenticRanked = [...models]
     .filter(
@@ -52,30 +49,17 @@ export default async function HomePage() {
     agenticRanked.find((m) => m.benchmark_coverage >= 2) ?? agenticRanked[0];
   const topAgenticProvider = topAgentic ? pickBestAlwaysFreeProvider(topAgentic) : undefined;
 
-  const longContextRanked = [...models]
-    .filter(
-      (m) =>
-        (m.context_window ?? 0) >= 1_000_000 &&
-        m.providers.some((p) => p.tier_type === 'always_free')
-    )
-    .sort(
-      (a, b) =>
-        (b.freebench_score ?? -1) - (a.freebench_score ?? -1) ||
-        (b.context_window ?? 0) - (a.context_window ?? 0)
-    );
-  const topLongContext = longContextRanked[0];
-  const topLongContextProvider = topLongContext
-    ? pickBestAlwaysFreeProvider(topLongContext)
-    : undefined;
-
   const zeroTrainingRanked = [...models]
     .filter((m) => m.providers.some((p) => p.tier_type === 'always_free' && !p.trains_on_data))
     .sort((a, b) => (b.freebench_score ?? -1) - (a.freebench_score ?? -1));
-  const topZeroTraining =
-    zeroTrainingRanked.find((m) => m.benchmark_coverage >= 2) ?? zeroTrainingRanked[0];
+  const topZeroTraining = zeroTrainingRanked[0];
   const topZeroTrainingProvider = topZeroTraining
     ? sortedZeroTrainingProvider(topZeroTraining)
     : undefined;
+
+  const topVerified =
+    alwaysFreeRanked.find((m) => m.benchmark_coverage >= 2) ?? alwaysFreeRanked[0];
+  const topVerifiedProvider = topVerified ? pickBestAlwaysFreeProvider(topVerified) : undefined;
 
   const latestPulseItem = recentPulse[0];
   const siteUrl = getSiteUrl();
@@ -143,21 +127,22 @@ export default async function HomePage() {
 
           {/* 10-Second Instant Answer Cards */}
           <div className="grid grid-cols-2 gap-2.5">
-            {topModel ? (
+            {topOverall ? (
               <Link
-                href={`/models/${encodeURIComponent(topModel.canonical_id)}`}
+                href={`/models/${encodeURIComponent(topOverall.canonical_id)}`}
                 className="rounded-lg border border-zinc-800 bg-zinc-900/75 p-3 transition-colors hover:border-emerald-500/50"
               >
-                <div className="font-mono text-[10px] uppercase tracking-wider text-emerald-400">
-                  #1 Always-Free
+                <div className="flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-emerald-400">
+                  <Trophy className="h-3 w-3" />
+                  <span>#1 Overall Score</span>
                 </div>
                 <div className="mt-0.5 truncate text-sm font-semibold text-zinc-100">
-                  {topModel.display_name}
+                  {topOverall.display_name}
                 </div>
                 <div className="mt-0.5 truncate font-mono text-[11px] text-zinc-400">
-                  {topModel.freebench_score?.toFixed(1) ?? '—'} ·{' '}
-                  {topModelProvider
-                    ? providersConfig[topModelProvider.provider_slug].display_name.replace(
+                  {topOverall.freebench_score?.toFixed(1) ?? '—'} ·{' '}
+                  {topOverallProvider
+                    ? providersConfig[topOverallProvider.provider_slug].display_name.replace(
                         ' (Free)',
                         ''
                       )
@@ -190,30 +175,6 @@ export default async function HomePage() {
               </Link>
             ) : null}
 
-            {topLongContext ? (
-              <Link
-                href={`/models/${encodeURIComponent(topLongContext.canonical_id)}`}
-                className="rounded-lg border border-zinc-800 bg-zinc-900/75 p-3 transition-colors hover:border-violet-500/50"
-              >
-                <div className="flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-violet-400">
-                  <Layers className="h-3 w-3" />
-                  <span>#1 1M+ Context</span>
-                </div>
-                <div className="mt-0.5 truncate text-sm font-semibold text-zinc-100">
-                  {topLongContext.display_name}
-                </div>
-                <div className="mt-0.5 truncate font-mono text-[11px] text-zinc-400">
-                  {formatContextWindow(topLongContext.context_window)} ·{' '}
-                  {topLongContextProvider
-                    ? providersConfig[topLongContextProvider.provider_slug].display_name.replace(
-                        ' (Free)',
-                        ''
-                      )
-                    : 'Live'}
-                </div>
-              </Link>
-            ) : null}
-
             {topZeroTraining ? (
               <Link
                 href={`/models/${encodeURIComponent(topZeroTraining.canonical_id)}`}
@@ -230,6 +191,30 @@ export default async function HomePage() {
                   {topZeroTraining.freebench_score?.toFixed(1) ?? 'Unranked'} ·{' '}
                   {topZeroTrainingProvider
                     ? providersConfig[topZeroTrainingProvider.provider_slug].display_name.replace(
+                        ' (Free)',
+                        ''
+                      )
+                    : 'Live'}
+                </div>
+              </Link>
+            ) : null}
+
+            {topVerified ? (
+              <Link
+                href={`/models/${encodeURIComponent(topVerified.canonical_id)}`}
+                className="rounded-lg border border-zinc-800 bg-zinc-900/75 p-3 transition-colors hover:border-violet-500/50"
+              >
+                <div className="flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-violet-400">
+                  <CheckCircle2 className="h-3 w-3" />
+                  <span>#1 Verified Free</span>
+                </div>
+                <div className="mt-0.5 truncate text-sm font-semibold text-zinc-100">
+                  {topVerified.display_name}
+                </div>
+                <div className="mt-0.5 truncate font-mono text-[11px] text-zinc-400">
+                  {topVerified.freebench_score?.toFixed(1) ?? '—'} ·{' '}
+                  {topVerifiedProvider
+                    ? providersConfig[topVerifiedProvider.provider_slug].display_name.replace(
                         ' (Free)',
                         ''
                       )

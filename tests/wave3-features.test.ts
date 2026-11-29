@@ -75,7 +75,7 @@ describe('Wave 3 Canary Probes, Router API, MCP, Stack Pins & Escape Hatch', () 
     expect(route.fallbacks.length).toBeGreaterThan(0);
 
     const cfg = getProvidersConfig();
-    expect(cfg.kilo.access_mode).toBe('harness_only');
+    expect(cfg.kilo.access_mode).toBe('direct_api');
     expect(cfg.opencode.access_mode).toBe('harness_only');
     expect(cfg.openrouter.access_mode).toBe('direct_api');
     expect(cfg.groq.access_mode).toBe('direct_api');

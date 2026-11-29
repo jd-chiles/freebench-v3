@@ -18,7 +18,7 @@ FreeBench continuously tracks free developer endpoints across **15 providers**, 
 
 ## Quickstart: Local 429 Failover Proxy
 
-1. **Add 2+ free Direct API keys to `.env.local`** (Pollinations works anonymously; Groq, Google AI Studio, OpenRouter, Cerebras, NVIDIA NIM, Mistral, etc. give deep failover):
+1. **Add 2+ free Direct API keys to `.env.local`** (Pollinations and Kilo Gateway `:free` models work anonymously; Groq, Google AI Studio, OpenRouter, Cerebras, NVIDIA NIM, Mistral, etc. give deep failover):
    ```bash
    npm install
    npm run keys:wizard

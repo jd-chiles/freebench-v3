@@ -179,8 +179,9 @@ export default async function LocalProxyPage() {
               <CopyButton text="npm run keys:wizard" label="Copy wizard" />
             </div>
             <p className="text-xs text-zinc-400">
-              Pollinations works anonymously out of the box, and adding free keys for Groq, Google
-              AI Studio, OpenRouter, Cerebras, or NVIDIA NIM gives you deep 429 failover. Run{' '}
+              Pollinations and Kilo Gateway (<code className="font-mono">:free</code> models) work
+              anonymously out of the box, and adding free keys for Groq, Google AI Studio,
+              OpenRouter, Cerebras, or NVIDIA NIM gives you deep 429 failover. Run{' '}
               <code className="rounded bg-zinc-950 px-1.5 py-0.5 font-mono text-zinc-200">
                 npm run keys:wizard
               </code>{' '}
@@ -317,8 +318,8 @@ export default async function LocalProxyPage() {
             <li className="flex items-start gap-2">
               <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
               <span>
-                <strong>Direct APIs only:</strong> Automatically excludes harness-only tiers (Kilo
-                Gateway, OpenCode Zen) and falls back to the bundled snapshot if offline.
+                <strong>Direct APIs only:</strong> Automatically excludes harness-only tiers
+                (OpenCode Zen) and falls back to the bundled snapshot if offline.
               </span>
             </li>
           </ul>

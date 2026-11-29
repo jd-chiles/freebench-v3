@@ -22,7 +22,7 @@ export function detectConfiguredProviders(
     const cfg = providersConfig[slug];
     if (!cfg || cfg.access_mode === 'harness_only') continue;
 
-    if (slug === 'pollinations') {
+    if (slug === 'pollinations' || slug === 'kilo') {
       configured.push(slug);
       continue;
     }
@@ -78,6 +78,11 @@ export function buildUpstreamChatRequest(
   } else if (offering.provider_slug === 'pollinations') {
     url = 'https://text.pollinations.ai/openai';
     const optionalKey = env.POLLINATIONS_API_KEY?.trim();
+    if (optionalKey) {
+      headers.Authorization = `Bearer ${optionalKey}`;
+    }
+  } else if (offering.provider_slug === 'kilo') {
+    const optionalKey = env.KILO_API_KEY?.trim();
     if (optionalKey) {
       headers.Authorization = `Bearer ${optionalKey}`;
     }

@@ -182,7 +182,11 @@ function buildCompletionRequest(
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   };
-  if (target.provider_slug !== 'pollinations') {
+  if (target.provider_slug === 'pollinations' || target.provider_slug === 'kilo') {
+    if (apiKey) {
+      headers.Authorization = `Bearer ${apiKey}`;
+    }
+  } else {
     if (!apiKey) {
       throw new Error(`Missing ${cfg.env_var}`);
     }

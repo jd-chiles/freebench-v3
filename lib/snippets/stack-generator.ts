@@ -76,6 +76,13 @@ function getEffectiveApiKeyConfig(
       tsExpr: '"pollinations"',
     };
   }
+  if (slug === 'kilo') {
+    return {
+      opencode: '{env:KILO_API_KEY}',
+      litellm: 'os.environ/KILO_API_KEY',
+      tsExpr: 'process.env.KILO_API_KEY ?? "ANONYMOUS"',
+    };
+  }
   return {
     opencode: `{env:${envVar}}`,
     litellm: `os.environ/${envVar}`,
@@ -213,12 +220,8 @@ router_settings:
   cooldown_time: 60`
       : `# Select at least one Direct API provider (OpenRouter, Groq, Google, etc.) for LiteLLM failover.`;
 
-  // 2. OpenCode strict JSON config (allows OpenCode Zen + Direct API, excludes Kilo Gateway)
-  const openCodeEligibleRoutes = selectedRoutes.filter(
-    (route) => route.offering.provider_slug !== 'kilo'
-  );
-  const openCodeSourceRoutes =
-    openCodeEligibleRoutes.length > 0 ? openCodeEligibleRoutes : selectedRoutes;
+  // 2. OpenCode strict JSON config (allows OpenCode Zen + Direct API including Kilo Gateway)
+  const openCodeSourceRoutes = selectedRoutes;
   const openCodeProviders: Record<string, unknown> = {};
   for (const route of openCodeSourceRoutes) {
     const slug = route.offering.provider_slug;
@@ -345,7 +348,9 @@ npx tsx bin/freebench.ts proxy ${proxyFlags.join(' ')}
   const seenEnv = new Set<string>();
   const envLines: string[] = [];
   for (const route of directApiRoutes) {
-    if (route.offering.provider_slug === 'pollinations') continue;
+    if (route.offering.provider_slug === 'pollinations' || route.offering.provider_slug === 'kilo') {
+      continue;
+    }
     if (seenEnv.has(route.envVar)) continue;
     seenEnv.add(route.envVar);
     const cfg = providersConfig[route.offering.provider_slug];

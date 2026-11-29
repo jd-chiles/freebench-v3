@@ -60,21 +60,20 @@ function makeModel(overrides: Partial<LeaderboardModel>): LeaderboardModel {
 }
 
 describe('local failover proxy', () => {
-  it('detects direct API providers and excludes harness-only providers', () => {
+  it('detects direct API providers (including anonymous Pollinations & Kilo) and excludes harness-only providers', () => {
     const detected = detectConfiguredProviders({
       GROQ_API_KEY: 'gsk-123',
       OPENROUTER_API_KEY: 'or-123',
-      KILO_API_KEY: 'kilo-should-not-appear',
       OPENCODE_API_KEY: 'opencode-should-not-appear',
       CLOUDFLARE_ACCOUNT_ID: 'cf-acc',
       CLOUDFLARE_API_TOKEN: 'cf-tok',
     });
 
     expect(detected).toContain('pollinations');
+    expect(detected).toContain('kilo');
     expect(detected).toContain('groq');
     expect(detected).toContain('openrouter');
     expect(detected).toContain('cloudflare');
-    expect(detected).not.toContain('kilo');
     expect(detected).not.toContain('opencode');
   });
 
@@ -106,6 +105,14 @@ describe('local failover proxy', () => {
     );
     expect(orReq.headers['HTTP-Referer']).toBe('https://freebench.org');
     expect(orReq.headers['X-Title']).toBe('FreeBench Proxy');
+
+    const kiloAnonReq = buildUpstreamChatRequest(
+      makeOffering({ provider_slug: 'kilo', provider_model_id: 'minimax/minimax-m2.5:free' }),
+      { model: 'freebench/auto', messages: [{ role: 'user', content: 'hi' }] },
+      {}
+    );
+    expect(kiloAnonReq.url).toBe('https://api.kilo.ai/api/gateway/chat/completions');
+    expect(kiloAnonReq.headers.Authorization).toBeUndefined();
   });
 
   it('tracks 429 cooldowns and prioritizes healthy non-cooled routes', () => {
@@ -292,15 +299,15 @@ describe('local failover proxy', () => {
     expect(proxyCfg?.code).toContain('--task=agentic-coding');
     expect(proxyCfg?.code).toContain('--always-free');
     expect(proxyCfg?.code).toContain('--zero-training');
-    expect(proxyCfg?.code).not.toContain('kilo');
+    expect(proxyCfg?.code).toContain('kilo');
     expect(proxyCfg?.code).not.toContain('opencode');
 
     const litellmCfg = stack.configs.find((c) => c.id === 'litellm')?.code ?? '';
-    expect(litellmCfg).not.toContain('kilo/free-model');
+    expect(litellmCfg).toContain('kilo/free-model');
     expect(litellmCfg).not.toContain('opencode/free-model');
 
     const tsCfg = stack.configs.find((c) => c.id === 'openrouter-ts')?.code ?? '';
-    expect(tsCfg).not.toContain('kilo/free-model');
+    expect(tsCfg).toContain('kilo/free-model');
     expect(tsCfg).not.toContain('opencode/free-model');
   });
 });
