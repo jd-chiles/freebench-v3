@@ -7,9 +7,9 @@ import { getLeaderboardData } from '@/lib/data/queries';
 export const revalidate = 21600;
 
 export const metadata: Metadata = {
-  title: 'Free LLM Fallback Stack Builder (LiteLLM, OpenCode & OpenRouter)',
+  title: 'Free LLM Fallback Stack Builder (Local Proxy, LiteLLM & OpenCode)',
   description:
-    'Combine multiple zero-cost LLM providers into a self-healing failover stack with 429 cooldown routing for LiteLLM, OpenCode, and TypeScript.',
+    'Combine multiple zero-cost Direct API providers into a self-healing 429 failover stack for FreeBench Local Proxy, LiteLLM, OpenCode, and TypeScript.',
 };
 
 export default async function StackBuilderPage() {
@@ -25,6 +25,12 @@ export default async function StackBuilderPage() {
           <ArrowLeft className="h-3.5 w-3.5" />
           <span>Back to Leaderboard</span>
         </Link>
+        <Link
+          href="/proxy"
+          className="font-mono text-xs text-emerald-400 hover:underline"
+        >
+          How Local Proxy Works →
+        </Link>
       </div>
 
       <section className="space-y-2">
@@ -33,8 +39,11 @@ export default async function StackBuilderPage() {
         </h1>
         <p className="max-w-3xl text-sm text-zinc-400">
           One free provider rate-limits quickly during long coding loops. Select the free keys you
-          already have (or start with the 4 keyless endpoints) to generate a multi-provider 429
-          failover config you can paste straight into LiteLLM, OpenCode, or TypeScript.
+          already have (or start with keyless Direct APIs) to launch the{' '}
+          <Link href="/proxy" className="text-emerald-400 hover:underline">
+            FreeBench Local Proxy
+          </Link>{' '}
+          or export ready-to-paste failover configs for LiteLLM, OpenCode, and TypeScript.
         </p>
       </section>
 

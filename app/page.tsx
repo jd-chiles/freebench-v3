@@ -130,6 +130,15 @@ export default async function HomePage() {
               Verified free-tier APIs across {providerCount} providers ranked by Epoch AI,
               LiveBench, and BFCL — with one-click agent snippets and always-free filters.
             </p>
+            <div className="pt-1">
+              <Link
+                href="/proxy"
+                className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-3 py-1 font-mono text-[11px] font-medium text-emerald-300 transition-colors hover:border-emerald-400/60 hover:bg-emerald-500/15"
+              >
+                <span>Zero-config Local 429 Failover Proxy</span>
+                <ArrowRight className="h-3 w-3" />
+              </Link>
+            </div>
           </div>
 
           {/* 10-Second Instant Answer Cards */}

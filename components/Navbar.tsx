@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Activity, Cpu, GitCompare, Layers, Radio, Sparkles, Terminal } from 'lucide-react';
+import { Activity, Cpu, GitCompare, Layers, Radio, Shuffle, Sparkles, Terminal } from 'lucide-react';
 import { formatRelativeTime } from '@/lib/format';
 
 interface NavbarProps {
@@ -15,6 +15,7 @@ const NAV_LINKS = [
   { href: '/', label: 'Leaderboard', icon: Cpu },
   { href: '/best/agentic-coding', label: 'Agentic Coding', icon: Terminal },
   { href: '/stack', label: 'Stack Builder', icon: Layers },
+  { href: '/proxy', label: 'Local Proxy', icon: Shuffle },
   { href: '/compare', label: 'Compare', icon: GitCompare },
   { href: '/pulse', label: 'Model Pulse', icon: Radio },
   { href: '/changelog', label: 'Changelog', icon: Sparkles },

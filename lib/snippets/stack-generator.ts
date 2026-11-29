@@ -362,6 +362,13 @@ npx tsx bin/freebench.ts proxy ${proxyFlags.join(' ')}
     smallRoute,
     configs: [
       {
+        id: 'freebench-proxy',
+        label: 'Local Proxy',
+        filename: 'freebench-proxy.sh',
+        language: 'bash',
+        code: proxyCode,
+      },
+      {
         id: 'litellm',
         label: 'LiteLLM Proxy',
         filename: 'litellm_config.yaml',
@@ -381,13 +388,6 @@ npx tsx bin/freebench.ts proxy ${proxyFlags.join(' ')}
         filename: 'free-stack.ts',
         language: 'typescript',
         code: tsCode,
-      },
-      {
-        id: 'freebench-proxy',
-        label: 'Local Proxy',
-        filename: 'freebench-proxy.sh',
-        language: 'bash',
-        code: proxyCode,
       },
       {
         id: 'env',

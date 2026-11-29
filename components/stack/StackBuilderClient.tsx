@@ -51,7 +51,7 @@ export function StackBuilderClient({ models }: StackBuilderClientProps) {
   const [zeroTrainingOnly, setZeroTrainingOnly] = useState(false);
   const [minContext, setMinContext] = useState(32_768);
   const [activeConfigId, setActiveConfigId] =
-    useState<GeneratedStackConfig['id']>('litellm');
+    useState<GeneratedStackConfig['id']>('freebench-proxy');
 
   useEffect(() => {
     const saved = loadMyKeys();
@@ -386,6 +386,22 @@ export function StackBuilderClient({ models }: StackBuilderClientProps) {
                 </button>
               </div>
             </div>
+
+            {activeConfig.id === 'freebench-proxy' ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-500/25 bg-emerald-500/5 px-3 py-2 text-xs text-zinc-300">
+                <span>
+                  100% local on <code className="font-mono text-emerald-300">127.0.0.1:4141</code>{' '}
+                  · Keys never leave your machine · Auto-rotates on 429 using live FreeBench
+                  rankings &amp; canary health.
+                </span>
+                <Link
+                  href="/proxy"
+                  className="font-mono text-[11px] font-semibold text-emerald-400 hover:underline"
+                >
+                  How Local Proxy Works →
+                </Link>
+              </div>
+            ) : null}
 
             <pre className="max-h-96 overflow-auto rounded-lg border border-zinc-800 bg-zinc-950 p-3 font-mono text-xs leading-relaxed text-zinc-200">
               <code>{activeConfig.code}</code>
