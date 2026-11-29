@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Activity, Cpu, FlaskConical, GitCompare, Layers, Radio, Shuffle, Sparkles, Terminal } from 'lucide-react';
+import { Cpu, FlaskConical, GitCompare, Layers, Radio, Shuffle } from 'lucide-react';
 import { formatRelativeTime } from '@/lib/format';
 
 interface NavbarProps {
@@ -13,14 +13,11 @@ interface NavbarProps {
 
 const NAV_LINKS = [
   { href: '/', label: 'Leaderboard', icon: Cpu },
-  { href: '/best/agentic-coding', label: 'Agentic Coding', icon: Terminal },
-  { href: '/stack', label: 'Stack Builder', icon: Layers },
   { href: '/proxy', label: 'Local Proxy', icon: Shuffle },
+  { href: '/stack', label: 'Stack Builder', icon: Layers },
   { href: '/eval', label: 'FB-Eval', icon: FlaskConical },
   { href: '/compare', label: 'Compare', icon: GitCompare },
   { href: '/pulse', label: 'Model Pulse', icon: Radio },
-  { href: '/changelog', label: 'Changelog', icon: Sparkles },
-  { href: '/status', label: 'Sync Status', icon: Activity },
 ] as const;
 
 export function Navbar({ isDemoData, latestSyncAt, latestStatus }: NavbarProps) {

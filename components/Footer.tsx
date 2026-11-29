@@ -22,6 +22,18 @@ export function Footer() {
             independent Epoch AI, LiveBench, and BFCL evaluations.
           </p>
           <div className="flex flex-wrap gap-3 pt-1 font-mono text-[11px] text-zinc-500">
+            <Link href="/proxy" className="hover:text-zinc-300">
+              Local Proxy
+            </Link>
+            <Link href="/eval" className="hover:text-zinc-300">
+              FB-Eval
+            </Link>
+            <Link href="/changelog" className="hover:text-zinc-300">
+              Changelog
+            </Link>
+            <Link href="/status" className="hover:text-zinc-300">
+              Sync Status
+            </Link>
             <Link href="/feed.xml" className="hover:text-zinc-300">
               RSS Feed
             </Link>
