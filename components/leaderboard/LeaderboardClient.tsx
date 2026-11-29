@@ -250,6 +250,10 @@ export function LeaderboardClient({
       const aVal = a[sortKey] ?? null;
       const bVal = b[sortKey] ?? null;
       if (aVal === null && bVal === null) {
+        const aFb = typeof a.fb_eval_score === 'number' ? a.fb_eval_score : -1;
+        const bFb = typeof b.fb_eval_score === 'number' ? b.fb_eval_score : -1;
+        if (aFb !== bFb) return bFb - aFb;
+
         return (
           b.active_provider_count - a.active_provider_count ||
           (b.context_window ?? 0) - (a.context_window ?? 0) ||

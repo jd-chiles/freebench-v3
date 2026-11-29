@@ -136,9 +136,11 @@ function getCategoryScoreConfig(
 function ModelIdentityCell({
   model,
   showUnrankedBadge,
+  showInlineFbEval = true,
 }: {
   model: LeaderboardModel;
   showUnrankedBadge: boolean;
+  showInlineFbEval?: boolean;
 }) {
   const unranked = !isRankedModel(model);
   const reason = unranked ? getUnrankedReason(model) : null;
@@ -163,7 +165,7 @@ function ModelIdentityCell({
             {reason.badge}
           </span>
         ) : null}
-        {unranked && typeof model.fb_eval_score === 'number' ? (
+        {showInlineFbEval && unranked && typeof model.fb_eval_score === 'number' ? (
           <span
             title={`FB-Eval ${model.fb_eval_version ?? 'v1'} (Self-Eval): Code ${model.fb_eval_coding?.toFixed(0) ?? '—'} · Tools ${model.fb_eval_tools?.toFixed(0) ?? '—'} · IFEval ${model.fb_eval_if?.toFixed(0) ?? '—'} · Logic ${model.fb_eval_reasoning?.toFixed(0) ?? '—'}`}
             className="rounded border border-violet-500/35 bg-violet-500/15 px-1.5 py-0.5 font-mono text-[10px] font-medium text-violet-200"
@@ -546,6 +548,9 @@ export function LeaderboardTable({
 
                   {scope === 'unranked' ? (
                     <>
+                      <th className="px-3 py-3" aria-sort={getAriaSort('fb_eval_score')}>
+                        {renderSortHeader('FB-Eval', 'fb_eval_score')}
+                      </th>
                       <th className="px-3 py-3" aria-sort={getAriaSort('context_window')}>
                         {renderSortHeader('Specs & Context', 'context_window')}
                       </th>
@@ -681,11 +686,33 @@ export function LeaderboardTable({
                         <ModelIdentityCell
                           model={model}
                           showUnrankedBadge={scope !== 'ranked'}
+                          showInlineFbEval={scope !== 'unranked'}
                         />
                       </td>
 
                       {scope === 'unranked' ? (
                         <>
+                          <td className="px-3 py-3">
+                            {typeof model.fb_eval_score === 'number' ? (
+                              <div className="space-y-0.5">
+                                <span
+                                  title={`FB-Eval ${model.fb_eval_version ?? 'v1'} (Self-Eval): Code ${model.fb_eval_coding?.toFixed(0) ?? '—'} · Tools ${model.fb_eval_tools?.toFixed(0) ?? '—'} · IFEval ${model.fb_eval_if?.toFixed(0) ?? '—'} · Logic ${model.fb_eval_reasoning?.toFixed(0) ?? '—'}`}
+                                  className="inline-flex items-center rounded border border-violet-500/35 bg-violet-500/15 px-1.5 py-0.5 font-mono text-xs font-semibold tabular-nums text-violet-200"
+                                >
+                                  {model.fb_eval_score.toFixed(1)}
+                                </span>
+                                <div className="font-mono text-[10px] text-zinc-400">
+                                  C{model.fb_eval_coding?.toFixed(0) ?? '—'} · T
+                                  {model.fb_eval_tools?.toFixed(0) ?? '—'} · I
+                                  {model.fb_eval_if?.toFixed(0) ?? '—'} · L
+                                  {model.fb_eval_reasoning?.toFixed(0) ?? '—'}
+                                </div>
+                              </div>
+                            ) : (
+                              <span className="font-mono text-[11px] text-zinc-500">Queued</span>
+                            )}
+                          </td>
+
                           <td className="px-3 py-3">
                             <div className="flex flex-col gap-1">
                               <span className="font-mono text-xs font-semibold tabular-nums text-zinc-200">

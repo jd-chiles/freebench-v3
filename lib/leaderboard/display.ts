@@ -218,3 +218,32 @@ export function matchesLeaderboardScope(
   const ranked = isRankedModel(model);
   return scope === 'ranked' ? ranked : !ranked;
 }
+
+/**
+ * Filters to unscored models (`freebench_score == null && fb_eval_score == null`)
+ * and orders frontier/stealth models ahead of legacy LoRA or <16K-context models.
+ */
+export function prioritizeUnscoredModels(models: LeaderboardModel[]): LeaderboardModel[] {
+  return models
+    .filter((m) => m.freebench_score == null && m.fb_eval_score == null)
+    .sort((a, b) => {
+      const legacyDiff = (isLegacyOrTinyModel(a) ? 1 : 0) - (isLegacyOrTinyModel(b) ? 1 : 0);
+      if (legacyDiff !== 0) return legacyDiff;
+
+      const aStealth = getUnrankedReason(a).badge === 'Stealth / Preview' ? 0 : 1;
+      const bStealth = getUnrankedReason(b).badge === 'Stealth / Preview' ? 0 : 1;
+      if (aStealth !== bStealth) return aStealth - bStealth;
+
+      if (b.active_provider_count !== a.active_provider_count) {
+        return b.active_provider_count - a.active_provider_count;
+      }
+
+      const ctxDiff = (b.context_window ?? 0) - (a.context_window ?? 0);
+      if (ctxDiff !== 0) return ctxDiff;
+
+      const toolsDiff = (b.supports_tools ? 1 : 0) - (a.supports_tools ? 1 : 0);
+      if (toolsDiff !== 0) return toolsDiff;
+
+      return a.display_name.localeCompare(b.display_name);
+    });
+}

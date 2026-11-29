@@ -8,6 +8,7 @@ import { buildEvalSuite, getCurrentSeedTag } from '@/lib/evals/suite';
 import { FB_EVAL_SUITE_VERSION, type ModelEvalSummary } from '@/lib/evals/types';
 import { parseEnvFile } from '@/lib/keys/manager';
 import { shutdownLangfuseTracing } from '@/lib/evals/langfuse';
+import { prioritizeUnscoredModels } from '@/lib/leaderboard/display';
 import { getProvidersConfig } from '@/lib/providers/types';
 import { getSiteUrl } from '@/lib/site';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
@@ -346,8 +347,8 @@ async function main(): Promise<void> {
     targets.push(...selectStratifiedAnchors(models, flags.limit ?? 8, flags.providerFilter));
   } else {
     const maxTargets = flags.limit ?? 3;
-    for (const m of models) {
-      if (m.freebench_score != null || m.fb_eval_score != null) continue;
+    const prioritized = prioritizeUnscoredModels(models);
+    for (const m of prioritized) {
       const offering = pickBestOffering(m.providers, flags.providerFilter);
       if (!offering) continue;
       targets.push({ model: m, offering });

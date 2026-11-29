@@ -6,6 +6,7 @@ import {
   isLegacyOrTinyModel,
   isRankedModel,
   matchesLeaderboardScope,
+  prioritizeUnscoredModels,
 } from '@/lib/leaderboard/display';
 import {
   createDefaultFilters,
@@ -214,5 +215,49 @@ describe('leaderboard display helpers', () => {
       defaults
     );
     expect(qs).toBe('view=unranked&legacy=1');
+  });
+
+  it('prioritizes stealth and frontier unscored models ahead of legacy/tiny models', () => {
+    const legacy = makeModel({
+      canonical_id: 'allam-2-7b',
+      display_name: 'ALLaM 2 7B',
+      context_window: 4_096,
+      freebench_score: null,
+      fb_eval_score: null,
+      benchmark_coverage: 0,
+      active_provider_count: 1,
+    });
+    const frontier = makeModel({
+      canonical_id: 'qwen-3.5-coder',
+      display_name: 'Qwen 3.5 Coder',
+      context_window: 262_144,
+      freebench_score: null,
+      fb_eval_score: null,
+      benchmark_coverage: 0,
+      active_provider_count: 2,
+    });
+    const stealth = makeModel({
+      canonical_id: 'openrouter-aurora-alpha',
+      display_name: 'Aurora Alpha',
+      context_window: 128_000,
+      freebench_score: null,
+      fb_eval_score: null,
+      benchmark_coverage: 0,
+      active_provider_count: 1,
+      providers: [makeOffering({ provider_model_id: 'openrouter/aurora-alpha' })],
+    });
+    const alreadyScored = makeModel({
+      canonical_id: 'already-fb-eval',
+      freebench_score: null,
+      fb_eval_score: 65.0,
+      benchmark_coverage: 0,
+    });
+
+    const ordered = prioritizeUnscoredModels([legacy, alreadyScored, frontier, stealth]);
+    expect(ordered.map((m) => m.canonical_id)).toEqual([
+      'openrouter-aurora-alpha',
+      'qwen-3.5-coder',
+      'allam-2-7b',
+    ]);
   });
 });
