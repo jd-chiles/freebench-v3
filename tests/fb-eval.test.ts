@@ -3,6 +3,7 @@ import {
   computePearsonR,
   computeSpearmanRho,
   evaluateModel,
+  parseRetryAfterMs,
 } from '@/lib/evals/runner';
 import { runSandboxedJsTests } from '@/lib/evals/sandbox';
 import { buildEvalSuite } from '@/lib/evals/suite';
@@ -182,5 +183,15 @@ describe('FB-Eval v2 Frontier Suite, Multi-Turn, Sandbox & Correlation', () => {
     );
     expect(googleSummary.passedCount).toBe(2);
     expect(sawGeminiModelRole).toBe(true);
+  });
+
+  it('computes Retry-After header, body hints, and exponential backoff', () => {
+    expect(parseRetryAfterMs(new Headers({ 'retry-after': '5' }), '', 0)).toBe(5250);
+    expect(parseRetryAfterMs(new Headers(), 'Please try again in 2.5s.', 0)).toBe(2800);
+    expect(parseRetryAfterMs(new Headers(), '', 0)).toBe(3000);
+    expect(parseRetryAfterMs(new Headers(), '', 1)).toBe(6000);
+    expect(parseRetryAfterMs(new Headers(), '', 2)).toBe(12000);
+    expect(parseRetryAfterMs(new Headers(), '', 3)).toBe(24000);
+    expect(parseRetryAfterMs(new Headers(), '', 5)).toBe(45000);
   });
 });

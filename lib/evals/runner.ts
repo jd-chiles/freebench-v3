@@ -231,12 +231,20 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function parseRetryAfterMs(headers: Headers, bodyText: string = ''): number {
+/**
+ * Computes wait duration before retrying an HTTP 429/503 response, preferring
+ * `Retry-After` or `"try again in"` hints and falling back to exponential backoff.
+ */
+export function parseRetryAfterMs(
+  headers: Headers,
+  bodyText: string = '',
+  attempt: number = 0
+): number {
   const raw = headers.get('retry-after');
   if (raw) {
     const secs = Number(raw);
     if (Number.isFinite(secs) && secs > 0) {
-      return Math.min(35_000, Math.max(1000, Math.round(secs * 1000) + 250));
+      return Math.min(45_000, Math.max(1000, Math.round(secs * 1000) + 250));
     }
   }
   const bodyMatch = bodyText.match(/try again in\s+(\d+(?:\.\d+)?)\s*(ms|s)\b/i);
@@ -244,10 +252,10 @@ function parseRetryAfterMs(headers: Headers, bodyText: string = ''): number {
     const val = Number(bodyMatch[1]);
     if (Number.isFinite(val) && val > 0) {
       const ms = bodyMatch[2].toLowerCase() === 'ms' ? Math.round(val) : Math.round(val * 1000);
-      return Math.min(35_000, Math.max(1000, ms + 300));
+      return Math.min(45_000, Math.max(1000, ms + 300));
     }
   }
-  return 2000;
+  return Math.min(45_000, 3_000 * 2 ** Math.max(0, attempt));
 }
 
 /**
@@ -270,7 +278,7 @@ export async function callModelMessages(
     metadata: { providerSlug: target.provider_slug, ...traceMetadata },
   });
 
-  for (let attempt = 0; attempt < 4; attempt += 1) {
+  for (let attempt = 0; attempt < 5; attempt += 1) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     const startedAt = Date.now();
@@ -279,9 +287,9 @@ export async function callModelMessages(
       const res = await fetch(req.url, { ...req.init, signal: controller.signal });
       const latencyMs = Date.now() - startedAt;
 
-      if ((res.status === 429 || res.status === 503) && attempt < 3) {
+      if ((res.status === 429 || res.status === 503) && attempt < 4) {
         const bodyText = await res.text().catch(() => '');
-        const waitMs = parseRetryAfterMs(res.headers, bodyText);
+        const waitMs = parseRetryAfterMs(res.headers, bodyText, attempt);
         await sleep(waitMs);
         continue;
       }
@@ -370,11 +378,13 @@ export async function evaluateModel(
   const providerMinDelay =
     options.delayMs === 0
       ? 0
-      : target.provider_slug === 'groq'
-        ? 2500
-        : target.provider_slug === 'mistral'
-          ? 1200
-          : 0;
+      : target.provider_slug === 'mistral'
+        ? 3000
+        : target.provider_slug === 'groq' || target.provider_slug === 'openrouter'
+          ? 2500
+          : target.provider_slug === 'google' || target.provider_slug === 'nvidia'
+            ? 2000
+            : 0;
   const delayMs = Math.max(baseDelay, providerMinDelay);
   const env = options.env ?? process.env;
   const timeoutMs = options.timeoutMs ?? 45_000;

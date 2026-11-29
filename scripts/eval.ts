@@ -121,22 +121,34 @@ function hasEvalCredentials(slug: ProviderSlug): boolean {
   return Boolean(process.env[cfg.env_var]?.trim());
 }
 
-function pickBestOffering(
+function rankEligibleOfferings(
   offerings: ProviderOffering[],
-  providerFilter: ProviderSlug | null
-): ProviderOffering | null {
+  providerFilter: ProviderSlug | null,
+  excludedProviders?: ReadonlySet<ProviderSlug>
+): ProviderOffering[] {
   const eligible = offerings.filter((o) => {
     if (providerFilter && o.provider_slug !== providerFilter) return false;
+    if (excludedProviders?.has(o.provider_slug)) return false;
     return hasEvalCredentials(o.provider_slug);
   });
-  if (eligible.length === 0) return null;
 
   eligible.sort((a, b) => {
     const idxA = PREFERRED_EVAL_PROVIDERS.indexOf(a.provider_slug);
     const idxB = PREFERRED_EVAL_PROVIDERS.indexOf(b.provider_slug);
     return (idxA === -1 ? 99 : idxA) - (idxB === -1 ? 99 : idxB);
   });
-  return eligible[0] ?? null;
+  return eligible;
+}
+
+function pickBestOffering(
+  offerings: ProviderOffering[],
+  providerFilter: ProviderSlug | null
+): ProviderOffering | null {
+  return rankEligibleOfferings(offerings, providerFilter)[0] ?? null;
+}
+
+function isRateLimitAbort(reason?: string): boolean {
+  return Boolean(reason && /429|rate.?limit|quota/i.test(reason));
 }
 
 async function fetchLiveModels(): Promise<LeaderboardModel[]> {
@@ -330,39 +342,37 @@ async function main(): Promise<void> {
     return;
   }
 
+  const activeProviders = PREFERRED_EVAL_PROVIDERS.filter((slug) => hasEvalCredentials(slug));
+  out(`Active eval providers: ${activeProviders.join(', ') || 'none'}`);
+
   const models = await fetchLiveModels();
-  const targets: Array<{ model: LeaderboardModel; offering: ProviderOffering }> = [];
+  const candidates: LeaderboardModel[] = [];
+  const maxTargets = flags.modelFilter ? 1 : flags.limit ?? (flags.calibrate ? 8 : 3);
 
   if (flags.modelFilter) {
     const found = models.find((m) => m.canonical_id === flags.modelFilter);
     if (!found) {
       throw new Error(`Model '${flags.modelFilter}' not found in live catalog`);
     }
-    const offering = pickBestOffering(found.providers, flags.providerFilter);
-    if (!offering) {
+    if (rankEligibleOfferings(found.providers, flags.providerFilter).length === 0) {
       throw new Error(`No eligible Direct API credentials for '${flags.modelFilter}'`);
     }
-    targets.push({ model: found, offering });
+    candidates.push(found);
   } else if (flags.calibrate) {
-    targets.push(...selectStratifiedAnchors(models, flags.limit ?? 8, flags.providerFilter));
-  } else {
-    const maxTargets = flags.limit ?? 3;
-    const prioritized = prioritizeUnscoredModels(models);
-    for (const m of prioritized) {
-      const offering = pickBestOffering(m.providers, flags.providerFilter);
-      if (!offering) continue;
-      targets.push({ model: m, offering });
-      if (targets.length >= maxTargets) break;
+    for (const anchor of selectStratifiedAnchors(models, maxTargets, flags.providerFilter)) {
+      candidates.push(anchor.model);
     }
+  } else {
+    candidates.push(...prioritizeUnscoredModels(models));
   }
 
-  if (targets.length === 0) {
+  if (candidates.length === 0) {
     out('No eligible models matched the criteria/credentials.');
     return;
   }
 
   out(
-    `\nRunning FB-Eval ${FB_EVAL_SUITE_VERSION} (seed=${flags.seedTag}, prompts=${suite.length}) on ${targets.length} model(s)...\n`
+    `\nRunning FB-Eval ${FB_EVAL_SUITE_VERSION} (seed=${flags.seedTag}, prompts=${suite.length}, target=${maxTargets})...\n`
   );
 
   const summaries: ModelEvalSummary[] = [];
@@ -371,51 +381,73 @@ async function main(): Promise<void> {
     freebenchScore: number;
     evalSummary: ModelEvalSummary;
   }> = [];
+  const cooledDownProviders = new Set<ProviderSlug>();
+  let attempts = 0;
+  const maxAttempts = Math.max(maxTargets * 4, 8);
 
-  for (const { model, offering } of targets) {
-    out(
-      `-> Evaluating ${model.canonical_id} via ${offering.provider_slug}:${offering.provider_model_id}...`
+  for (const model of candidates) {
+    if (summaries.length >= maxTargets || attempts >= maxAttempts) break;
+
+    const offerings = rankEligibleOfferings(
+      model.providers,
+      flags.providerFilter,
+      cooledDownProviders
     );
-    const summary = await evaluateModel(
-      {
-        canonical_id: model.canonical_id,
-        provider_slug: offering.provider_slug,
-        provider_model_id: offering.provider_model_id,
-      },
-      suite,
-      { seedTag: flags.seedTag, delayMs: flags.delayMs }
-    );
+    if (offerings.length === 0) continue;
 
-    if (summary.aborted) {
-      out(`   ABORTED (${summary.abortReason ?? 'provider error'})`);
-      continue;
-    }
+    for (const offering of offerings) {
+      if (attempts >= maxAttempts) break;
+      attempts += 1;
 
-    summaries.push(summary);
-
-    if (typeof model.freebench_score === 'number') {
-      anchorPairs.push({
-        canonicalId: model.canonical_id,
-        freebenchScore: model.freebench_score,
-        evalSummary: summary,
-      });
-    }
-
-    out(
-      `   Score: ${summary.overallScore.toFixed(1)} (${summary.passedCount}/${summary.totalCount}) | Code ${summary.pillarScores.coding.toFixed(0)} · Tools ${summary.pillarScores.tools.toFixed(0)} · IFEval ${summary.pillarScores.if.toFixed(0)} · Logic ${summary.pillarScores.reasoning.toFixed(0)} | avg=${summary.avgLatencyMs ?? '-'}ms`
-    );
-    const missed = summary.promptResults.filter((r) => r.score < 1);
-    if (missed.length > 0) {
       out(
-        `   Missed/Partial: ${missed.map((r) => `${r.promptId}(${r.score.toFixed(2)})`).join(', ')}`
+        `-> Evaluating ${model.canonical_id} via ${offering.provider_slug}:${offering.provider_model_id}...`
       );
-    }
-    if (flags.verbose) {
-      for (const r of summary.promptResults) {
+      const summary = await evaluateModel(
+        {
+          canonical_id: model.canonical_id,
+          provider_slug: offering.provider_slug,
+          provider_model_id: offering.provider_model_id,
+        },
+        suite,
+        { seedTag: flags.seedTag, delayMs: flags.delayMs }
+      );
+
+      if (summary.aborted) {
+        out(`   ABORTED (${summary.abortReason ?? 'provider error'})`);
+        if (isRateLimitAbort(summary.abortReason)) {
+          cooledDownProviders.add(offering.provider_slug);
+          out(`   Cooling down provider '${offering.provider_slug}' for remainder of run.`);
+        }
+        continue;
+      }
+
+      summaries.push(summary);
+
+      if (typeof model.freebench_score === 'number') {
+        anchorPairs.push({
+          canonicalId: model.canonical_id,
+          freebenchScore: model.freebench_score,
+          evalSummary: summary,
+        });
+      }
+
+      out(
+        `   Score: ${summary.overallScore.toFixed(1)} (${summary.passedCount}/${summary.totalCount}) | Code ${summary.pillarScores.coding.toFixed(0)} · Tools ${summary.pillarScores.tools.toFixed(0)} · IFEval ${summary.pillarScores.if.toFixed(0)} · Logic ${summary.pillarScores.reasoning.toFixed(0)} | avg=${summary.avgLatencyMs ?? '-'}ms`
+      );
+      const missed = summary.promptResults.filter((r) => r.score < 1);
+      if (missed.length > 0) {
         out(
-          `     - ${r.promptId.padEnd(32)} score=${r.score.toFixed(2)} | ${r.detail}${r.error ? ` | err=${r.error}` : ''}`
+          `   Missed/Partial: ${missed.map((r) => `${r.promptId}(${r.score.toFixed(2)})`).join(', ')}`
         );
       }
+      if (flags.verbose) {
+        for (const r of summary.promptResults) {
+          out(
+            `     - ${r.promptId.padEnd(32)} score=${r.score.toFixed(2)} | ${r.detail}${r.error ? ` | err=${r.error}` : ''}`
+          );
+        }
+      }
+      break;
     }
   }
 
