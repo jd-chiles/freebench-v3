@@ -17,7 +17,7 @@ on:
 jobs:
   fb-eval:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -49,7 +49,7 @@ jobs:
           LANGFUSE_BASE_URL: ${{ secrets.LANGFUSE_BASE_URL }}
         run: |
           if [ "${{ github.event.inputs.mode }}" = "calibrate" ]; then
-            npx tsx scripts/eval.ts --calibrate --limit=${{ github.event.inputs.limit || '6' }} --delay=1500 --write
+            npx tsx scripts/eval.ts --calibrate --limit=${{ github.event.inputs.limit || '6' }} --delay=1500 --max-minutes=18 --write
           else
-            npx tsx scripts/eval.ts --unscored --limit=${{ github.event.inputs.limit || '3' }} --delay=1500 --write
+            npx tsx scripts/eval.ts --unscored --limit=${{ github.event.inputs.limit || '3' }} --delay=1500 --max-minutes=18 --write
           fi

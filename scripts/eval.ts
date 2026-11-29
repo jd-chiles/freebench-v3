@@ -23,6 +23,7 @@ interface EvalCliFlags {
   modelFilter: string | null;
   providerFilter: ProviderSlug | null;
   limit: number | null;
+  maxMinutes: number;
   seedTag: string;
   delayMs: number;
 }
@@ -68,6 +69,7 @@ function parseFlags(argv: string[]): EvalCliFlags {
   let modelFilter: string | null = null;
   let providerFilter: ProviderSlug | null = null;
   let limit: number | null = null;
+  let maxMinutes = 18;
   let seedTag = getCurrentSeedTag();
   let delayMs = 400;
 
@@ -83,6 +85,9 @@ function parseFlags(argv: string[]): EvalCliFlags {
     } else if (arg.startsWith('--limit=')) {
       const n = Number(arg.slice('--limit='.length));
       if (Number.isFinite(n) && n > 0) limit = Math.floor(n);
+    } else if (arg.startsWith('--max-minutes=')) {
+      const n = Number(arg.slice('--max-minutes='.length));
+      if (Number.isFinite(n) && n > 0) maxMinutes = Math.floor(n);
     } else if (arg.startsWith('--seed=')) {
       seedTag = arg.slice('--seed='.length).trim() || seedTag;
     } else if (arg.startsWith('--delay=')) {
@@ -104,6 +109,7 @@ function parseFlags(argv: string[]): EvalCliFlags {
     modelFilter,
     providerFilter,
     limit,
+    maxMinutes,
     seedTag,
     delayMs,
   };
@@ -200,7 +206,26 @@ function selectStratifiedAnchors(
   return selected;
 }
 
-async function persistEvalSummaries(summaries: ModelEvalSummary[]): Promise<void> {
+async function revalidateLeaderboard(canonicalIds: string[]): Promise<void> {
+  if (canonicalIds.length === 0) return;
+  const siteUrl = process.env.SITE_URL?.trim();
+  const secret = process.env.REVALIDATE_SECRET?.trim();
+  if (!siteUrl || !secret) return;
+
+  await fetch(`${siteUrl.replace(/\/$/, '')}/api/revalidate`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${secret}`,
+    },
+    body: JSON.stringify({ canonicalIds }),
+  }).catch(() => { });
+}
+
+async function persistEvalSummaries(
+  summaries: ModelEvalSummary[],
+  options: { revalidate?: boolean } = {}
+): Promise<void> {
   if (summaries.length === 0) return;
   const supabase = getSupabaseAdminClient();
 
@@ -294,17 +319,8 @@ async function persistEvalSummaries(summaries: ModelEvalSummary[]): Promise<void
     if (updErr) throw new Error(`models update failed (${s.canonicalId}): ${updErr.message}`);
   }
 
-  const siteUrl = process.env.SITE_URL?.trim();
-  const secret = process.env.REVALIDATE_SECRET?.trim();
-  if (siteUrl && secret) {
-    await fetch(`${siteUrl.replace(/\/$/, '')}/api/revalidate`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${secret}`,
-      },
-      body: JSON.stringify({ canonicalIds: summaries.map((s) => s.canonicalId) }),
-    }).catch(() => { });
+  if (options.revalidate !== false) {
+    await revalidateLeaderboard(summaries.map((s) => s.canonicalId));
   }
 }
 
@@ -381,12 +397,18 @@ async function main(): Promise<void> {
     freebenchScore: number;
     evalSummary: ModelEvalSummary;
   }> = [];
+  const startedAt = Date.now();
+  const maxDurationMs = flags.maxMinutes * 60_000;
   const cooledDownProviders = new Set<ProviderSlug>();
   let attempts = 0;
   const maxAttempts = Math.max(maxTargets * 4, 8);
 
   for (const model of candidates) {
     if (summaries.length >= maxTargets || attempts >= maxAttempts) break;
+    if (Date.now() - startedAt >= maxDurationMs) {
+      out(`\nSoft time budget reached (${flags.maxMinutes}m); stopping cleanly.`);
+      break;
+    }
 
     const offerings = rankEligibleOfferings(
       model.providers,
@@ -447,6 +469,10 @@ async function main(): Promise<void> {
           );
         }
       }
+      if (flags.write) {
+        await persistEvalSummaries([summary], { revalidate: false });
+        out(`   Persisted ${summary.canonicalId} to Supabase.`);
+      }
       break;
     }
   }
@@ -465,7 +491,9 @@ async function main(): Promise<void> {
   }
 
   if (flags.write) {
-    await persistEvalSummaries(summaries);
+    if (summaries.length > 0) {
+      await revalidateLeaderboard(summaries.map((s) => s.canonicalId));
+    }
     out(`\nPersisted ${summaries.length} FB-Eval result(s) to Supabase.`);
   } else {
     out('\nDry/local mode: pass --write to persist results to Supabase.');
