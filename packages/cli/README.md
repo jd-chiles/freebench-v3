@@ -4,17 +4,28 @@ CLI, MCP server, and zero-config local OpenAI-compatible 429 failover proxy powe
 
 ## Local Failover Proxy (`freebench proxy`)
 
-Pool your free Direct API keys (`GROQ_API_KEY`, `OPENROUTER_API_KEY`, `GOOGLE_AI_API_KEY`, `CEREBRAS_API_KEY`, `NVIDIA_API_KEY`, `MISTRAL_API_KEY`, plus zero-key Pollinations) behind a single local endpoint (`http://127.0.0.1:4141/v1`):
+**Zero-key out-of-the-box:** Pollinations and Kilo Gateway (`:free` models) work anonymously with no API keys required. Add free keys (`GROQ_API_KEY`, `OPENROUTER_API_KEY`, `GOOGLE_AI_API_KEY`, `CEREBRAS_API_KEY`, `NVIDIA_API_KEY`, `MISTRAL_API_KEY`) for deep multi-provider 429 failover behind `http://127.0.0.1:4141/v1`:
 
 ```bash
 npx freebench proxy --task=agentic-coding --always-free --zero-training
 ```
 
-Point Cursor, Cline, Aider, OpenCode, or the OpenAI SDK at:
+- **Live Status Dashboard:** Open `http://127.0.0.1:4141/ui` to inspect active routes, 429 cooldown timers, failover logs, and estimated \$ saved.
+- **Opt-in 429 Alerts:** Pass `--report-429` (or set `FREEBENCH_REPORT_429=1`) to anonymously report upstream 429 rate limits back to FreeBench.
+
+Point **Cursor, Cline, Aider, OpenCode, or the OpenAI SDK** at:
 
 - **Base URL:** `http://127.0.0.1:4141/v1`
 - **API Key:** `freebench-local`
 - **Model:** `freebench/auto` (or `freebench/coding`, `freebench/reasoning`, `freebench/math`, `freebench/tools`)
+
+Point **Claude Code** at the built-in Anthropic `/v1/messages` adapter:
+
+```bash
+export ANTHROPIC_BASE_URL="http://127.0.0.1:4141"
+export ANTHROPIC_API_KEY="freebench-local"
+claude --model freebench/agentic-coding
+```
 
 ## CLI Routing & Rankings
 
