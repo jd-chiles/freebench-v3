@@ -542,7 +542,7 @@ describe('local failover proxy', () => {
       // 3. /ui dashboard & /health telemetry
       const uiRes = await fetch(`${rootBase}/ui`);
       expect(uiRes.status).toBe(200);
-      expect(await uiRes.text()).toContain('FreeBench Local Failover Proxy');
+      expect(await uiRes.text()).toContain('FreeBench Auto-Router');
 
       const healthRes = await fetch(`${rootBase}/health`);
       const health = (await healthRes.json()) as {

@@ -14,7 +14,7 @@ const SETUP_TABS: ReadonlyArray<SetupTab> = [
   {
     id: 'cursor-cline',
     label: 'Cursor / Cline / Roo',
-    hint: 'Use OpenAI Compatible mode in Settings -> Models / API Provider.',
+    hint: 'In Cursor: Settings -> Models -> OpenAI API Key -> Override OpenAI Base URL. ("freebench-local" is just a dummy password because everything runs locally on your computer.)',
     code: `Provider: OpenAI Compatible
 Base URL: http://127.0.0.1:4141/v1
 API Key:  freebench-local
@@ -23,7 +23,7 @@ Model:    freebench/auto`,
   {
     id: 'claude-code',
     label: 'Claude Code',
-    hint: 'Uses the built-in Anthropic /v1/messages adapter with streaming & tool calls.',
+    hint: 'Paste these 3 lines in a new terminal tab so Claude Code talks to your local FreeBench Auto-Router instead of paid Anthropic servers.',
     code: `export ANTHROPIC_BASE_URL="http://127.0.0.1:4141"
 export ANTHROPIC_API_KEY="freebench-local"
 claude --model freebench/agentic-coding`,
@@ -31,7 +31,7 @@ claude --model freebench/agentic-coding`,
   {
     id: 'aider',
     label: 'Aider',
-    hint: 'Point Aider at the local proxy and pick any virtual task alias.',
+    hint: 'Run these 3 lines in your project folder to use Aider with automatic backup model switching.',
     code: `export OPENAI_API_BASE="http://127.0.0.1:4141/v1"
 export OPENAI_API_KEY="freebench-local"
 aider --model openai/freebench/agentic-coding`,
@@ -39,7 +39,7 @@ aider --model openai/freebench/agentic-coding`,
   {
     id: 'opencode',
     label: 'OpenCode',
-    hint: 'Save as opencode.json in your project root.',
+    hint: 'Save this as opencode.json in your project root, then run opencode.',
     code: `{
   "$schema": "https://opencode.ai/config.json",
   "provider": {
@@ -62,7 +62,7 @@ aider --model openai/freebench/agentic-coding`,
   {
     id: 'sdk',
     label: 'OpenAI TS / Python',
-    hint: 'Drop-in replacement for any OpenAI SDK client with streaming.',
+    hint: 'Works with any app or script that uses the OpenAI SDK — just change baseURL.',
     code: `// TypeScript / Node
 import OpenAI from "openai";
 
@@ -80,7 +80,7 @@ const stream = await client.chat.completions.create({
   {
     id: 'curl',
     label: 'cURL & Health',
-    hint: 'Inspect live active routes, cooldowns, and failover headers.',
+    hint: 'Quick terminal test to verify your router is answering and see which backup models are ready.',
     code: `# Chat completion with automatic 429 failover
 curl -i http://127.0.0.1:4141/v1/chat/completions \\
   -H "Content-Type: application/json" \\

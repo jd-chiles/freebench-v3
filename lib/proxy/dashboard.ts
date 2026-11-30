@@ -8,7 +8,7 @@ export function renderProxyDashboardHtml(): string {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>FreeBench Local Proxy — Live Status</title>
+  <title>FreeBench Auto-Router — Live Status</title>
   <style>
     :root { color-scheme: dark; }
     * { box-sizing: border-box; }
@@ -54,7 +54,8 @@ export function renderProxyDashboardHtml(): string {
   <div class="wrap">
     <header>
       <div>
-        <h1>FreeBench Local Failover Proxy</h1>
+        <h1>FreeBench Auto-Router</h1>
+        <div class="sub">Running locally on your computer — your prompts and API keys stay private.</div>
         <div class="sub" id="meta">Connecting to /health...</div>
       </div>
       <div class="pill" id="status-pill">● Live · 2s polling</div>
@@ -63,16 +64,16 @@ export function renderProxyDashboardHtml(): string {
     <div class="grid">
       <div class="card"><div class="label">Requests</div><div class="val" id="kpi-req">0</div></div>
       <div class="card"><div class="label">Success Rate</div><div class="val green" id="kpi-rate">—</div></div>
-      <div class="card"><div class="label">429 / Error Failovers</div><div class="val amber" id="kpi-fail">0</div></div>
-      <div class="card"><div class="label">Tokens Served</div><div class="val cyan" id="kpi-tok">0</div></div>
-      <div class="card"><div class="label">Est. Saved vs Paid</div><div class="val green" id="kpi-usd">$0.00</div></div>
+      <div class="card"><div class="label">Auto-Switches</div><div class="val amber" id="kpi-fail">0</div></div>
+      <div class="card"><div class="label">Tokens Used</div><div class="val cyan" id="kpi-tok">0</div></div>
+      <div class="card"><div class="label">Est. Money Saved</div><div class="val green" id="kpi-usd">$0.00</div></div>
     </div>
 
     <div class="card">
-      <h2 class="section-title">Active Failover Chain (freebench/auto)</h2>
+      <h2 class="section-title">Backup Model Order (freebench/auto)</h2>
       <table>
         <thead>
-          <tr><th>#</th><th>Model</th><th>Provider</th><th>Route ID</th><th>7d Uptime</th><th>TTFT</th><th>Cooldown</th></tr>
+          <tr><th>#</th><th>Model</th><th>Provider</th><th>Route ID</th><th>7d Uptime</th><th>TTFT</th><th>Status</th></tr>
         </thead>
         <tbody id="routes-body"></tbody>
       </table>
@@ -80,19 +81,19 @@ export function renderProxyDashboardHtml(): string {
     </div>
 
     <div class="card">
-      <h2 class="section-title">Active Cooldowns</h2>
-      <div id="cooldowns-list" class="empty">All configured routes healthy (0 active cooldowns).</div>
+      <h2 class="section-title">Temporarily Resting Providers</h2>
+      <div id="cooldowns-list" class="empty">All providers ready — none are rate-limited right now.</div>
     </div>
 
     <div class="card">
-      <h2 class="section-title">Recent Requests &amp; Failovers</h2>
+      <h2 class="section-title">Recent Activity</h2>
       <table>
         <thead>
-          <tr><th>Time</th><th>Protocol</th><th>Requested</th><th>Served By</th><th>Status</th><th>Failovers</th><th>Latency</th></tr>
+          <tr><th>Time</th><th>Protocol</th><th>Requested</th><th>Served By</th><th>Status</th><th>Switches</th><th>Latency</th></tr>
         </thead>
         <tbody id="events-body"></tbody>
       </table>
-      <div class="empty" id="events-empty">No requests served yet. Point Cursor, Cline, or Claude Code here.</div>
+      <div class="empty" id="events-empty">Waiting for your first message from Cursor, Claude Code, or Cline.</div>
     </div>
   </div>
 
@@ -144,7 +145,7 @@ export function renderProxyDashboardHtml(): string {
       cdBox.replaceChildren();
       var cds = data.active_cooldowns || [];
       if (cds.length === 0) {
-        cdBox.textContent = 'All configured routes healthy (0 active cooldowns).';
+        cdBox.textContent = 'All providers ready — none are rate-limited right now.';
       } else {
         cds.forEach(function (cd) {
           var div = document.createElement('div');

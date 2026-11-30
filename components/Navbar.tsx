@@ -13,7 +13,7 @@ interface NavbarProps {
 
 const NAV_LINKS = [
   { href: '/', label: 'Leaderboard', icon: Cpu },
-  { href: '/proxy', label: 'Local Proxy', icon: Shuffle },
+  { href: '/proxy', label: 'Auto-Router', icon: Shuffle },
   { href: '/stack', label: 'Stack Builder', icon: Layers },
   { href: '/eval', label: 'FB-Eval', icon: FlaskConical },
   { href: '/compare', label: 'Compare', icon: GitCompare },

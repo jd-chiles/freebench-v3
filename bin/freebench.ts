@@ -149,16 +149,16 @@ async function runProxyCommand(args: string[]): Promise<void> {
   const info = await proxy.start();
   const routes = proxy.getRoutes('freebench/auto');
 
-  process.stdout.write(`\nFreeBench Local Failover Proxy running at ${info.baseUrl}\n`);
-  process.stdout.write(`  Dashboard: http://${info.host}:${info.port}/ui\n`);
-  process.stdout.write(`  Catalog:   ${source} (${models.length} models)\n`);
-  process.stdout.write(`  Providers: ${configuredProviders.join(', ') || 'none'}\n`);
-  process.stdout.write(`  Task:      ${defaultTask} (model: freebench/auto)\n`);
+  process.stdout.write(`\nFreeBench Auto-Router is running locally!\n`);
+  process.stdout.write(`  Live Dashboard: http://${info.host}:${info.port}/ui\n`);
+  process.stdout.write(`  Local Address:  ${info.baseUrl}\n`);
+  process.stdout.write(`  Ready Sources:  ${configuredProviders.join(', ') || 'none'}\n`);
+  process.stdout.write(`  Default Mode:   ${defaultTask} (model: freebench/auto)\n`);
   if (report429) {
-    process.stdout.write('  Telemetry: --report-429 enabled (anonymous 429 alerts)\n');
+    process.stdout.write('  Telemetry:      --report-429 enabled (anonymous 429 alerts)\n');
   }
   if (routes.length > 0) {
-    process.stdout.write('\nTop failover chain:\n');
+    process.stdout.write('\nBackup model order:\n');
     for (const [idx, r] of routes.slice(0, 5).entries()) {
       process.stdout.write(
         `  ${idx + 1}. ${r.displayName} -> ${r.offering.provider_slug}:${r.offering.provider_model_id}\n`

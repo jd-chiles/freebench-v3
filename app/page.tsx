@@ -119,7 +119,7 @@ export default async function HomePage() {
                 href="/proxy"
                 className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-3 py-1 font-mono text-[11px] font-medium text-emerald-300 transition-colors hover:border-emerald-400/60 hover:bg-emerald-500/15"
               >
-                <span>Zero-config Local 429 Failover Proxy</span>
+                <span>FreeBench Auto-Router — never hit free AI rate limits</span>
                 <ArrowRight className="h-3 w-3" />
               </Link>
             </div>
