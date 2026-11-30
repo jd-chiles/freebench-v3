@@ -2,7 +2,7 @@ import type { ProviderSlug } from '@/lib/supabase/types';
 
 export type EvalPillar = 'coding' | 'tools' | 'if' | 'reasoning';
 
-export const FB_EVAL_SUITE_VERSION = 'v2';
+export const FB_EVAL_SUITE_VERSION = 'v2.1.0';
 
 export const EVAL_PILLAR_WEIGHTS: Record<EvalPillar, number> = {
   coding: 0.35,

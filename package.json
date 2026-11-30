@@ -1,6 +1,6 @@
 {
   "name": "freebench",
-  "version": "0.0.1",
+  "version": "0.2.0",
   "private": true,
   "description": "Live open-source leaderboard pairing verified free-tier LLM API availability with independent benchmarks.",
   "bin": {
@@ -29,7 +29,8 @@
     "cli": "tsx bin/freebench.ts",
     "proxy": "tsx bin/freebench.ts proxy",
     "mcp": "tsx bin/freebench-mcp.ts",
-    "build:cli": "node scripts/build-cli.mjs"
+    "build:cli": "node scripts/build-cli.mjs",
+    "release": "tsx scripts/release.ts"
   },
   "dependencies": {
     "@langfuse/otel": "^6.1.1",

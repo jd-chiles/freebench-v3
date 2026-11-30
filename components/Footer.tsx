@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { getProvidersConfig } from '@/lib/providers/types';
 import type { ProviderSlug } from '@/lib/supabase/types';
+import { APP_VERSION_TAG } from '@/lib/version';
 import { NewsletterSignup } from './NewsletterSignup';
 
 export function Footer() {
@@ -15,7 +16,7 @@ export function Footer() {
             <span className="flex h-6 w-6 items-center justify-center rounded border border-emerald-500/40 bg-emerald-500/15 font-mono text-[11px] font-bold text-emerald-400">
               FB
             </span>
-            <span>FreeBench v0.0.1</span>
+            <span>FreeBench {APP_VERSION_TAG}</span>
           </div>
           <p className="text-xs leading-relaxed text-zinc-400">
             Live availability across {providerSlugs.length} free-tier LLM APIs paired with

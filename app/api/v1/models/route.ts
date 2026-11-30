@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { CORS_HEADERS, filterApiModels } from '@/lib/api/router';
 import { getLeaderboardData } from '@/lib/data/queries';
+import { APP_VERSION } from '@/lib/version';
 
 export async function OPTIONS() {
   return new NextResponse(null, { status: 204, headers: CORS_HEADERS });
@@ -13,7 +14,7 @@ export async function GET(request: Request) {
 
   return NextResponse.json(
     {
-      version: '0.0.1',
+      version: APP_VERSION,
       synced_at: latestSync?.completed_at ?? latestSync?.started_at ?? null,
       is_demo_data: isDemoData,
       count: filtered.length,

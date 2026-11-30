@@ -13,6 +13,7 @@ import {
 import { renderProxyDashboardHtml } from '@/lib/proxy/dashboard';
 import { buildUpstreamChatRequest } from '@/lib/proxy/upstream';
 import type { LeaderboardModel, ProviderSlug } from '@/lib/supabase/types';
+import { APP_VERSION } from '@/lib/version';
 
 export interface ProxyServerOptions {
   models: LeaderboardModel[];
@@ -550,6 +551,7 @@ export function createFreeBenchProxyServer(
         }));
       sendJson(res, 200, {
         status: 'ok',
+        version: APP_VERSION,
         catalog_source: catalogSource,
         default_task: defaultTask,
         active_providers: options.configuredProviders,

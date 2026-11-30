@@ -3,6 +3,7 @@ import { formatContextWindow, formatScore } from '@/lib/format';
 import { sortProviderOfferings } from '@/lib/providers/limits';
 import { getProvidersConfig } from '@/lib/providers/types';
 import { getSiteUrl } from '@/lib/site';
+import { APP_VERSION_TAG } from '@/lib/version';
 
 export const revalidate = 21600;
 
@@ -13,7 +14,7 @@ export async function GET() {
   const providerCount = Object.keys(providersConfig).length;
 
   const lines: string[] = [
-    '# FreeBench v0.0.1',
+    `# FreeBench ${APP_VERSION_TAG}`,
     `> Live leaderboard pairing verified free-tier LLM API availability across ${providerCount} providers with Epoch AI ECI, LiveBench, BFCL, Aider Polyglot, and SWE-bench Verified benchmarks.`,
     '',
     `Last synced: ${latestSync?.completed_at ?? latestSync?.started_at ?? 'snapshot'}`,

@@ -1,12 +1,12 @@
 {
   "name": "freebench",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "license": "MIT",
   "description": "CLI, MCP server, and zero-config local OpenAI-compatible 429 failover proxy powered by FreeBench.",
   "bin": {
-    "freebench": "./dist/freebench.mjs",
-    "freebench-mcp": "./dist/freebench-mcp.mjs"
+    "freebench": "dist/freebench.mjs",
+    "freebench-mcp": "dist/freebench-mcp.mjs"
   },
   "files": [
     "dist/",
@@ -29,6 +29,6 @@
   "homepage": "https://freebench.org/proxy",
   "repository": {
     "type": "git",
-    "url": "https://github.com/jd-chiles/freebench-v3.git"
+    "url": "git+https://github.com/jd-chiles/freebench-v3.git"
   }
 }

@@ -1,5 +1,6 @@
 import { fetchTextWithTimeout, formatErrorMessage } from '@/lib/providers/http';
 import type { PulseItemRecord } from '@/lib/supabase/types';
+import { APP_USER_AGENT } from '@/lib/version';
 import type { PulseCandidate, PulseSourcePollResult } from './types';
 
 function safeFromCodePoint(code: number): string {
@@ -129,7 +130,7 @@ export async function pollRssOrAtomFeed(meta: {
   try {
     const xmlText = await fetchTextWithTimeout(meta.url, {
       headers: {
-        'User-Agent': 'FreeBench/0.0.1',
+        'User-Agent': APP_USER_AGENT,
         Accept: 'application/atom+xml, application/rss+xml, application/xml, text/xml',
       },
     });

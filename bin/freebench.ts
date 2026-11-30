@@ -7,6 +7,7 @@ import { parseEnvFile } from '../lib/keys/manager';
 import { createFreeBenchProxyServer } from '../lib/proxy/server';
 import { detectConfiguredProviders } from '../lib/proxy/upstream';
 import type { LeaderboardModel, ProviderSlug } from '../lib/supabase/types';
+import { APP_VERSION_TAG } from '../lib/version';
 
 function loadOfflineModels(): LeaderboardModel[] {
   const seedUrl = new URL('../data/seed-snapshot.json', import.meta.url);
@@ -182,6 +183,10 @@ async function runProxyCommand(args: string[]): Promise<void> {
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
+  if (args.includes('--version') || args.includes('-v')) {
+    process.stdout.write(`freebench ${APP_VERSION_TAG}\n`);
+    return;
+  }
   if (args[0] === 'proxy') {
     await runProxyCommand(args);
     return;

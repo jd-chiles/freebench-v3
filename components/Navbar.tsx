@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Cpu, FlaskConical, GitCompare, Layers, Radio, Shuffle } from 'lucide-react';
 import { formatRelativeTime } from '@/lib/format';
+import { APP_VERSION_TAG } from '@/lib/version';
 
 interface NavbarProps {
   isDemoData: boolean;
@@ -57,7 +58,7 @@ export function Navbar({ isDemoData, latestSyncAt, latestStatus }: NavbarProps) 
             </span>
             <span className="text-zinc-100">FreeBench</span>
             <span className="rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 font-mono text-[10px] font-medium text-zinc-400">
-              v0.0.1
+              {APP_VERSION_TAG}
             </span>
           </Link>
 

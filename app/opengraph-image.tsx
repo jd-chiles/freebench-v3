@@ -1,8 +1,9 @@
 import { ImageResponse } from 'next/og';
 import { getLeaderboardData } from '@/lib/data/queries';
 import { getProvidersConfig } from '@/lib/providers/types';
+import { APP_VERSION_TAG } from '@/lib/version';
 
-export const alt = 'FreeBench v0.0.1 — Best Free LLMs Right Now';
+export const alt = `FreeBench ${APP_VERSION_TAG} — Best Free LLMs Right Now`;
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
 
@@ -45,7 +46,7 @@ export default async function OpenGraphImage() {
             >
               FB
             </div>
-            <div style={{ fontSize: '28px', fontWeight: 700 }}>FreeBench v0.0.1</div>
+            <div style={{ fontSize: '28px', fontWeight: 700 }}>{`FreeBench ${APP_VERSION_TAG}`}</div>
           </div>
           <div style={{ fontSize: '18px', color: '#34d399' }}>
             {`${providerCount} Free Providers · Epoch ECI · LiveBench · BFCL`}

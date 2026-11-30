@@ -2,6 +2,7 @@ import { ImageResponse } from 'next/og';
 import { getModelById } from '@/lib/data/queries';
 import { formatContextWindow, formatScore } from '@/lib/format';
 import { sortProviderOfferings } from '@/lib/providers/limits';
+import { APP_VERSION_TAG } from '@/lib/version';
 
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
@@ -46,7 +47,7 @@ export default async function ModelOgImage({
         }}
       >
         <div style={{ fontSize: '24px', color: '#34d399', fontWeight: 700 }}>
-          FreeBench v0.0.1 · Live Free LLM Report
+          {`FreeBench ${APP_VERSION_TAG} · Live Free LLM Report`}
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>

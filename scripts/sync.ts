@@ -43,6 +43,7 @@ import {
 } from '@/lib/scoring/composite';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 import type { SyncErrorLogEntry } from '@/lib/supabase/types';
+import { APP_VERSION_TAG } from '@/lib/version';
 
 interface CliFlags {
   dryRun: boolean;
@@ -108,7 +109,7 @@ function printDryRunSummary(
   benchmarkResults: BenchmarkPollResult[],
   pulseCount: number
 ): void {
-  logLine('\n=== FreeBench v0.0.1 Dry-Run Summary ===');
+  logLine(`\n=== FreeBench ${APP_VERSION_TAG} Dry-Run Summary ===`);
 
   if (providerResults.length > 0) {
     logLine('\n[Providers]');

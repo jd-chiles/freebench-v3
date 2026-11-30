@@ -5,6 +5,7 @@ import {
   fetchTextWithTimeout,
   formatErrorMessage,
 } from '@/lib/providers/http';
+import { APP_USER_AGENT } from '@/lib/version';
 import {
   getBenchmarksConfig,
   type BenchmarkMetricKey,
@@ -131,7 +132,7 @@ async function discoverLiveBenchReleases(
 
   try {
     const headers: Record<string, string> = {
-      'User-Agent': 'FreeBench/0.0.1',
+      'User-Agent': APP_USER_AGENT,
     };
     const token = process.env.GITHUB_TOKEN?.trim();
     if (token) {

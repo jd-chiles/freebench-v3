@@ -1,6 +1,7 @@
 import { selectBestRoute } from '@/lib/api/router';
 import { buildFallbackStack } from '@/lib/snippets/stack-generator';
 import type { LeaderboardModel, ProviderSlug } from '@/lib/supabase/types';
+import { APP_VERSION } from '@/lib/version';
 
 interface JsonRpcRequest {
   jsonrpc?: string;
@@ -69,7 +70,7 @@ export function handleMcpRequest(rawRequest: unknown, models: LeaderboardModel[]
     return okResponse(req.id, {
       protocolVersion: '2024-11-05',
       capabilities: { tools: {} },
-      serverInfo: { name: 'freebench-mcp', version: '0.0.1' },
+      serverInfo: { name: 'freebench-mcp', version: APP_VERSION },
     });
   }
 
