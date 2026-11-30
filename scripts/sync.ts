@@ -13,6 +13,7 @@ import type {
 import { normalizeModelId } from '@/lib/normalization/normalize';
 import {
   compute7dUptimePct,
+  isProbeAccountError,
   runRotatingCanaryProbes,
   selectStalestProbeTargets,
 } from '@/lib/probes/canary';
@@ -815,10 +816,45 @@ async function main(): Promise<void> {
       const probeResults = await runRotatingCanaryProbes(probeTargets, 4);
 
       if (probeResults.length > 0) {
-        const { error: probeInsertErr } = await supabase
+        const accountErrorProbes = probeResults.filter(isProbeAccountError);
+        const validProbeResults = probeResults.filter((r) => !isProbeAccountError(r));
+
+        if (accountErrorProbes.length > 0) {
+          const seenProviders = new Set<string>();
+          for (const p of accountErrorProbes) {
+            if (seenProviders.has(p.provider_slug)) continue;
+            seenProviders.add(p.provider_slug);
+            const msg = `Canary probe skipped (account/billing): ${p.error_message ?? `HTTP ${p.http_status}`}`;
+            errorLog.push({ provider: p.provider_slug, error: msg });
+            logLine(`[Probe] ${p.provider_slug}: ${msg}`);
+          }
+        }
+
+        // Purge any historical 401/402/403 probe rows so FreeBench key/credit issues never poison public uptime.
+        const { error: purgeAccountProbesErr } = await supabase
           .from('endpoint_probes')
-          .insert(probeResults);
-        assertNoError(probeInsertErr, 'endpoint_probes insert failed');
+          .delete()
+          .in('http_status', [401, 402, 403]);
+        assertNoError(purgeAccountProbesErr, 'Failed purging account-error endpoint_probes');
+
+        const { error: resetPoisonedErr } = await supabase
+          .from('provider_availability')
+          .update({
+            last_probe_ok: null,
+            last_probe_status: null,
+            uptime_7d: null,
+            ttft_ms: null,
+            tokens_per_sec: null,
+          })
+          .in('last_probe_status', [401, 402, 403]);
+        assertNoError(resetPoisonedErr, 'Failed resetting poisoned provider_availability probe status');
+
+        if (validProbeResults.length > 0) {
+          const { error: probeInsertErr } = await supabase
+            .from('endpoint_probes')
+            .insert(validProbeResults);
+          assertNoError(probeInsertErr, 'endpoint_probes insert failed');
+        }
 
         const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
         const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
@@ -827,7 +863,7 @@ async function main(): Promise<void> {
           await Promise.all([
             supabase
               .from('endpoint_probes')
-              .select('provider_slug, provider_model_id, ok')
+              .select('provider_slug, provider_model_id, ok, http_status')
               .gte('probed_at', sevenDaysAgo)
               .limit(2000),
             supabase
@@ -841,6 +877,14 @@ async function main(): Promise<void> {
 
         const samplesByPair = new Map<string, Array<{ ok: boolean }>>();
         for (const row of recentProbeRows ?? []) {
+          if (
+            isProbeAccountError({
+              ok: Boolean(row.ok),
+              http_status: (row.http_status as number | null) ?? null,
+            })
+          ) {
+            continue;
+          }
           const key = `${row.provider_slug}:${row.provider_model_id}`;
           const list = samplesByPair.get(key) ?? [];
           list.push({ ok: Boolean(row.ok) });
@@ -853,7 +897,7 @@ async function main(): Promise<void> {
           reportsByPair.set(key, (reportsByPair.get(key) ?? 0) + 1);
         }
 
-        for (const probe of probeResults) {
+        for (const probe of validProbeResults) {
           const key = `${probe.provider_slug}:${probe.provider_model_id}`;
           const uptime7d = compute7dUptimePct(samplesByPair.get(key) ?? [{ ok: probe.ok }]);
           const reports24h = reportsByPair.get(key) ?? 0;

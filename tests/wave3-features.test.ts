@@ -1,11 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import seedSnapshotRaw from '@/data/seed-snapshot.json';
 import { filterApiModels, selectBestRoute } from '@/lib/api/router';
 import { handleMcpRequest } from '@/lib/mcp/server';
 import { estimateAgent100TurnCostUsd, getPaidEscapeHatch } from '@/lib/pricing/escape-hatch';
 import {
   compute7dUptimePct,
+  isProbeAccountError,
   parseRateLimitHeaders,
+  probeEndpoint,
   selectStalestProbeTargets,
 } from '@/lib/probes/canary';
 import { analyzePinnedStackStatus } from '@/lib/providers/my-stack';
@@ -179,5 +181,48 @@ describe('Wave 3 Canary Probes, Router API, MCP, Stack Pins & Escape Hatch', () 
     expect(route.fallbacks.every((f) => f.access_mode === 'direct_api' && f.tier_type === 'always_free')).toBe(
       true
     );
+  });
+
+  it('classifies 401/402/403 as probe account errors, probes anonymous Kilo, and captures 402 error bodies', async () => {
+    expect(isProbeAccountError({ ok: false, http_status: 401 })).toBe(true);
+    expect(isProbeAccountError({ ok: false, http_status: 402 })).toBe(true);
+    expect(isProbeAccountError({ ok: false, http_status: 403 })).toBe(true);
+    expect(isProbeAccountError({ ok: false, http_status: 429 })).toBe(false);
+    expect(isProbeAccountError({ ok: false, http_status: 503 })).toBe(false);
+    expect(isProbeAccountError({ ok: false, http_status: null })).toBe(false);
+    expect(isProbeAccountError({ ok: true, http_status: 200 })).toBe(false);
+
+    const selected = selectStalestProbeTargets(
+      [
+        { provider_slug: 'kilo', provider_model_id: 'minimax/minimax-m2.5:free', last_probe_at: null },
+        { provider_slug: 'opencode', provider_model_id: 'opencode/free', last_probe_at: null },
+        { provider_slug: 'pollinations', provider_model_id: 'openai-fast', last_probe_at: null },
+      ],
+      4,
+      {}
+    );
+    expect(selected.map((t) => `${t.provider_slug}:${t.provider_model_id}`)).toEqual([
+      'kilo:minimax/minimax-m2.5:free',
+      'pollinations:openai-fast',
+    ]);
+
+    const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: { code: 402, message: 'Your prepayment credits are depleted.' } }), {
+        status: 402,
+        statusText: 'Payment Required',
+      })
+    );
+    try {
+      const res = await probeEndpoint(
+        { provider_slug: 'google', provider_model_id: 'gemini-2.5-flash', last_probe_at: null },
+        { GOOGLE_AI_API_KEY: 'test-google-key' }
+      );
+      expect(res.ok).toBe(false);
+      expect(res.http_status).toBe(402);
+      expect(res.error_message).toContain('402');
+      expect(res.error_message).toContain('prepayment credits are depleted');
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

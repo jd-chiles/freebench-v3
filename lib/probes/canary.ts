@@ -61,9 +61,9 @@ function hasProbeCredentials(
   slug: ProviderSlug,
   env: Record<string, string | undefined>
 ): boolean {
-  if (slug === 'pollinations') return true;
   const cfg = getProvidersConfig()[slug];
-  if (!cfg) return false;
+  if (!cfg || cfg.access_mode === 'harness_only') return false;
+  if (slug === 'pollinations' || slug === 'kilo') return true;
   if (slug === 'cloudflare') {
     return Boolean(env.CLOUDFLARE_ACCOUNT_ID?.trim() && env[cfg.env_var]?.trim());
   }
@@ -118,6 +118,19 @@ export function selectStalestProbeTargets(
   }
 
   return selected;
+}
+
+/**
+ * Returns `true` when a canary probe failed due to FreeBench's own probe key/account
+ * permissions or depleted billing credits (`HTTP 401 / 402 / 403`) rather than a provider outage.
+ */
+export function isProbeAccountError(
+  result: Pick<CanaryProbeResult, 'ok' | 'http_status'>
+): boolean {
+  return (
+    !result.ok &&
+    (result.http_status === 401 || result.http_status === 402 || result.http_status === 403)
+  );
 }
 
 /**
@@ -181,7 +194,11 @@ function buildProbeRequest(
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   };
-  if (target.provider_slug !== 'pollinations') {
+  if (target.provider_slug === 'pollinations' || target.provider_slug === 'kilo') {
+    if (apiKey) {
+      headers.Authorization = `Bearer ${apiKey}`;
+    }
+  } else {
     if (!apiKey) return null;
     headers.Authorization = `Bearer ${apiKey}`;
   }
@@ -244,7 +261,11 @@ export async function probeEndpoint(
     const limits = parseRateLimitHeaders(response.headers);
 
     if (!response.ok) {
-      await response.body?.cancel().catch(() => {});
+      const rawErr = (await response.text().catch(() => ''))
+        .slice(0, 240)
+        .replace(/\s+/g, ' ')
+        .trim();
+      const statusLabel = `HTTP ${response.status} ${response.statusText}`.trim();
       return {
         provider_slug: target.provider_slug,
         provider_model_id: target.provider_model_id,
@@ -253,7 +274,7 @@ export async function probeEndpoint(
         ttft_ms: Date.now() - startedAt,
         tokens_per_sec: null,
         ...limits,
-        error_message: `HTTP ${response.status} ${response.statusText}`.trim(),
+        error_message: rawErr ? `${statusLabel}: ${rawErr}` : statusLabel,
         probed_at: probedAt,
       };
     }
