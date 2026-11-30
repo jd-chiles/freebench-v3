@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  anthropicToOpenAiRequest,
+  openAiToAnthropicResponse,
+} from '@/lib/proxy/anthropic';
+import {
   buildProxyRouteChain,
   CooldownTracker,
   parseCooldownMs,
@@ -309,5 +313,256 @@ describe('local failover proxy', () => {
     const tsCfg = stack.configs.find((c) => c.id === 'openrouter-ts')?.code ?? '';
     expect(tsCfg).toContain('kilo/free-model');
     expect(tsCfg).not.toContain('opencode/free-model');
+  });
+
+  it('translates Anthropic /v1/messages requests and responses including tool_use/tool_result', () => {
+    const openAiReq = anthropicToOpenAiRequest({
+      model: 'freebench/agentic-coding',
+      system: [{ type: 'text', text: 'Be concise.' }],
+      max_tokens: 1024,
+      tools: [
+        {
+          name: 'read_file',
+          description: 'Reads a file',
+          input_schema: { type: 'object', properties: { path: { type: 'string' } } },
+        },
+      ],
+      tool_choice: { type: 'any' },
+      messages: [
+        { role: 'user', content: 'Check package.json' },
+        {
+          role: 'assistant',
+          content: [{ type: 'tool_use', id: 'toolu_1', name: 'read_file', input: { path: 'package.json' } }],
+        },
+        {
+          role: 'user',
+          content: [{ type: 'tool_result', tool_use_id: 'toolu_1', content: '{"name":"freebench"}' }],
+        },
+      ],
+    });
+
+    expect(openAiReq.model).toBe('freebench/agentic-coding');
+    expect(openAiReq.tool_choice).toBe('required');
+    const msgs = openAiReq.messages as Array<Record<string, unknown>>;
+    expect(msgs[0]).toEqual({ role: 'system', content: 'Be concise.' });
+    expect(msgs[2]?.role).toBe('assistant');
+    expect((msgs[2]?.tool_calls as Array<Record<string, unknown>>)[0]?.id).toBe('toolu_1');
+    expect(msgs[3]).toEqual({
+      role: 'tool',
+      tool_call_id: 'toolu_1',
+      content: '{"name":"freebench"}',
+    });
+
+    const anthropicRes = openAiToAnthropicResponse(
+      {
+        id: 'chatcmpl_1',
+        choices: [
+          {
+            finish_reason: 'tool_calls',
+            message: {
+              content: 'Running tool',
+              tool_calls: [
+                {
+                  id: 'call_abc',
+                  type: 'function',
+                  function: { name: 'read_file', arguments: '{"path":"README.md"}' },
+                },
+              ],
+            },
+          },
+        ],
+        usage: { prompt_tokens: 120, completion_tokens: 30 },
+      },
+      'freebench/agentic-coding'
+    );
+
+    expect(anthropicRes.type).toBe('message');
+    expect(anthropicRes.stop_reason).toBe('tool_use');
+    expect(anthropicRes.usage).toEqual({ input_tokens: 120, output_tokens: 30 });
+    expect(anthropicRes.content).toEqual([
+      { type: 'text', text: 'Running tool' },
+      { type: 'tool_use', id: 'call_abc', name: 'read_file', input: { path: 'README.md' } },
+    ]);
+  });
+
+  it('demotes offerings with elevated crowdsourced 429 reports in buildProxyRouteChain', () => {
+    const tracker = new CooldownTracker(() => 1_000_000);
+    const models = [
+      makeModel({
+        providers: [
+          makeOffering({
+            provider_slug: 'groq',
+            provider_model_id: 'noisy-429-route',
+            uptime_7d: 100,
+            ttft_ms: 100,
+            rate_limit_reports_24h: 5,
+          }),
+          makeOffering({
+            provider_slug: 'cerebras',
+            provider_model_id: 'healthy-route',
+            uptime_7d: 99,
+            ttft_ms: 150,
+            rate_limit_reports_24h: 0,
+          }),
+        ],
+      }),
+    ];
+
+    const chain = buildProxyRouteChain(
+      models,
+      {
+        defaultTask: 'agentic-coding',
+        configuredProviders: ['groq', 'cerebras'],
+      },
+      tracker
+    );
+    expect(chain[0]?.offering.provider_slug).toBe('cerebras');
+  });
+
+  it('serves Anthropic /v1/messages (JSON + SSE), /ui dashboard, and opt-in --report-429 telemetry', async () => {
+    const reported429: Array<{ provider_slug: string; provider_model_id: string }> = [];
+    let callCount = 0;
+
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === 'https://mock.freebench.local/report-429') {
+        reported429.push(JSON.parse(String(init?.body ?? '{}')));
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }
+
+      callCount += 1;
+      if (callCount === 1) {
+        return new Response('Rate limited', { status: 429, headers: { 'retry-after': '15' } });
+      }
+
+      const reqBody = JSON.parse(String(init?.body ?? '{}')) as { stream?: boolean };
+      if (reqBody.stream) {
+        const encoder = new TextEncoder();
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(
+              encoder.encode(
+                'data: {"id":"cmpl-1","choices":[{"delta":{"content":"Hello "}}]}\n\n'
+              )
+            );
+            controller.enqueue(
+              encoder.encode(
+                'data: {"id":"cmpl-1","choices":[{"delta":{"content":"Claude Code"},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":4}}\n\n'
+              )
+            );
+            controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+            controller.close();
+          },
+        });
+        return new Response(stream, {
+          status: 200,
+          headers: { 'Content-Type': 'text/event-stream; charset=utf-8' },
+        });
+      }
+
+      return new Response(
+        JSON.stringify({
+          id: 'cmpl-json',
+          choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: 'Pong' } }],
+          usage: { prompt_tokens: 100, completion_tokens: 20 },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    };
+
+    const proxy = createFreeBenchProxyServer({
+      models: [
+        makeModel({
+          providers: [
+            makeOffering({
+              provider_slug: 'groq',
+              provider_model_id: 'groq-primary',
+              uptime_7d: 100,
+              ttft_ms: 50,
+            }),
+            makeOffering({
+              provider_slug: 'cerebras',
+              provider_model_id: 'cerebras-backup',
+              uptime_7d: 99,
+              ttft_ms: 200,
+            }),
+          ],
+        }),
+      ],
+      catalogSource: 'test',
+      configuredProviders: ['groq', 'cerebras'],
+      port: 0,
+      report429: true,
+      report429Url: 'https://mock.freebench.local/report-429',
+      env: { GROQ_API_KEY: 'gsk-1', CEREBRAS_API_KEY: 'csk-1' },
+      fetchFn: mockFetch,
+    });
+
+    const info = await proxy.start();
+    try {
+      const rootBase = info.baseUrl.replace(/\/v1$/, '');
+
+      // 1. Non-streaming /v1/messages with 429 failover + report429
+      const msgRes = await fetch(`${rootBase}/v1/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: 'freebench/auto',
+          max_tokens: 128,
+          messages: [{ role: 'user', content: 'Ping' }],
+        }),
+      });
+      expect(msgRes.status).toBe(200);
+      expect(msgRes.headers.get('x-freebench-provider')).toBe('cerebras');
+      expect(msgRes.headers.get('x-freebench-failovers')).toBe('1');
+      const msgJson = (await msgRes.json()) as { content: Array<{ text?: string }>; stop_reason: string };
+      expect(msgJson.stop_reason).toBe('end_turn');
+      expect(msgJson.content[0]?.text).toBe('Pong');
+      expect(reported429).toEqual([
+        { provider_slug: 'groq', provider_model_id: 'groq-primary' },
+      ]);
+
+      // 2. Streaming /v1/messages SSE
+      const sseRes = await fetch(`${rootBase}/v1/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: 'freebench/auto',
+          stream: true,
+          messages: [{ role: 'user', content: 'Stream' }],
+        }),
+      });
+      expect(sseRes.status).toBe(200);
+      const sseText = await sseRes.text();
+      expect(sseText).toContain('event: message_start');
+      expect(sseText).toContain('event: content_block_delta');
+      expect(sseText).toContain('Claude Code');
+      expect(sseText).toContain('event: message_stop');
+
+      // 3. /ui dashboard & /health telemetry
+      const uiRes = await fetch(`${rootBase}/ui`);
+      expect(uiRes.status).toBe(200);
+      expect(await uiRes.text()).toContain('FreeBench Local Failover Proxy');
+
+      const healthRes = await fetch(`${rootBase}/health`);
+      const health = (await healthRes.json()) as {
+        report_429_enabled: boolean;
+        top_routes: Array<unknown>;
+        stats: {
+          promptTokens: number;
+          completionTokens: number;
+          estimatedSavedUsd: number;
+          recentEvents: Array<unknown>;
+        };
+      };
+      expect(health.report_429_enabled).toBe(true);
+      expect(health.top_routes.length).toBeGreaterThan(0);
+      expect(health.stats.promptTokens).toBe(110);
+      expect(health.stats.completionTokens).toBe(24);
+      expect(health.stats.estimatedSavedUsd).toBeGreaterThan(0);
+      expect(health.stats.recentEvents.length).toBe(2);
+    } finally {
+      await proxy.stop();
+    }
   });
 });

@@ -73,4 +73,46 @@ describe('Composite & Agentic Coding Scoring', () => {
     // 60*0.30 + 70*0.25 + 80*0.20 + 80*0.15 + 70*0.05 + 100*0.05 = 72.0
     expect(valid).toBe(72);
   });
+
+  it('uses FB-Eval Code + Tool pillars as fallback for agentic coding score without overriding external benchmarks', () => {
+    const externalWins = computeAgenticCodingScore({
+      swebenchVerified: 60,
+      aiderPolyglot: 70,
+      livebenchCoding: 80,
+      bfclOverall: 80,
+      livebenchReasoning: 70,
+      contextWindow: 200000,
+      supportsTools: true,
+      fbEvalCoding: 10,
+      fbEvalTools: 10,
+      fbEvalReasoning: 10,
+    });
+    expect(externalWins).toBe(72);
+
+    const fbFallback = computeAgenticCodingScore({
+      livebenchCoding: null,
+      bfclOverall: null,
+      livebenchReasoning: null,
+      contextWindow: 200000,
+      supportsTools: true,
+      fbEvalCoding: 90,
+      fbEvalTools: 80,
+      fbEvalReasoning: 85,
+    });
+    expect(fbFallback).not.toBeNull();
+    expect(fbFallback!).toBeGreaterThan(75);
+    expect(fbFallback!).toBeLessThan(90);
+
+    const fbDisallowed = computeAgenticCodingScore({
+      livebenchCoding: null,
+      bfclOverall: null,
+      livebenchReasoning: null,
+      contextWindow: 200000,
+      supportsTools: false,
+      fbEvalCoding: 90,
+      fbEvalTools: 80,
+      fbEvalReasoning: 85,
+    });
+    expect(fbDisallowed).toBeNull();
+  });
 });

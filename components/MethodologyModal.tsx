@@ -89,7 +89,9 @@ export function MethodologyModal() {
                   <strong className="text-zinc-200">15% BFCL Tool Use</strong> +{' '}
                   <strong className="text-zinc-200">5% Reasoning</strong> +{' '}
                   <strong className="text-zinc-200">5% Context Headroom</strong>. Models without
-                  tool calling are excluded.
+                  tool calling are excluded. When external coding benchmarks haven&apos;t published
+                  yet for newly launched models, FB-Eval&apos;s deterministic Code Execution + Tool
+                  Use + Reasoning pillars provide a shrinkage-calibrated day-0 score.
                 </p>
               </div>
 

@@ -10,6 +10,7 @@ import { parseEnvFile } from '@/lib/keys/manager';
 import { shutdownLangfuseTracing } from '@/lib/evals/langfuse';
 import { prioritizeUnscoredModels } from '@/lib/leaderboard/display';
 import { getProvidersConfig } from '@/lib/providers/types';
+import { computeAgenticCodingScore } from '@/lib/scoring/composite';
 import { getSiteUrl } from '@/lib/site';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 import type { LeaderboardModel, ProviderOffering, ProviderSlug } from '@/lib/supabase/types';
@@ -303,7 +304,32 @@ async function persistEvalSummaries(
     .upsert(scoreRows, { onConflict: 'canonical_id,source,metric_key' });
   if (scoreErr) throw new Error(`benchmark_scores upsert failed: ${scoreErr.message}`);
 
+  const canonicalIds = summaries.map((s) => s.canonicalId);
+  const { data: existingModels, error: existingErr } = await supabase
+    .from('models')
+    .select('canonical_id, context_window, supports_tools, agentic_coding_score')
+    .in('canonical_id', canonicalIds);
+  if (existingErr) throw new Error(`models lookup failed: ${existingErr.message}`);
+  const existingById = new Map(
+    (existingModels ?? []).map((row) => [row.canonical_id as string, row])
+  );
+
   for (const s of summaries) {
+    const existing = existingById.get(s.canonicalId);
+    const fallbackAgenticScore =
+      existing && existing.agentic_coding_score === null
+        ? computeAgenticCodingScore({
+            livebenchCoding: null,
+            bfclOverall: null,
+            livebenchReasoning: null,
+            contextWindow: (existing.context_window as number | null) ?? null,
+            supportsTools: (existing.supports_tools as boolean | null) ?? null,
+            fbEvalCoding: s.pillarScores.coding,
+            fbEvalTools: s.pillarScores.tools,
+            fbEvalReasoning: s.pillarScores.reasoning,
+          })
+        : null;
+
     const { error: updErr } = await supabase
       .from('models')
       .update({
@@ -314,6 +340,7 @@ async function persistEvalSummaries(
         fb_eval_reasoning: s.pillarScores.reasoning,
         fb_eval_version: `${s.suiteVersion}:${s.seedTag}`,
         fb_eval_measured_at: s.evaluatedAt,
+        ...(fallbackAgenticScore !== null ? { agentic_coding_score: fallbackAgenticScore } : {}),
         updated_at: new Date().toISOString(),
       })
       .eq('canonical_id', s.canonicalId);

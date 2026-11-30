@@ -81,6 +81,9 @@ export const BenchmarksConfigSchema = z.object({
       bfcl_overall: z.number(),
       livebench_reasoning: z.number(),
       context_headroom: z.number(),
+      fb_eval_coding: z.number(),
+      fb_eval_tools: z.number(),
+      fb_eval_reasoning: z.number(),
     }),
   }),
 });

@@ -45,6 +45,7 @@ const CLI_FLAGS: ReadonlyArray<{ flag: string; desc: string }> = [
   { flag: '--tools', desc: 'Require tool / function-calling support' },
   { flag: '--min-context=128000', desc: 'Minimum context window in tokens' },
   { flag: '--provider=groq,google', desc: 'Restrict routing to specific Direct API slugs' },
+  { flag: '--report-429', desc: 'Opt-in: anonymously report upstream 429s to FreeBench' },
   { flag: '--offline', desc: 'Use bundled snapshot instead of fetching freebench.org' },
 ];
 
@@ -275,6 +276,14 @@ export default async function LocalProxyPage() {
             <li>
               <code className="font-mono text-emerald-300">POST /v1/chat/completions</code> — OpenAI
               chat completions with SSE streaming & tool calls
+            </li>
+            <li>
+              <code className="font-mono text-emerald-300">POST /v1/messages</code> — Anthropic
+              Messages adapter for Claude Code (streaming + tools)
+            </li>
+            <li>
+              <code className="font-mono text-emerald-300">GET /ui</code> — Live local status
+              dashboard (cooldown timers, failover log &amp; savings)
             </li>
             <li>
               <code className="font-mono text-emerald-300">GET /v1/models</code> — Lists all virtual

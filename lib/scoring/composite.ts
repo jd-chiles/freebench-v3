@@ -31,6 +31,9 @@ export interface AgenticCodingInput {
   livebenchReasoning: number | null | undefined;
   contextWindow: number | null | undefined;
   supportsTools: boolean | null | undefined;
+  fbEvalCoding?: number | null | undefined;
+  fbEvalTools?: number | null | undefined;
+  fbEvalReasoning?: number | null | undefined;
 }
 
 function clampScore(value: number): number {
@@ -210,13 +213,16 @@ export function computeAgenticCodingScore(input: AgenticCodingInput): number | n
     return null;
   }
 
-  const hasCoreSignal =
+  const hasExternalCoreSignal =
     isValidFinite(input.swebenchVerified) ||
     isValidFinite(input.aiderPolyglot) ||
     isValidFinite(input.livebenchCoding) ||
     isValidFinite(input.bfclOverall);
 
-  if (!hasCoreSignal) {
+  const hasFbEvalSignal =
+    isValidFinite(input.fbEvalCoding) || isValidFinite(input.fbEvalTools);
+
+  if (!hasExternalCoreSignal && !hasFbEvalSignal) {
     return null;
   }
 
@@ -224,23 +230,41 @@ export function computeAgenticCodingScore(input: AgenticCodingInput): number | n
   const weights = config.weights.agentic_coding;
   const pillars: Array<{ value: number; weight: number }> = [];
 
-  if (isValidFinite(input.swebenchVerified)) {
-    pillars.push({ value: clampScore(input.swebenchVerified), weight: weights.swebench_verified });
-  }
-  if (isValidFinite(input.aiderPolyglot)) {
-    pillars.push({ value: clampScore(input.aiderPolyglot), weight: weights.aider_polyglot });
-  }
-  if (isValidFinite(input.livebenchCoding)) {
-    pillars.push({ value: clampScore(input.livebenchCoding), weight: weights.livebench_coding });
-  }
-  if (isValidFinite(input.bfclOverall)) {
-    pillars.push({ value: clampScore(input.bfclOverall), weight: weights.bfcl_overall });
-  }
-  if (isValidFinite(input.livebenchReasoning)) {
-    pillars.push({
-      value: clampScore(input.livebenchReasoning),
-      weight: weights.livebench_reasoning,
-    });
+  if (hasExternalCoreSignal) {
+    if (isValidFinite(input.swebenchVerified)) {
+      pillars.push({ value: clampScore(input.swebenchVerified), weight: weights.swebench_verified });
+    }
+    if (isValidFinite(input.aiderPolyglot)) {
+      pillars.push({ value: clampScore(input.aiderPolyglot), weight: weights.aider_polyglot });
+    }
+    if (isValidFinite(input.livebenchCoding)) {
+      pillars.push({ value: clampScore(input.livebenchCoding), weight: weights.livebench_coding });
+    }
+    if (isValidFinite(input.bfclOverall)) {
+      pillars.push({ value: clampScore(input.bfclOverall), weight: weights.bfcl_overall });
+    }
+    if (isValidFinite(input.livebenchReasoning)) {
+      pillars.push({
+        value: clampScore(input.livebenchReasoning),
+        weight: weights.livebench_reasoning,
+      });
+    }
+  } else {
+    if (isValidFinite(input.fbEvalCoding)) {
+      pillars.push({ value: clampScore(input.fbEvalCoding), weight: weights.fb_eval_coding });
+    }
+    if (isValidFinite(input.fbEvalTools)) {
+      pillars.push({ value: clampScore(input.fbEvalTools), weight: weights.fb_eval_tools });
+    }
+    const reasoningSignal = isValidFinite(input.livebenchReasoning)
+      ? input.livebenchReasoning
+      : input.fbEvalReasoning;
+    if (isValidFinite(reasoningSignal)) {
+      pillars.push({
+        value: clampScore(reasoningSignal),
+        weight: weights.fb_eval_reasoning,
+      });
+    }
   }
 
   const contextSubscore = scoreContextHeadroom(input.contextWindow);

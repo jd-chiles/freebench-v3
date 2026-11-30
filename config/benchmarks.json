@@ -35,7 +35,10 @@
       "livebench_coding": 0.2,
       "bfcl_overall": 0.15,
       "livebench_reasoning": 0.05,
-      "context_headroom": 0.05
+      "context_headroom": 0.05,
+      "fb_eval_coding": 0.2,
+      "fb_eval_tools": 0.15,
+      "fb_eval_reasoning": 0.05
     }
   }
 }

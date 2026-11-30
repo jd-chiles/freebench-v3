@@ -727,6 +727,9 @@ async function main(): Promise<void> {
         livebenchReasoning: mScores.livebench_reasoning,
         contextWindow: (model.context_window as number | null) ?? null,
         supportsTools: (model.supports_tools as boolean | null) ?? null,
+        fbEvalCoding: mScores.fb_eval_coding,
+        fbEvalTools: mScores.fb_eval_tools,
+        fbEvalReasoning: mScores.fb_eval_reasoning,
       });
 
       if (

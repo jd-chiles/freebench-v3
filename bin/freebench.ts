@@ -72,6 +72,7 @@ Options:
   --tools                Require tool/function-calling support
   --min-context=<n>      Minimum context window (e.g. 128000)
   --provider=<a,b>       Comma-separated provider slugs to allow
+  --report-429           Opt-in: anonymously report upstream HTTP 429s to FreeBench
   --offline              Use bundled seed snapshot instead of fetching freebench.org
   --help                 Show this help message
 `);
@@ -93,6 +94,7 @@ async function runProxyCommand(args: string[]): Promise<void> {
   let toolsOnly = false;
   let minContext = 0;
   let offline = false;
+  let report429 = process.env.FREEBENCH_REPORT_429 === '1';
   let providerFilter: ProviderSlug[] | null = null;
 
   for (const arg of args) {
@@ -101,6 +103,7 @@ async function runProxyCommand(args: string[]): Promise<void> {
     else if (arg === '--zero-training') zeroTrainingOnly = true;
     else if (arg === '--tools') toolsOnly = true;
     else if (arg === '--offline') offline = true;
+    else if (arg === '--report-429') report429 = true;
     else if (arg.startsWith('--port=')) {
       const n = Number(arg.slice('--port='.length));
       if (Number.isFinite(n) && n > 0 && n < 65536) port = Math.floor(n);
@@ -138,6 +141,7 @@ async function runProxyCommand(args: string[]): Promise<void> {
     minContext,
     host,
     port,
+    report429,
     onLog: (line) => process.stdout.write(`${line}\n`),
     refreshCatalog: offline ? undefined : fetchRemoteModels,
   });
@@ -146,9 +150,13 @@ async function runProxyCommand(args: string[]): Promise<void> {
   const routes = proxy.getRoutes('freebench/auto');
 
   process.stdout.write(`\nFreeBench Local Failover Proxy running at ${info.baseUrl}\n`);
+  process.stdout.write(`  Dashboard: http://${info.host}:${info.port}/ui\n`);
   process.stdout.write(`  Catalog:   ${source} (${models.length} models)\n`);
   process.stdout.write(`  Providers: ${configuredProviders.join(', ') || 'none'}\n`);
   process.stdout.write(`  Task:      ${defaultTask} (model: freebench/auto)\n`);
+  if (report429) {
+    process.stdout.write('  Telemetry: --report-429 enabled (anonymous 429 alerts)\n');
+  }
   if (routes.length > 0) {
     process.stdout.write('\nTop failover chain:\n');
     for (const [idx, r] of routes.slice(0, 5).entries()) {
@@ -162,7 +170,7 @@ async function runProxyCommand(args: string[]): Promise<void> {
     );
   }
   process.stdout.write(
-    `\nPoint Cursor / Cline / OpenAI SDK to:\n  baseURL: "${info.baseUrl}"\n  apiKey:  "freebench-local"\n  model:   "freebench/auto"\n\nPress Ctrl+C to stop.\n`
+    `\nPoint Cursor / Cline / OpenAI SDK to:\n  baseURL: "${info.baseUrl}"\n  apiKey:  "freebench-local"\n  model:   "freebench/auto"\n\nOr point Claude Code (Anthropic /v1/messages) to:\n  ANTHROPIC_BASE_URL="http://${info.host}:${info.port}"\n  ANTHROPIC_API_KEY="freebench-local"\n\nPress Ctrl+C to stop.\n`
   );
 
   const shutdown = () => {

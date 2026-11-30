@@ -147,9 +147,17 @@ function sortOfferingsByHealth(offerings: ProviderOffering[]): ProviderOffering[
     const bUnhealthy = b.last_probe_ok === false ? 1 : 0;
     if (aUnhealthy !== bUnhealthy) return aUnhealthy - bUnhealthy;
 
+    const aReports = a.rate_limit_reports_24h ?? 0;
+    const bReports = b.rate_limit_reports_24h ?? 0;
+    const aElevated429 = aReports >= 3 ? 1 : 0;
+    const bElevated429 = bReports >= 3 ? 1 : 0;
+    if (aElevated429 !== bElevated429) return aElevated429 - bElevated429;
+
     const aUptime = a.uptime_7d ?? 100;
     const bUptime = b.uptime_7d ?? 100;
     if (aUptime !== bUptime) return bUptime - aUptime;
+
+    if (aReports !== bReports) return aReports - bReports;
 
     const aTtft = a.ttft_ms ?? Number.MAX_SAFE_INTEGER;
     const bTtft = b.ttft_ms ?? Number.MAX_SAFE_INTEGER;

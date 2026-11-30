@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { CopyButton } from '@/components/CopyButton';
 
 interface SetupTab {
-  id: 'cursor-cline' | 'aider' | 'opencode' | 'sdk' | 'curl';
+  id: 'cursor-cline' | 'claude-code' | 'aider' | 'opencode' | 'sdk' | 'curl';
   label: string;
   hint: string;
   code: string;
@@ -19,6 +19,14 @@ const SETUP_TABS: ReadonlyArray<SetupTab> = [
 Base URL: http://127.0.0.1:4141/v1
 API Key:  freebench-local
 Model:    freebench/auto`,
+  },
+  {
+    id: 'claude-code',
+    label: 'Claude Code',
+    hint: 'Uses the built-in Anthropic /v1/messages adapter with streaming & tool calls.',
+    code: `export ANTHROPIC_BASE_URL="http://127.0.0.1:4141"
+export ANTHROPIC_API_KEY="freebench-local"
+claude --model freebench/agentic-coding`,
   },
   {
     id: 'aider',
