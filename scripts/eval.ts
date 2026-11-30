@@ -20,6 +20,7 @@ interface EvalCliFlags {
   calibrate: boolean;
   unscored: boolean;
   frontier: boolean;
+  sweep: boolean;
   write: boolean;
   verbose: boolean;
   modelFilter: string | null;
@@ -68,6 +69,7 @@ function parseFlags(argv: string[]): EvalCliFlags {
   let calibrate = false;
   let unscored = false;
   let frontier = false;
+  let sweep = false;
   let write = false;
   let verbose = false;
   let modelFilter: string | null = null;
@@ -82,6 +84,7 @@ function parseFlags(argv: string[]): EvalCliFlags {
     else if (arg === '--calibrate') calibrate = true;
     else if (arg === '--unscored') unscored = true;
     else if (arg === '--frontier') frontier = true;
+    else if (arg === '--sweep') sweep = true;
     else if (arg === '--write') write = true;
     else if (arg === '--verbose') verbose = true;
     else if (arg.startsWith('--model=')) modelFilter = arg.slice('--model='.length).trim();
@@ -101,7 +104,7 @@ function parseFlags(argv: string[]): EvalCliFlags {
     }
   }
 
-  if (!dryRun && !calibrate && !unscored && !frontier && !modelFilter) {
+  if (!dryRun && !calibrate && !unscored && !frontier && !sweep && !modelFilter) {
     unscored = true;
   }
 
@@ -110,6 +113,7 @@ function parseFlags(argv: string[]): EvalCliFlags {
     calibrate,
     unscored,
     frontier,
+    sweep,
     write,
     verbose,
     modelFilter,
@@ -160,7 +164,9 @@ function pickBestOffering(
 }
 
 function isRateLimitAbort(reason?: string): boolean {
-  return Boolean(reason && /429|rate.?limit|quota/i.test(reason));
+  return Boolean(
+    reason && /\bHTTP\s+(401|402)\b|429|rate.?limit|quota|payment_method_required/i.test(reason)
+  );
 }
 
 async function fetchLiveModels(): Promise<LeaderboardModel[]> {
@@ -197,6 +203,24 @@ function prioritizeFrontierModels(
         rankEligibleOfferings(m.providers, providerFilter).length > 0
     )
     .sort((a, b) => (b.freebench_score ?? 0) - (a.freebench_score ?? 0));
+}
+
+function prioritizeSweepModels(
+  models: LeaderboardModel[],
+  providerFilter: ProviderSlug | null
+): LeaderboardModel[] {
+  const frontier = prioritizeFrontierModels(models, providerFilter);
+  const stealth = prioritizeUnscoredModels(models).filter(
+    (m) => m.fb_eval_score == null && rankEligibleOfferings(m.providers, providerFilter).length > 0
+  );
+  const seen = new Set<string>();
+  const combined: LeaderboardModel[] = [];
+  for (const m of [...frontier, ...stealth]) {
+    if (seen.has(m.canonical_id)) continue;
+    seen.add(m.canonical_id);
+    combined.push(m);
+  }
+  return combined;
 }
 
 function selectStratifiedAnchors(
@@ -418,7 +442,9 @@ async function main(): Promise<void> {
 
   const models = await fetchLiveModels();
   const candidates: LeaderboardModel[] = [];
-  const maxTargets = flags.modelFilter ? 1 : flags.limit ?? (flags.calibrate ? 8 : 3);
+  const maxTargets = flags.modelFilter
+    ? 1
+    : flags.limit ?? (flags.sweep ? 25 : flags.calibrate ? 8 : 3);
 
   if (flags.modelFilter) {
     const found = models.find((m) => m.canonical_id === flags.modelFilter);
@@ -435,6 +461,8 @@ async function main(): Promise<void> {
     }
   } else if (flags.frontier) {
     candidates.push(...prioritizeFrontierModels(models, flags.providerFilter));
+  } else if (flags.sweep) {
+    candidates.push(...prioritizeSweepModels(models, flags.providerFilter));
   } else {
     candidates.push(...prioritizeUnscoredModels(models));
   }
@@ -458,7 +486,7 @@ async function main(): Promise<void> {
   const maxDurationMs = flags.maxMinutes * 60_000;
   const cooledDownProviders = new Set<ProviderSlug>();
   let attempts = 0;
-  const maxAttempts = Math.max(maxTargets * 5, 16);
+  const maxAttempts = flags.sweep ? Math.max(maxTargets * 3, 40) : Math.max(maxTargets * 5, 16);
 
   for (const model of candidates) {
     if (summaries.length >= maxTargets || attempts >= maxAttempts) break;
@@ -543,7 +571,7 @@ async function main(): Promise<void> {
     }
   }
 
-  if ((flags.calibrate || flags.frontier) && anchorPairs.length >= 2) {
+  if ((flags.calibrate || flags.frontier || flags.sweep) && anchorPairs.length >= 2) {
     const report = buildCalibrationReport(anchorPairs);
     out('\n=== Anchor Calibration Report ===');
     out(

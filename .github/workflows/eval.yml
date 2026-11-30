@@ -58,6 +58,9 @@ jobs:
             npx tsx scripts/eval.ts --calibrate --limit=${{ github.event.inputs.limit || '6' }} --delay=1500 --max-minutes=24 --write
           elif [ "${{ github.event.inputs.mode }}" = "frontier" ]; then
             npx tsx scripts/eval.ts --frontier --limit=${{ github.event.inputs.limit || '6' }} --delay=1500 --max-minutes=24 --write
-          else
+          elif [ "${{ github.event.inputs.mode }}" = "unscored" ]; then
             npx tsx scripts/eval.ts --unscored --limit=${{ github.event.inputs.limit || '3' }} --delay=1500 --max-minutes=24 --write
+          else
+            npx tsx scripts/eval.ts --frontier --limit=2 --delay=1500 --max-minutes=12 --write
+            npx tsx scripts/eval.ts --unscored --limit=2 --delay=1500 --max-minutes=12 --write
           fi
