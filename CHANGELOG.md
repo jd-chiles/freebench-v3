@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-30
+
+### Added
+- **OVHcloud AI Endpoints (`ovhcloud`):** Keyless free-tier Direct API provider (`2 RPM / model / IP`, EU-hosted, zero prompt training) across provider ingestion (`lib/providers/ovhcloud.ts`), router, Auto-Router proxy, canary probes, FB-Eval, stack builder, `/proxy`, and CLI.
+
+### Fixed
+- **Anthropic `/v1/messages` reasoning SSE & fallback (`lib/proxy/anthropic.ts`):** Streams `delta.reasoning` / `delta.reasoning_content` as `thinking` / `thinking_delta` SSE blocks, flushes trailing buffered SSE frames, and falls back to reasoning text when `content` and `tool_calls` are empty.
+
 ## [0.2.0] - 2026-11-30
 
 ### Added
