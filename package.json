@@ -25,6 +25,7 @@
     "eval": "tsx scripts/eval.ts",
     "eval:dry": "tsx scripts/eval.ts --dry-run",
     "eval:calibrate": "tsx scripts/eval.ts --calibrate",
+    "social": "tsx scripts/social.ts",
     "cli": "tsx bin/freebench.ts",
     "proxy": "tsx bin/freebench.ts proxy",
     "mcp": "tsx bin/freebench-mcp.ts",

@@ -36,11 +36,19 @@ export default async function StatusPage() {
           </p>
         </div>
 
-        {isDemoData ? (
-          <span className="rounded border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 font-mono text-xs text-amber-300">
-            Seed Snapshot Mode
-          </span>
-        ) : null}
+        <div className="flex items-center gap-2">
+          <Link
+            href="/social"
+            className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 font-mono text-xs text-emerald-300 hover:border-emerald-400/50"
+          >
+            Social Drafts →
+          </Link>
+          {isDemoData ? (
+            <span className="rounded border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 font-mono text-xs text-amber-300">
+              Seed Snapshot Mode
+            </span>
+          ) : null}
+        </div>
       </section>
 
       {/* Provider Health Grid */}
