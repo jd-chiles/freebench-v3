@@ -21,8 +21,9 @@ describe('Social Post Draft Generator & X Intent Links', () => {
     expect(countXChars(`Hello ${url}`)).toBe(6 + 23);
 
     const longBody = 'A'.repeat(280);
-    const trimmed = trimToXLimit(`${longBody}\n\n${url}`, 280);
+    const trimmed = trimToXLimit(`${longBody}\n\n#AI #LLM #AICoding\n${url}`, 280);
     expect(countXChars(trimmed)).toBeLessThanOrEqual(280);
+    expect(trimmed).toContain('#AI #LLM #AICoding');
     expect(trimmed.endsWith(url)).toBe(true);
 
     const intent = buildXIntentUrl(trimmed);
@@ -123,6 +124,7 @@ describe('Social Post Draft Generator & X Intent Links', () => {
     for (const draft of drafts) {
       expect(draft.charCount).toBeLessThanOrEqual(280);
       expect(draft.text).toContain('https://freebench.org');
+      expect(draft.text.match(/#[A-Za-z0-9]+/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
       expect(draft.intentUrl).toContain('https://x.com/intent/tweet?text=');
     }
   });
