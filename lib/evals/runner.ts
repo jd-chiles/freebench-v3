@@ -102,6 +102,24 @@ export function buildCalibrationReport(
   };
 }
 
+/**
+ * Extracts final answer text from a Gemini `generateContent` JSON payload, excluding
+ * internal `thought: true` reasoning parts when non-thought answer parts exist.
+ */
+export function extractGeminiResponseText(json: unknown): string {
+  const data = json as {
+    candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }>;
+  };
+  const parts = data.candidates?.[0]?.content?.parts ?? [];
+  const answerParts = parts.filter(
+    (p) => p.thought !== true && typeof p.text === 'string' && p.text.length > 0
+  );
+  if (answerParts.length > 0) {
+    return answerParts.map((p) => p.text ?? '').join('');
+  }
+  return parts.map((p) => p.text ?? '').join('');
+}
+
 interface ProviderCompletionCall {
   url: string;
   init: RequestInit;
@@ -130,7 +148,7 @@ function buildCompletionRequest(
       }));
     const modelPath = encodeURIComponent(target.provider_model_id);
     const effectiveMaxTokens = target.provider_model_id.toLowerCase().startsWith('gemini-')
-      ? Math.max(maxTokens, 4096)
+      ? Math.max(maxTokens, 12_288)
       : maxTokens;
     return {
       url: `https://generativelanguage.googleapis.com/v1beta/models/${modelPath}:generateContent?key=${encodeURIComponent(
@@ -145,12 +163,7 @@ function buildCompletionRequest(
           generationConfig: { temperature: 0, maxOutputTokens: effectiveMaxTokens },
         }),
       },
-      extractText: (json) => {
-        const data = json as {
-          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-        };
-        return data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '';
-      },
+      extractText: extractGeminiResponseText,
     };
   }
 

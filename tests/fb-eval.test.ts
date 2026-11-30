@@ -3,9 +3,10 @@ import {
   computePearsonR,
   computeSpearmanRho,
   evaluateModel,
+  extractGeminiResponseText,
   parseRetryAfterMs,
 } from '@/lib/evals/runner';
-import { runSandboxedJsTests } from '@/lib/evals/sandbox';
+import { extractCodeBlock, runSandboxedJsTests } from '@/lib/evals/sandbox';
 import { buildEvalSuite } from '@/lib/evals/suite';
 
 describe('FB-Eval v2 Frontier Suite, Multi-Turn, Sandbox & Correlation', () => {
@@ -215,5 +216,41 @@ describe('FB-Eval v2 Frontier Suite, Multi-Turn, Sandbox & Correlation', () => {
     );
     expect(summary.aborted).toBe(true);
     expect(summary.abortReason).toContain('Per-model time budget exceeded');
+  });
+
+  it('excludes Gemini thought parts and extracts longest or unclosed code fences cleanly', () => {
+    const geminiPayload = {
+      candidates: [
+        {
+          content: {
+            parts: [
+              { thought: true, text: 'Let me think step by step... ```js\n// draft\n```' },
+              { text: '```javascript\nfunction ok() { return 42; }\n```' },
+            ],
+          },
+        },
+      ],
+    };
+    expect(extractGeminiResponseText(geminiPayload)).toBe(
+      '```javascript\nfunction ok() { return 42; }\n```'
+    );
+
+    // Picks longest fenced block when multiple exist
+    const multiFence = [
+      'Here is a tiny helper:',
+      '```js',
+      'const a = 1;',
+      '```',
+      'And the full solution:',
+      '```javascript',
+      'export function solve(x) { return x * 2; }',
+      'module.exports = { solve };',
+      '```',
+    ].join('\n');
+    expect(extractCodeBlock(multiFence)).toBe('function solve(x) { return x * 2; }');
+
+    // Strips leading prose + opening fence header even when closing ``` is missing
+    const unclosed = 'Sure! Here is the code:\n```javascript\nfunction add(a, b) { return a + b; }';
+    expect(extractCodeBlock(unclosed)).toBe('function add(a, b) { return a + b; }');
   });
 });

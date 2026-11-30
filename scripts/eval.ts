@@ -191,6 +191,14 @@ async function fetchLiveModels(): Promise<LeaderboardModel[]> {
   return payload.models ?? [];
 }
 
+function needsEvalOrCodeRegrade(m: LeaderboardModel): boolean {
+  if (m.fb_eval_score == null) return true;
+  return (
+    m.fb_eval_coding === 0 &&
+    ((m.fb_eval_tools ?? 0) >= 50 || (m.fb_eval_reasoning ?? 0) >= 50)
+  );
+}
+
 function prioritizeFrontierModels(
   models: LeaderboardModel[],
   providerFilter: ProviderSlug | null
@@ -199,7 +207,7 @@ function prioritizeFrontierModels(
     .filter(
       (m) =>
         typeof m.freebench_score === 'number' &&
-        m.fb_eval_score == null &&
+        needsEvalOrCodeRegrade(m) &&
         rankEligibleOfferings(m.providers, providerFilter).length > 0
     )
     .sort((a, b) => (b.freebench_score ?? 0) - (a.freebench_score ?? 0));
@@ -211,11 +219,17 @@ function prioritizeSweepModels(
 ): LeaderboardModel[] {
   const frontier = prioritizeFrontierModels(models, providerFilter);
   const stealth = prioritizeUnscoredModels(models).filter(
-    (m) => m.fb_eval_score == null && rankEligibleOfferings(m.providers, providerFilter).length > 0
+    (m) => needsEvalOrCodeRegrade(m) && rankEligibleOfferings(m.providers, providerFilter).length > 0
   );
+  const regradeFallback = [...models]
+    .filter(
+      (m) =>
+        needsEvalOrCodeRegrade(m) && rankEligibleOfferings(m.providers, providerFilter).length > 0
+    )
+    .sort((a, b) => (b.fb_eval_tools ?? 0) - (a.fb_eval_tools ?? 0));
   const seen = new Set<string>();
   const combined: LeaderboardModel[] = [];
-  for (const m of [...frontier, ...stealth]) {
+  for (const m of [...frontier, ...stealth, ...regradeFallback]) {
     if (seen.has(m.canonical_id)) continue;
     seen.add(m.canonical_id);
     combined.push(m);

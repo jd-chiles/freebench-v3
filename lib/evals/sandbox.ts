@@ -19,16 +19,36 @@ export function stripThinkingTags(raw: string): string {
 }
 
 /**
- * Extracts JS/TS solution code from Markdown fences (or raw text) and strips ES `export` keywords.
+ * Extracts JS/TS solution code from Markdown fences (or raw text), handles multiple or
+ * unclosed fences, and strips ES/CommonJS export keywords.
  */
 export function extractCodeBlock(raw: string): string {
   const trimmed = stripThinkingTags(raw);
-  const typedMatch = trimmed.match(/```(?:js|javascript|ts|typescript)\s*\r?\n([\s\S]*?)```/i);
-  const anyFenceMatch = trimmed.match(/```\w*\s*\r?\n([\s\S]*?)```/);
-  const body = (typedMatch?.[1] ?? anyFenceMatch?.[1] ?? trimmed).trim();
+  const typedMatches = Array.from(
+    trimmed.matchAll(/```(?:js|javascript|ts|typescript)\s*\r?\n([\s\S]*?)```/gi),
+    (m) => m[1] ?? ''
+  ).filter((s) => s.trim().length > 0);
+  const anyMatches = Array.from(
+    trimmed.matchAll(/```\w*\s*\r?\n([\s\S]*?)```/g),
+    (m) => m[1] ?? ''
+  ).filter((s) => s.trim().length > 0);
+
+  let body: string | null = null;
+  if (typedMatches.length > 0) {
+    body = typedMatches.reduce((best, cur) => (cur.length > best.length ? cur : best));
+  } else if (anyMatches.length > 0) {
+    body = anyMatches.reduce((best, cur) => (cur.length > best.length ? cur : best));
+  } else {
+    const unclosed = trimmed.match(/```(?:js|javascript|ts|typescript|\w*)\s*\r?\n([\s\S]*)$/i);
+    body = unclosed?.[1] ?? trimmed;
+  }
+
   return body
     .replace(/^\s*export\s+default\s+/gm, '')
-    .replace(/^\s*export\s+(?=(?:async\s+)?(?:function|class|const|let|var)\b)/gm, '');
+    .replace(/^\s*export\s+(?=(?:async\s+)?(?:function|class|const|let|var)\b)/gm, '')
+    .replace(/^\s*export\s*\{[^}]*\}\s*;?\s*$/gm, '')
+    .replace(/^\s*module\.exports\s*=.*$/gm, '')
+    .trim();
 }
 
 /**

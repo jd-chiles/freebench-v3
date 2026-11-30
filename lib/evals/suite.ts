@@ -70,14 +70,14 @@ function makeCodePrompt(
   userPrompt: string,
   referenceAnswer: string,
   harnessCode: string,
-  maxTokens: number = 4096
+  maxTokens: number = 8192
 ): EvalPrompt {
   return {
     id,
     pillar: 'coding',
     title,
     systemPrompt:
-      'You are an expert JavaScript engineer. Output only valid standalone JavaScript code (no imports, no tests, no prose).',
+      'You are an expert JavaScript engineer. Output ONLY valid standalone JavaScript code (no TypeScript types, no imports, no tests, no prose, concise comments).',
     userPrompt,
     maxTokens,
     referenceAnswer,
