@@ -79,9 +79,9 @@ export default async function LocalProxyPage() {
     (p) => p.access_mode !== 'harness_only'
   ).length;
 
-  const simpleLaunchCommand = 'npm run proxy';
+  const simpleLaunchCommand = 'npx freebench proxy';
   const presetLaunchCommand =
-    'npm run proxy -- --task=agentic-coding --always-free --zero-training';
+    'npx freebench proxy --task=agentic-coding --always-free --zero-training';
 
   const starterProviders = (['groq', 'google', 'openrouter'] as const).map((slug) => ({
     slug,

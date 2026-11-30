@@ -344,7 +344,7 @@ export async function runWithFreeFallback(prompt: string): Promise<string> {
     proxyFlags.push(`--provider=${directOwned.join(',')}`);
   }
   const proxyCode = `# Start a zero-config local OpenAI-compatible 429-failover proxy
-npx tsx bin/freebench.ts proxy ${proxyFlags.join(' ')}
+npx freebench proxy ${proxyFlags.join(' ')}
 
 # Then point Cursor, Cline, OpenCode, or OpenAI SDK to:
 #   Base URL: http://127.0.0.1:4141/v1

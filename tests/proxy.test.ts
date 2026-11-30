@@ -311,7 +311,7 @@ describe('local failover proxy', () => {
     );
     const proxyCfg = stack.configs.find((c) => c.id === 'freebench-proxy');
     expect(proxyCfg).toBeDefined();
-    expect(proxyCfg?.code).toContain('bin/freebench.ts proxy');
+    expect(proxyCfg?.code).toContain('npx freebench proxy');
     expect(proxyCfg?.code).toContain('--task=agentic-coding');
     expect(proxyCfg?.code).toContain('--always-free');
     expect(proxyCfg?.code).toContain('--zero-training');

@@ -16,21 +16,23 @@ FreeBench continuously tracks free developer endpoints across **15 providers**, 
 
 ---
 
-## Quickstart: Local 429 Failover Proxy
+## Quickstart: FreeBench Auto-Router (Local 429 Failover)
 
-1. **Add 2+ free Direct API keys to `.env.local`** (Pollinations and Kilo Gateway `:free` models work anonymously; Groq, Google AI Studio, OpenRouter, Cerebras, NVIDIA NIM, Mistral, etc. give deep failover):
+1. **Start the Auto-Router with 0 API keys required** (Pollinations, Kilo Gateway `:free`, and OVHcloud work anonymously out of the box; add free keys for Groq, Google AI Studio, OpenRouter, Cerebras, NVIDIA NIM, Mistral, etc. in `.env.local` for deep failover):
    ```bash
-   npm install
-   npm run keys:wizard
+   npx freebench proxy
    ```
-2. **Start the local OpenAI-compatible proxy:**
-   ```bash
-   npm run proxy -- --task=agentic-coding --always-free --zero-training
-   ```
-3. **Point Cursor, Cline, Aider, OpenCode, or the OpenAI SDK at:**
+   Open **`http://127.0.0.1:4141/ui`** in your browser to watch live routes, cooldown timers, and estimated money saved.
+2. **Point Cursor, Cline, Aider, OpenCode, or the OpenAI SDK at:**
    - **Base URL:** `http://127.0.0.1:4141/v1`
    - **API Key:** `freebench-local`
    - **Model:** `freebench/auto` (or any `freebench/<canonical_id>`)
+3. **Or point Claude Code (Anthropic `/v1/messages` adapter) at:**
+   ```bash
+   export ANTHROPIC_BASE_URL="http://127.0.0.1:4141"
+   export ANTHROPIC_API_KEY="freebench-local"
+   claude --model freebench/agentic-coding
+   ```
 
 See [`/proxy`](https://freebench.org/proxy) for full CLI flags, virtual aliases, and IDE setup snippets.
 
@@ -39,12 +41,12 @@ See [`/proxy`](https://freebench.org/proxy) for full CLI flags, virtual aliases,
 ## CLI, MCP & Standalone Bundle
 
 ```bash
-# Route & rankings from your terminal
-npm run cli -- route agentic-coding --always-free --zero-training
-npm run cli -- best coding --limit=10
+# Route & rankings from your terminal (zero-clone)
+npx freebench route agentic-coding --always-free --zero-training
+npx freebench best coding --limit=10
 
 # Stdio MCP server for Claude Code / Cursor / OpenCode
-npm run mcp
+npx freebench-mcp
 
 # Build standalone publishable npm package (packages/cli)
 npm run build:cli
