@@ -129,6 +129,9 @@ function buildCompletionRequest(
         parts: [{ text: m.content }],
       }));
     const modelPath = encodeURIComponent(target.provider_model_id);
+    const effectiveMaxTokens = target.provider_model_id.toLowerCase().startsWith('gemini-')
+      ? Math.max(maxTokens, 4096)
+      : maxTokens;
     return {
       url: `https://generativelanguage.googleapis.com/v1beta/models/${modelPath}:generateContent?key=${encodeURIComponent(
         apiKey
@@ -139,7 +142,7 @@ function buildCompletionRequest(
         body: JSON.stringify({
           ...(systemMsg ? { systemInstruction: { parts: [{ text: systemMsg.content }] } } : {}),
           contents,
-          generationConfig: { temperature: 0, maxOutputTokens: maxTokens },
+          generationConfig: { temperature: 0, maxOutputTokens: effectiveMaxTokens },
         }),
       },
       extractText: (json) => {
@@ -271,7 +274,7 @@ export async function callModelMessages(
   messages: ReadonlyArray<EvalMessage>,
   maxTokens: number,
   env: Record<string, string | undefined> = process.env,
-  timeoutMs: number = 45_000,
+  timeoutMs: number = 90_000,
   traceMetadata: Record<string, string | number> = {}
 ): Promise<{ text: string; latencyMs: number }> {
   const req = buildCompletionRequest(target, messages, maxTokens, env);
@@ -340,7 +343,7 @@ export async function callModelForEval(
   userPrompt: string,
   maxTokens: number,
   env: Record<string, string | undefined> = process.env,
-  timeoutMs: number = 45_000,
+  timeoutMs: number = 90_000,
   traceMetadata: Record<string, string | number> = {}
 ): Promise<{ text: string; latencyMs: number }> {
   return callModelMessages(
@@ -392,7 +395,7 @@ export async function evaluateModel(
             : 0;
   const delayMs = Math.max(baseDelay, providerMinDelay);
   const env = options.env ?? process.env;
-  const timeoutMs = options.timeoutMs ?? 45_000;
+  const timeoutMs = options.timeoutMs ?? 90_000;
   const evalStartedAt = Date.now();
   const maxDurationMs = options.maxDurationMs;
   const promptResults: PromptRunResult[] = [];

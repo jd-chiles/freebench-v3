@@ -6,18 +6,22 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'Evaluation mode: unscored or calibrate'
+        description: 'Evaluation mode: unscored, frontier, or calibrate'
         required: false
         default: 'unscored'
       limit:
         description: 'Max models to evaluate per run'
         required: false
         default: '3'
+      model:
+        description: 'Optional canonical_id to target directly'
+        required: false
+        default: ''
 
 jobs:
   fb-eval:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -48,8 +52,12 @@ jobs:
           LANGFUSE_SECRET_KEY: ${{ secrets.LANGFUSE_SECRET_KEY }}
           LANGFUSE_BASE_URL: ${{ secrets.LANGFUSE_BASE_URL }}
         run: |
-          if [ "${{ github.event.inputs.mode }}" = "calibrate" ]; then
-            npx tsx scripts/eval.ts --calibrate --limit=${{ github.event.inputs.limit || '6' }} --delay=1500 --max-minutes=18 --write
+          if [ -n "${{ github.event.inputs.model }}" ]; then
+            npx tsx scripts/eval.ts --model="${{ github.event.inputs.model }}" --delay=1500 --max-minutes=24 --write
+          elif [ "${{ github.event.inputs.mode }}" = "calibrate" ]; then
+            npx tsx scripts/eval.ts --calibrate --limit=${{ github.event.inputs.limit || '6' }} --delay=1500 --max-minutes=24 --write
+          elif [ "${{ github.event.inputs.mode }}" = "frontier" ]; then
+            npx tsx scripts/eval.ts --frontier --limit=${{ github.event.inputs.limit || '6' }} --delay=1500 --max-minutes=24 --write
           else
-            npx tsx scripts/eval.ts --unscored --limit=${{ github.event.inputs.limit || '3' }} --delay=1500 --max-minutes=18 --write
+            npx tsx scripts/eval.ts --unscored --limit=${{ github.event.inputs.limit || '3' }} --delay=1500 --max-minutes=24 --write
           fi
