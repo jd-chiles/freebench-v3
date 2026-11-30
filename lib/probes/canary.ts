@@ -63,7 +63,7 @@ function hasProbeCredentials(
 ): boolean {
   const cfg = getProvidersConfig()[slug];
   if (!cfg || cfg.access_mode === 'harness_only') return false;
-  if (slug === 'pollinations' || slug === 'kilo') return true;
+  if (slug === 'pollinations' || slug === 'kilo' || slug === 'ovhcloud') return true;
   if (slug === 'cloudflare') {
     return Boolean(env.CLOUDFLARE_ACCOUNT_ID?.trim() && env[cfg.env_var]?.trim());
   }
@@ -194,7 +194,11 @@ function buildProbeRequest(
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   };
-  if (target.provider_slug === 'pollinations' || target.provider_slug === 'kilo') {
+  if (
+    target.provider_slug === 'pollinations' ||
+    target.provider_slug === 'kilo' ||
+    target.provider_slug === 'ovhcloud'
+  ) {
     if (apiKey) {
       headers.Authorization = `Bearer ${apiKey}`;
     }

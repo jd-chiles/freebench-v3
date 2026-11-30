@@ -39,6 +39,7 @@ export const KEYLESS_CATALOG_PROVIDERS: ReadonlySet<ProviderSlug> = new Set([
   'openrouter',
   'kilo',
   'opencode',
+  'ovhcloud',
   'pollinations',
   'nvidia',
   'sambanova',

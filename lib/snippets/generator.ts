@@ -181,7 +181,9 @@ const { text } = await generateText({
     ];
   }
 
-  if (providerSlug === 'pollinations') {
+  if (providerSlug === 'pollinations' || providerSlug === 'ovhcloud') {
+    const anonKey = providerSlug === 'pollinations' ? 'pollinations' : 'anonymous';
+    const sdkName = providerSlug === 'pollinations' ? 'pollinations' : 'ovhcloud';
     return [
       {
         id: 'curl',
@@ -204,7 +206,7 @@ const { text } = await generateText({
 
 const client = new OpenAI({
   baseURL: "${baseUrl}",
-  apiKey: "pollinations", // Anonymous zero-key access
+  apiKey: "${anonKey}", // Anonymous zero-key access
 });
 
 const res = await client.chat.completions.create({
@@ -221,7 +223,7 @@ const res = await client.chat.completions.create({
 
 client = OpenAI(
     base_url="${baseUrl}",
-    api_key="pollinations",  # Anonymous zero-key access
+    api_key="${anonKey}",  # Anonymous zero-key access
 )
 
 resp = client.chat.completions.create(
@@ -237,14 +239,14 @@ resp = client.chat.completions.create(
         code: `import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { generateText } from "ai";
 
-const pollinations = createOpenAICompatible({
-  name: "pollinations",
+const ${sdkName} = createOpenAICompatible({
+  name: "${sdkName}",
   baseURL: "${baseUrl}",
-  apiKey: "pollinations",
+  apiKey: "${anonKey}",
 });
 
 const { text } = await generateText({
-  model: pollinations("${modelId}"),
+  model: ${sdkName}("${modelId}"),
   prompt: "Write a clean Vitest test suite.",
 });`,
       },
@@ -354,6 +356,8 @@ function getAiderCommand(
       return `export MISTRAL_API_KEY="\${${envVar}}"\naider --model "mistral/${modelId}"`;
     case 'pollinations':
       return `export OPENAI_API_BASE="${baseUrl}"\nexport OPENAI_API_KEY="pollinations"\naider --model "openai/${modelId}"`;
+    case 'ovhcloud':
+      return `export OPENAI_API_BASE="${baseUrl}"\nexport OPENAI_API_KEY="anonymous"\naider --model "openai/${modelId}"`;
     default:
       return `export OPENAI_API_BASE="${baseUrl}"\nexport OPENAI_API_KEY="\${${envVar}}"\naider --model "openai/${modelId}"`;
   }
@@ -394,7 +398,9 @@ function buildAgentSnippets(
                 baseURL: effectiveBaseUrl,
                 ...(providerSlug === 'pollinations'
                   ? { apiKey: 'pollinations' }
-                  : { apiKey: `{env:${envVar}}` }),
+                  : providerSlug === 'ovhcloud'
+                    ? { apiKey: 'anonymous' }
+                    : { apiKey: `{env:${envVar}}` }),
               },
               models: {
                 [modelId]: {},
@@ -405,7 +411,11 @@ function buildAgentSnippets(
         };
 
   const apiKeyLine =
-    providerSlug === 'pollinations' ? 'pollinations (no key required)' : `\${${envVar}}`;
+    providerSlug === 'pollinations'
+      ? 'pollinations (no key required)'
+      : providerSlug === 'ovhcloud'
+        ? 'anonymous (no key required)'
+        : `\${${envVar}}`;
 
   return [
     {
@@ -437,7 +447,9 @@ model:
   base_url: "${effectiveBaseUrl}"${
         providerSlug === 'pollinations'
           ? '\n  api_key: "pollinations"'
-          : `\n  api_key_env: "${envVar}"`
+          : providerSlug === 'ovhcloud'
+            ? '\n  api_key: "anonymous"'
+            : `\n  api_key_env: "${envVar}"`
       }`,
     },
     {
@@ -467,7 +479,13 @@ Model ID:     ${modelId}`,
     litellm_params:
       model: openai/${modelId}
       api_base: ${effectiveBaseUrl}
-      api_key: ${providerSlug === 'pollinations' ? 'pollinations' : `os.environ/${envVar}`}`,
+      api_key: ${
+        providerSlug === 'pollinations'
+          ? 'pollinations'
+          : providerSlug === 'ovhcloud'
+            ? 'anonymous'
+            : `os.environ/${envVar}`
+      }`,
     },
   ];
 }

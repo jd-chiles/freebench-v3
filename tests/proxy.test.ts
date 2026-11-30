@@ -75,6 +75,7 @@ describe('local failover proxy', () => {
 
     expect(detected).toContain('pollinations');
     expect(detected).toContain('kilo');
+    expect(detected).toContain('ovhcloud');
     expect(detected).toContain('groq');
     expect(detected).toContain('openrouter');
     expect(detected).toContain('cloudflare');
@@ -117,6 +118,17 @@ describe('local failover proxy', () => {
     );
     expect(kiloAnonReq.url).toBe('https://api.kilo.ai/api/gateway/chat/completions');
     expect(kiloAnonReq.headers.Authorization).toBeUndefined();
+
+    const ovhAnonReq = buildUpstreamChatRequest(
+      makeOffering({
+        provider_slug: 'ovhcloud',
+        provider_model_id: 'Mistral-Small-3.2-24B-Instruct-2506',
+      }),
+      { model: 'freebench/auto', messages: [{ role: 'user', content: 'hi' }] },
+      {}
+    );
+    expect(ovhAnonReq.url).toBe('https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions');
+    expect(ovhAnonReq.headers.Authorization).toBeUndefined();
   });
 
   it('tracks 429 cooldowns and prioritizes healthy non-cooled routes', () => {
@@ -383,6 +395,23 @@ describe('local failover proxy', () => {
       { type: 'text', text: 'Running tool' },
       { type: 'tool_use', id: 'call_abc', name: 'read_file', input: { path: 'README.md' } },
     ]);
+
+    const reasoningFallback = openAiToAnthropicResponse(
+      {
+        id: 'chatcmpl_reason',
+        choices: [
+          {
+            finish_reason: 'length',
+            message: { content: '', reasoning_content: 'Step-by-step reasoning output' },
+          },
+        ],
+      },
+      'freebench/auto'
+    );
+    expect(reasoningFallback.stop_reason).toBe('max_tokens');
+    expect(reasoningFallback.content).toEqual([
+      { type: 'text', text: 'Step-by-step reasoning output' },
+    ]);
   });
 
   it('demotes offerings with elevated crowdsourced 429 reports in buildProxyRouteChain', () => {
@@ -440,6 +469,11 @@ describe('local failover proxy', () => {
         const encoder = new TextEncoder();
         const stream = new ReadableStream<Uint8Array>({
           start(controller) {
+            controller.enqueue(
+              encoder.encode(
+                'data: {"id":"cmpl-1","choices":[{"delta":{"reasoning_content":"Thinking..."}}]}\n\n'
+              )
+            );
             controller.enqueue(
               encoder.encode(
                 'data: {"id":"cmpl-1","choices":[{"delta":{"content":"Hello "}}]}\n\n'
@@ -536,6 +570,8 @@ describe('local failover proxy', () => {
       const sseText = await sseRes.text();
       expect(sseText).toContain('event: message_start');
       expect(sseText).toContain('event: content_block_delta');
+      expect(sseText).toContain('thinking_delta');
+      expect(sseText).toContain('Thinking...');
       expect(sseText).toContain('Claude Code');
       expect(sseText).toContain('event: message_stop');
 

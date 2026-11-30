@@ -56,7 +56,7 @@ const CLI_FLAGS: ReadonlyArray<{ flag: string; desc: string }> = [
 const QUICK_FAQS: ReadonlyArray<{ q: string; a: string }> = [
   {
     q: 'Do I need a credit card or paid API key?',
-    a: 'No. Pollinations and Kilo Gateway (:free) work immediately with 0 API keys. Optional free keys from Groq, Google AI Studio, or OpenRouter are also $0 with no credit card.',
+    a: 'No. Kilo Gateway (:free), OVHcloud AI Endpoints, and Pollinations work immediately with 0 API keys. Optional free keys from Groq, Google AI Studio, or OpenRouter are also $0 with no credit card.',
   },
   {
     q: 'Does FreeBench see my code, prompts, or API keys?',
@@ -209,9 +209,9 @@ export default async function LocalProxyPage() {
               <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
               <div className="space-y-1">
                 <p>
-                  <strong>Works right away with 0 API keys:</strong> Pollinations and Kilo Gateway (
-                  <code className="font-mono text-emerald-100">:free</code> models) run anonymously
-                  with zero signup.
+                  <strong>Works right away with 0 API keys:</strong> Kilo Gateway (
+                  <code className="font-mono text-emerald-100">:free</code> models), OVHcloud AI
+                  Endpoints, and Pollinations run anonymously with zero signup.
                 </p>
                 <p className="text-emerald-200/80">
                   Once running, open{' '}

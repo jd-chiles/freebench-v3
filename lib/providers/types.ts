@@ -73,6 +73,7 @@ export const ProvidersConfigMapSchema = z.object({
   openrouter: ProviderStaticConfigSchema,
   kilo: ProviderStaticConfigSchema,
   opencode: ProviderStaticConfigSchema,
+  ovhcloud: ProviderStaticConfigSchema,
   pollinations: ProviderStaticConfigSchema,
   google: ProviderStaticConfigSchema,
   groq: ProviderStaticConfigSchema,

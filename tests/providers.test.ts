@@ -11,6 +11,7 @@ import { pollMistral } from '@/lib/providers/mistral';
 import { pollNvidia } from '@/lib/providers/nvidia';
 import { pollOpenCode } from '@/lib/providers/opencode';
 import { pollOpenRouter } from '@/lib/providers/openrouter';
+import { pollOvhCloud } from '@/lib/providers/ovhcloud';
 import { pollPollinations } from '@/lib/providers/pollinations';
 import { pollSambaNova } from '@/lib/providers/sambanova';
 import { pollSiliconFlow } from '@/lib/providers/siliconflow';
@@ -587,6 +588,36 @@ describe('Provider Pollers', () => {
     const result = await pollPollinations();
     expect(result.ok).toBe(true);
     expect(result.models.map((m) => m.provider_model_id)).toEqual(['openai-fast']);
+  });
+
+  it('pollOvhCloud keeps anonymous chat LLMs and filters audio/image/embedding/guard endpoints', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        jsonResponse({
+          data: [
+            { id: 'Mistral-Small-3.2-24B-Instruct-2506', context_length: 131072 },
+            { id: 'DeepSeek-V4.1-Flash-1017', context_length: 131072 },
+            { id: 'gpt-oss-120b', context_length: 131072 },
+            { id: 'whisper-large-v3', context_length: 0 },
+            { id: 'stable-diffusion-xl-base-v10', context_length: 0 },
+            { id: 'bge-m3', context_length: 8192 },
+            { id: 'nvr-tts-en-us', context_length: 0 },
+            { id: 'Qwen3Guard-Gen-8B', context_length: 32768 },
+          ],
+        })
+      )
+    );
+
+    const result = await pollOvhCloud();
+    expect(result.ok).toBe(true);
+    expect(result.models.map((m) => m.provider_model_id)).toEqual([
+      'Mistral-Small-3.2-24B-Instruct-2506',
+      'DeepSeek-V4.1-Flash-1017',
+      'gpt-oss-120b',
+    ]);
+    expect(result.models[0]?.trains_on_data).toBe(false);
+    expect(result.models[0]?.rpm_limit).toBe('2 RPM / model (anon)');
   });
 
   it('pollCohere, pollChutes, pollSiliconFlow, and pollZai filter appropriately', async () => {

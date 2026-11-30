@@ -46,6 +46,7 @@ const PREFERRED_EVAL_PROVIDERS: ReadonlyArray<ProviderSlug> = [
   'zai',
   'pollinations',
   'kilo',
+  'ovhcloud',
 ];
 
 function out(line: string): void {
@@ -126,7 +127,7 @@ function parseFlags(argv: string[]): EvalCliFlags {
 }
 
 function hasEvalCredentials(slug: ProviderSlug): boolean {
-  if (slug === 'pollinations' || slug === 'kilo') return true;
+  if (slug === 'pollinations' || slug === 'kilo' || slug === 'ovhcloud') return true;
   const cfg = getProvidersConfig()[slug];
   if (!cfg || cfg.access_mode === 'harness_only') return false;
   if (slug === 'cloudflare') {

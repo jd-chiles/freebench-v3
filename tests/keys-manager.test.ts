@@ -72,7 +72,7 @@ describe('API Key Storage, Status Matrix, Validation & Expiry Detection', () => 
       new Set(['GROQ_API_KEY', 'CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN'])
     );
 
-    expect(rows).toHaveLength(15);
+    expect(rows).toHaveLength(16);
 
     const groq = rows.find((r) => r.slug === 'groq');
     expect(groq?.localPresent).toBe(true);
@@ -94,6 +94,7 @@ describe('API Key Storage, Status Matrix, Validation & Expiry Detection', () => 
       'nvidia',
       'opencode',
       'openrouter',
+      'ovhcloud',
       'pollinations',
       'sambanova',
     ]);

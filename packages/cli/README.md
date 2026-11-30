@@ -4,7 +4,7 @@ CLI, MCP server, and zero-config local OpenAI-compatible 429 failover proxy powe
 
 ## Local Failover Proxy (`freebench proxy`)
 
-**Zero-key out-of-the-box:** Pollinations and Kilo Gateway (`:free` models) work anonymously with no API keys required. Add free keys (`GROQ_API_KEY`, `OPENROUTER_API_KEY`, `GOOGLE_AI_API_KEY`, `CEREBRAS_API_KEY`, `NVIDIA_API_KEY`, `MISTRAL_API_KEY`) for deep multi-provider 429 failover behind `http://127.0.0.1:4141/v1`:
+**Zero-key out-of-the-box:** Kilo Gateway (`:free` models), OVHcloud AI Endpoints, and Pollinations work anonymously with no API keys required. Add free keys (`GROQ_API_KEY`, `OPENROUTER_API_KEY`, `GOOGLE_AI_API_KEY`, `CEREBRAS_API_KEY`, `NVIDIA_API_KEY`, `MISTRAL_API_KEY`) for deep multi-provider 429 failover behind `http://127.0.0.1:4141/v1`:
 
 ```bash
 npx freebench proxy --task=agentic-coding --always-free --zero-training

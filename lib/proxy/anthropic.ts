@@ -245,6 +245,18 @@ export function openAiToAnthropicResponse(
     });
   }
 
+  if (contentBlocks.length === 0) {
+    const fallbackReasoning =
+      typeof message?.reasoning_content === 'string' && message.reasoning_content.trim()
+        ? message.reasoning_content
+        : typeof message?.reasoning === 'string' && message.reasoning.trim()
+          ? message.reasoning
+          : null;
+    if (fallbackReasoning) {
+      contentBlocks.push({ type: 'text', text: fallbackReasoning });
+    }
+  }
+
   const usage = asRecord(openAiJson.usage);
   const inputTokens =
     typeof usage?.prompt_tokens === 'number' && Number.isFinite(usage.prompt_tokens)
@@ -285,7 +297,7 @@ export async function pipeOpenAiStreamAsAnthropicSse(
   let buffer = '';
   let started = false;
   let nextBlockIndex = 0;
-  let openBlockType: 'text' | 'tool_use' | null = null;
+  let openBlockType: 'thinking' | 'text' | 'tool_use' | null = null;
   let openBlockIndex = -1;
   let openToolIndex: number | null = null;
   let stopReason: 'tool_use' | 'max_tokens' | 'end_turn' = 'end_turn';
@@ -344,6 +356,31 @@ export async function pipeOpenAiStreamAsAnthropicSse(
 
     const delta = asRecord(choice.delta);
     if (!delta) return;
+
+    const reasoningDelta =
+      typeof delta.reasoning_content === 'string' && delta.reasoning_content.length > 0
+        ? delta.reasoning_content
+        : typeof delta.reasoning === 'string' && delta.reasoning.length > 0
+          ? delta.reasoning
+          : null;
+
+    if (reasoningDelta) {
+      if (openBlockType !== 'thinking') {
+        closeOpenBlock();
+        openBlockIndex = nextBlockIndex++;
+        openBlockType = 'thinking';
+        writeSseEvent(res, 'content_block_start', {
+          type: 'content_block_start',
+          index: openBlockIndex,
+          content_block: { type: 'thinking', thinking: '' },
+        });
+      }
+      writeSseEvent(res, 'content_block_delta', {
+        type: 'content_block_delta',
+        index: openBlockIndex,
+        delta: { type: 'thinking_delta', thinking: reasoningDelta },
+      });
+    }
 
     if (typeof delta.content === 'string' && delta.content.length > 0) {
       if (openBlockType !== 'text') {
@@ -417,6 +454,21 @@ export async function pipeOpenAiStreamAsAnthropicSse(
           if (record) handlePayload(record);
         } catch {
           // Ignore malformed partial SSE frames from upstream.
+        }
+      }
+    }
+
+    buffer += decoder.decode();
+    const trailing = buffer.trim();
+    if (trailing.startsWith('data:')) {
+      const dataStr = trailing.slice(5).trim();
+      if (dataStr && dataStr !== '[DONE]') {
+        try {
+          const parsed = JSON.parse(dataStr) as unknown;
+          const record = asRecord(parsed);
+          if (record) handlePayload(record);
+        } catch {
+          // Ignore malformed trailing SSE frame.
         }
       }
     }

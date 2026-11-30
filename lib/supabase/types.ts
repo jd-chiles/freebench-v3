@@ -2,6 +2,7 @@ export type ProviderSlug =
   | 'openrouter'
   | 'kilo'
   | 'opencode'
+  | 'ovhcloud'
   | 'pollinations'
   | 'google'
   | 'groq'

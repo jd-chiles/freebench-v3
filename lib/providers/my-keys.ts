@@ -7,6 +7,7 @@ export const KEYLESS_PROVIDERS: readonly ProviderSlug[] = [
   'openrouter',
   'kilo',
   'opencode',
+  'ovhcloud',
   'pollinations',
 ];
 

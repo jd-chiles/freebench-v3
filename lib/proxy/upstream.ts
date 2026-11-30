@@ -22,7 +22,7 @@ export function detectConfiguredProviders(
     const cfg = providersConfig[slug];
     if (!cfg || cfg.access_mode === 'harness_only') continue;
 
-    if (slug === 'pollinations' || slug === 'kilo') {
+    if (slug === 'pollinations' || slug === 'kilo' || slug === 'ovhcloud') {
       configured.push(slug);
       continue;
     }
@@ -83,6 +83,11 @@ export function buildUpstreamChatRequest(
     }
   } else if (offering.provider_slug === 'kilo') {
     const optionalKey = env.KILO_API_KEY?.trim();
+    if (optionalKey) {
+      headers.Authorization = `Bearer ${optionalKey}`;
+    }
+  } else if (offering.provider_slug === 'ovhcloud') {
+    const optionalKey = env.OVH_AI_ENDPOINTS_ACCESS_TOKEN?.trim();
     if (optionalKey) {
       headers.Authorization = `Bearer ${optionalKey}`;
     }

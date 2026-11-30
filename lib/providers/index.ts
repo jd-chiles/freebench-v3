@@ -10,6 +10,7 @@ import { pollMistral } from './mistral';
 import { pollNvidia } from './nvidia';
 import { pollOpenCode } from './opencode';
 import { pollOpenRouter } from './openrouter';
+import { pollOvhCloud } from './ovhcloud';
 import { pollPollinations } from './pollinations';
 import { pollSambaNova } from './sambanova';
 import { pollSiliconFlow } from './siliconflow';
@@ -20,6 +21,7 @@ export {
   pollOpenRouter,
   pollKilo,
   pollOpenCode,
+  pollOvhCloud,
   pollPollinations,
   pollGoogle,
   pollGroq,
@@ -41,6 +43,7 @@ const POLLER_ENTRIES: ReadonlyArray<{
   { slug: 'openrouter', run: pollOpenRouter },
   { slug: 'kilo', run: pollKilo },
   { slug: 'opencode', run: pollOpenCode },
+  { slug: 'ovhcloud', run: pollOvhCloud },
   { slug: 'pollinations', run: pollPollinations },
   { slug: 'google', run: pollGoogle },
   { slug: 'groq', run: pollGroq },

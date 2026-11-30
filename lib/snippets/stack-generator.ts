@@ -83,6 +83,13 @@ function getEffectiveApiKeyConfig(
       tsExpr: 'process.env.KILO_API_KEY ?? "ANONYMOUS"',
     };
   }
+  if (slug === 'ovhcloud') {
+    return {
+      opencode: 'anonymous',
+      litellm: 'anonymous',
+      tsExpr: 'process.env.OVH_AI_ENDPOINTS_ACCESS_TOKEN ?? "ANONYMOUS"',
+    };
+  }
   return {
     opencode: `{env:${envVar}}`,
     litellm: `os.environ/${envVar}`,
@@ -348,7 +355,11 @@ npx tsx bin/freebench.ts proxy ${proxyFlags.join(' ')}
   const seenEnv = new Set<string>();
   const envLines: string[] = [];
   for (const route of directApiRoutes) {
-    if (route.offering.provider_slug === 'pollinations' || route.offering.provider_slug === 'kilo') {
+    if (
+      route.offering.provider_slug === 'pollinations' ||
+      route.offering.provider_slug === 'kilo' ||
+      route.offering.provider_slug === 'ovhcloud'
+    ) {
       continue;
     }
     if (seenEnv.has(route.envVar)) continue;
