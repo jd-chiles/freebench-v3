@@ -1,6 +1,6 @@
 # FreeBench
 
-Live, open-source leaderboard and local 429 failover proxy for **free-tier LLM APIs** — [freebench.org](https://freebench.org).
+Live, open-source leaderboard and local 429 failover proxy for **free-tier LLM APIs** — [www.freebench.org](https://www.freebench.org).
 
 FreeBench continuously tracks free developer endpoints across **15 providers**, pairs live rate/token limits and canary latency probes with independent benchmarks (**Epoch AI ECI**, **LiveBench**, **BFCL**, **SWE-bench**, **Aider Polyglot**), and runs **FB-Eval v2** to score stealth and newly launched models.
 
@@ -34,7 +34,7 @@ FreeBench continuously tracks free developer endpoints across **15 providers**, 
    claude --model freebench/agentic-coding
    ```
 
-See [`/proxy`](https://freebench.org/proxy) for full CLI flags, virtual aliases, and IDE setup snippets.
+See [`/proxy`](https://www.freebench.org/proxy) for full CLI flags, virtual aliases, and IDE setup snippets.
 
 ---
 
@@ -72,6 +72,7 @@ npm run build:cli
 ## Local Web Development
 
 1. Copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY`.
+   FreeBench publishes discovery links under `https://www.freebench.org`, including when Vercel supplies its built-in project hostname. Set `SITE_URL` to your own origin for a local or self-hosted installation.
 2. Apply SQL migrations in `supabase/migrations/` (`0001` through `0004`).
 3. Verify before committing:
    ```bash

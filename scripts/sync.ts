@@ -217,12 +217,17 @@ async function pollSelectedBenchmarks(sources: BenchmarkSource[]): Promise<Bench
 }
 
 async function triggerIsrRevalidation(canonicalIds: string[]): Promise<void> {
-  const siteUrl = process.env.SITE_URL?.trim();
+  const hasSiteConfig = Boolean(
+    process.env.SITE_URL?.trim() ||
+      process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
+      process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim()
+  );
   const secret = process.env.REVALIDATE_SECRET?.trim();
-  if (!siteUrl || !secret) return;
+  if (!hasSiteConfig || !secret) return;
 
+  const siteUrl = getSiteUrl();
   try {
-    const response = await fetch(`${siteUrl.replace(/\/$/, '')}/api/revalidate`, {
+    const response = await fetch(`${siteUrl}/api/revalidate`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

@@ -233,16 +233,22 @@ describe('Wave 2 Limits, URL State & Stack Builder', () => {
     expect(parsedJson.model).toBeTruthy();
   });
 
-  it('resolves canonical site URL with fallback and handles malformed model IDs safely', async () => {
-    expect(getSiteUrl({})).toBe('https://freebench.org');
-    expect(getSiteUrl({ SITE_URL: 'https://freebench-v3.vercel.app/' })).toBe(
-      'https://freebench-v3.vercel.app'
-    );
-    expect(getSiteUrl({ VERCEL_PROJECT_PRODUCTION_URL: 'freebench.org' })).toBe(
-      'https://freebench.org'
-    );
-    expect(getSiteUrl({ SITE_URL: 'not a valid url://' })).toBe('https://freebench.org');
+  it('uses the branded public URL for FreeBench deployment aliases and the default', () => {
+    const canonical = 'https://www.freebench.org';
+    expect(getSiteUrl({})).toBe(canonical);
+    expect(getSiteUrl({ VERCEL_PROJECT_PRODUCTION_URL: 'freebench-v3.vercel.app' })).toBe(canonical);
+    expect(getSiteUrl({ SITE_URL: 'https://freebench-v3.vercel.app/' })).toBe(canonical);
+    expect(getSiteUrl({ NEXT_PUBLIC_SITE_URL: 'freebench.org' })).toBe(canonical);
+    expect(getSiteUrl({ SITE_URL: 'not a valid url://' })).toBe(canonical);
+  });
 
+  it('preserves explicit site URLs for local development and other installations', () => {
+    expect(getSiteUrl({ SITE_URL: 'http://localhost:3000/', NEXT_PUBLIC_SITE_URL: 'example.org' }))
+      .toBe('http://localhost:3000');
+    expect(getSiteUrl({ NEXT_PUBLIC_SITE_URL: 'bench.example.org/' })).toBe('https://bench.example.org');
+  });
+
+  it('handles malformed model IDs safely', async () => {
     const malformed = await getModelById('%E0%A4%A');
     expect(malformed.model).toBeNull();
   });

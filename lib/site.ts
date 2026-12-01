@@ -1,4 +1,5 @@
-const DEFAULT_SITE_URL = 'https://freebench.org';
+const DEFAULT_SITE_URL = 'https://www.freebench.org';
+const FREEBENCH_HOSTS = new Set(['www.freebench.org', 'freebench.org', 'freebench-v3.vercel.app']);
 
 /**
  * Resolves the canonical public site URL without a trailing slash,
@@ -21,6 +22,7 @@ export function getSiteUrl(
     try {
       const parsed = new URL(withScheme);
       if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+        if (FREEBENCH_HOSTS.has(parsed.hostname)) return DEFAULT_SITE_URL;
         return parsed.toString().replace(/\/+$/, '');
       }
     } catch {

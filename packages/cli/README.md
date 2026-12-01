@@ -1,6 +1,6 @@
 # freebench
 
-CLI, MCP server, and zero-config local OpenAI-compatible 429 failover proxy powered by [FreeBench](https://freebench.org).
+CLI, MCP server, and zero-config local OpenAI-compatible 429 failover proxy powered by [FreeBench](https://www.freebench.org).
 
 ## Local Failover Proxy (`freebench proxy`)
 

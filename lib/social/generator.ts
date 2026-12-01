@@ -182,7 +182,7 @@ function pickBestProviderLabel(model: LeaderboardModel | undefined): string {
  * ready-to-publish X post drafts (with links in the main tweet).
  */
 export function generateSocialDrafts(input: SocialGeneratorInput): SocialDraft[] {
-  const siteUrl = (input.siteUrl ?? 'https://freebench.org').replace(/\/$/, '');
+  const siteUrl = (input.siteUrl ?? 'https://www.freebench.org').replace(/\/$/, '');
   const maxDrafts = input.maxDrafts ?? 12;
 
   const modelById = new Map(input.models.map((m) => [m.canonical_id, m]));

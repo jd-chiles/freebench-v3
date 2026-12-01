@@ -29,7 +29,7 @@ function loadLocalEnvFiles(): void {
 }
 
 async function fetchRemoteModels(): Promise<{ models: LeaderboardModel[]; source: string } | null> {
-  const baseUrl = (process.env.FREEBENCH_API_URL?.trim() || 'https://freebench.org').replace(
+  const baseUrl = (process.env.FREEBENCH_API_URL?.trim() || 'https://www.freebench.org').replace(
     /\/$/,
     ''
   );

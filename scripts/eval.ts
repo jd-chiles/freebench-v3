@@ -29,6 +29,7 @@ interface EvalCliFlags {
   maxMinutes: number;
   seedTag: string;
   delayMs: number;
+  timeoutMs: number;
 }
 
 const PREFERRED_EVAL_PROVIDERS: ReadonlyArray<ProviderSlug> = [
@@ -48,6 +49,9 @@ const PREFERRED_EVAL_PROVIDERS: ReadonlyArray<ProviderSlug> = [
   'kilo',
   'ovhcloud',
 ];
+
+/** Default per-request timeout (ms) for eval provider calls. */
+const DEFAULT_REQUEST_TIMEOUT_MS = 90_000;
 
 function out(line: string): void {
   process.stdout.write(`${line}\n`);
@@ -79,6 +83,7 @@ function parseFlags(argv: string[]): EvalCliFlags {
   let maxMinutes = 18;
   let seedTag = getCurrentSeedTag();
   let delayMs = 400;
+  let timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS;
 
   for (const arg of args) {
     if (arg === '--dry-run') dryRun = true;
@@ -102,6 +107,9 @@ function parseFlags(argv: string[]): EvalCliFlags {
     } else if (arg.startsWith('--delay=')) {
       const n = Number(arg.slice('--delay='.length));
       if (Number.isFinite(n) && n >= 0) delayMs = Math.floor(n);
+    } else if (arg.startsWith('--timeout-ms=')) {
+      const n = Number(arg.slice('--timeout-ms='.length));
+      if (Number.isFinite(n) && n > 0) timeoutMs = Math.floor(n);
     }
   }
 
@@ -123,6 +131,7 @@ function parseFlags(argv: string[]): EvalCliFlags {
     maxMinutes,
     seedTag,
     delayMs,
+    timeoutMs,
   };
 }
 
@@ -276,11 +285,16 @@ function selectStratifiedAnchors(
 
 async function revalidateLeaderboard(canonicalIds: string[]): Promise<void> {
   if (canonicalIds.length === 0) return;
-  const siteUrl = process.env.SITE_URL?.trim();
+  const hasSiteConfig = Boolean(
+    process.env.SITE_URL?.trim() ||
+      process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
+      process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim()
+  );
   const secret = process.env.REVALIDATE_SECRET?.trim();
-  if (!siteUrl || !secret) return;
+  if (!hasSiteConfig || !secret) return;
 
-  await fetch(`${siteUrl.replace(/\/$/, '')}/api/revalidate`, {
+  const siteUrl = getSiteUrl();
+  await fetch(`${siteUrl}/api/revalidate`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -539,7 +553,8 @@ async function main(): Promise<void> {
         {
           seedTag: flags.seedTag,
           delayMs: flags.delayMs,
-          maxDurationMs: Math.min(8 * 60_000, remainingMs),
+          timeoutMs: flags.timeoutMs,
+          maxDurationMs: flags.modelFilter ? remainingMs : Math.min(8 * 60_000, remainingMs),
         }
       );
 

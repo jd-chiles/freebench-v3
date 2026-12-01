@@ -26,7 +26,7 @@
     "benchmark",
     "freebench"
   ],
-  "homepage": "https://freebench.org/proxy",
+  "homepage": "https://www.freebench.org/proxy",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/jd-chiles/freebench-v3.git"

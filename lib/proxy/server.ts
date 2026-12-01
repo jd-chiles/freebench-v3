@@ -72,7 +72,7 @@ export interface FreeBenchProxyInstance {
 const MAX_BODY_BYTES = 10 * 1024 * 1024;
 const MAX_RECENT_EVENTS = 25;
 const REPORT_429_DEDUP_MS = 60_000;
-const DEFAULT_REPORT_429_URL = 'https://freebench.org/api/v1/report-429';
+const DEFAULT_REPORT_429_URL = 'https://www.freebench.org/api/v1/report-429';
 const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
