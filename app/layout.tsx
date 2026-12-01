@@ -5,6 +5,7 @@ import { Analytics } from '@vercel/analytics/next';
 import { SpeedInsights } from '@vercel/speed-insights/next';
 import { Footer } from '@/components/Footer';
 import { Navbar } from '@/components/Navbar';
+import { JourneyObserver } from '@/components/JourneyObserver';
 import { getLeaderboardData } from '@/lib/data/queries';
 import { getProvidersConfig } from '@/lib/providers/types';
 import { getSiteUrl } from '@/lib/site';
@@ -89,6 +90,7 @@ export default async function RootLayout({
           </main>
           <Footer />
         </div>
+        {process.env.NODE_ENV === 'development' && process.env.NEXT_PUBLIC_LOCAL_JOURNEYS === '1' && <JourneyObserver />}
         <Analytics />
         <SpeedInsights />
         {cfBeaconToken ? (

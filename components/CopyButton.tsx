@@ -1,20 +1,24 @@
 'use client';
 
+import { recordJourney } from '@/lib/analytics/journey';
+
 import { useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 
 interface CopyButtonProps {
   text: string;
   label?: string;
+  journeyFormat?: string;
   className?: string;
 }
 
-export function CopyButton({ text, label, className = '' }: CopyButtonProps) {
+export function CopyButton({ text, label, journeyFormat, className = '' }: CopyButtonProps) {
   const [state, setState] = useState<'idle' | 'copied' | 'error'>('idle');
 
   async function handleCopy() {
     try {
       await navigator.clipboard.writeText(text);
+      if (journeyFormat) recordJourney({ action: 'setup_copied', format: journeyFormat });
       setState('copied');
       setTimeout(() => setState('idle'), 1600);
     } catch {

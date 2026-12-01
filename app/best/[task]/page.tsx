@@ -211,7 +211,7 @@ export default async function BestTaskPage({
 
       {/* Header + #1 Answer Card */}
       <section className="space-y-4 rounded-xl border border-zinc-800 bg-zinc-900/50 p-6">
-        <h1 className="text-2xl font-bold tracking-tight text-zinc-50 sm:text-3xl">
+        <h1 data-journey-entity={def.slug} className="text-2xl font-bold tracking-tight text-zinc-50 sm:text-3xl">
           {def.title}
         </h1>
         <p className="max-w-3xl text-sm text-zinc-400">{def.description}</p>

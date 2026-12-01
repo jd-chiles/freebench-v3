@@ -1,5 +1,7 @@
 'use client';
 
+import { recordJourney } from '@/lib/analytics/journey';
+
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Download, Globe, Infinity as InfinityIcon, Layers, ShieldCheck } from 'lucide-react';
@@ -98,6 +100,7 @@ export function StackBuilderClient({ models }: StackBuilderClientProps) {
     link.download = cfg.filename;
     document.body.appendChild(link);
     link.click();
+    recordJourney({ action: 'stack_download_requested', format: cfg.id, count: stack.routes.length });
     link.remove();
     URL.revokeObjectURL(url);
   }
@@ -375,7 +378,7 @@ export function StackBuilderClient({ models }: StackBuilderClientProps) {
               </div>
 
               <div className="flex items-center gap-2">
-                <CopyButton text={activeConfig.code} label={`Copy ${activeConfig.filename}`} />
+                <CopyButton journeyFormat={activeConfig.id} text={activeConfig.code} label={`Copy ${activeConfig.filename}`} />
                 <button
                   type="button"
                   onClick={() => handleDownload(activeConfig)}

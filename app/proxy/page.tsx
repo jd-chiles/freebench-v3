@@ -198,7 +198,7 @@ export default async function LocalProxyPage() {
               <h3 className="text-sm font-semibold text-zinc-100">
                 Step 1: Start the Auto-Router on your computer
               </h3>
-              <CopyButton text={simpleLaunchCommand} label="Copy command" />
+              <CopyButton journeyFormat="proxy-launch" text={simpleLaunchCommand} label="Copy command" />
             </div>
 
             <pre className="overflow-x-auto rounded-lg border border-zinc-800 bg-zinc-950 p-3 font-mono text-sm text-emerald-300">
@@ -264,6 +264,7 @@ export default async function LocalProxyPage() {
             <a
               key={provider.slug}
               href={provider.signup_url}
+              data-journey-provider={provider.slug}
               target="_blank"
               rel="noopener noreferrer"
               className="flex items-center justify-between rounded-lg border border-zinc-800 bg-zinc-950/70 px-3.5 py-2.5 text-xs transition-colors hover:border-zinc-600"
@@ -316,7 +317,7 @@ export default async function LocalProxyPage() {
               <span className="text-xs text-zinc-400">
                 Strict preset (always-free + zero prompt training + coding):
               </span>
-              <CopyButton text={presetLaunchCommand} label="Copy preset" />
+              <CopyButton journeyFormat="proxy-preset" text={presetLaunchCommand} label="Copy preset" />
             </div>
             <pre className="overflow-x-auto rounded-lg border border-zinc-800 bg-zinc-950 p-3 font-mono text-xs text-emerald-300">
               <code>{presetLaunchCommand}</code>

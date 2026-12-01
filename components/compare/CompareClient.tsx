@@ -1,5 +1,7 @@
 'use client';
 
+import { recordJourney } from '@/lib/analytics/journey';
+
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Check, Link2, PanelRightOpen, Plus, X } from 'lucide-react';
@@ -91,11 +93,13 @@ export function CompareClient({ allModels, initialIds }: CompareClientProps) {
 
   function addModel(id: string) {
     if (!id || selectedIds.includes(id) || selectedIds.length >= 4) return;
+    recordJourney({ action: 'compare_added', count: selectedIds.length + 1 });
     setSelectedIds((prev) => [...prev, id]);
     setCandidateId('');
   }
 
   function removeModel(id: string) {
+    recordJourney({ action: 'compare_removed', count: selectedIds.length - 1 });
     setSelectedIds((prev) => prev.filter((item) => item !== id));
   }
 
@@ -105,6 +109,7 @@ export function CompareClient({ allModels, initialIds }: CompareClientProps) {
         selectedIds.join(',')
       )}`;
       await navigator.clipboard.writeText(url);
+      recordJourney({ action: 'compare_shared', count: selectedIds.length });
       setLinkCopied(true);
       setTimeout(() => setLinkCopied(false), 1800);
     } catch {

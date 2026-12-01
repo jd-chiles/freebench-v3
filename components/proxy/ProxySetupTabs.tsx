@@ -123,7 +123,7 @@ export function ProxySetupTabs() {
             </button>
           ))}
         </div>
-        <CopyButton text={active.code} label="Copy snippet" />
+        <CopyButton journeyFormat={active.id} text={active.code} label="Copy snippet" />
       </div>
 
       <p className="text-xs text-zinc-400">{active.hint}</p>

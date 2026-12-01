@@ -1,5 +1,7 @@
 'use client';
 
+import { recordJourney } from '@/lib/analytics/journey';
+
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -113,10 +115,15 @@ export function LeaderboardClient({
     if (next.category !== filters.category) {
       setSortKey(DEFAULT_SORT_BY_CATEGORY[next.category]);
       setSortAsc(false);
+      recordJourney({ action: 'task_selected', category: next.category });
       trackEvent('task_filter_selected', { category: next.category });
     }
     if (next.zeroTrainingOnly !== filters.zeroTrainingOnly) {
       trackEvent('privacy_toggle_changed', { enabled: next.zeroTrainingOnly });
+    }
+    if (next.query && !filters.query) recordJourney({ action: 'search_used' });
+    for (const filter of ['alwaysFreeOnly', 'directApiOnly', 'zeroTrainingOnly', 'toolsOnly', 'visionOnly', 'openWeightsOnly'] as const) {
+      if (next[filter] !== filters[filter]) recordJourney({ action: 'filter_changed', filter, enabled: next[filter] });
     }
     setFilters(next);
   }
@@ -391,7 +398,10 @@ export function LeaderboardClient({
         sortKey={sortKey}
         sortAsc={sortAsc}
         onSort={handleSort}
-        onSelectModel={(model) => setActiveModelId(model.canonical_id)}
+        onSelectModel={(model) => {
+          recordJourney({ action: 'model_inspected', model: model.canonical_id });
+          setActiveModelId(model.canonical_id);
+        }}
         compareIds={compareIds}
         onToggleCompare={handleToggleCompare}
         pinnedIds={pinnedIds}
@@ -414,7 +424,10 @@ export function LeaderboardClient({
           <span className="font-mono text-xs text-zinc-200">{compareIds.length}/4 selected</span>
           <Link
             href={`/compare?models=${encodeURIComponent(compareIds.join(','))}`}
-            onClick={() => trackEvent('models_compared', { count: compareIds.length })}
+            onClick={() => {
+              recordJourney({ action: 'compare_opened', count: compareIds.length });
+              trackEvent('models_compared', { count: compareIds.length });
+            }}
             className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500 px-3 py-1 text-xs font-semibold text-zinc-950 hover:bg-emerald-400"
           >
             <GitCompare className="h-3.5 w-3.5" />

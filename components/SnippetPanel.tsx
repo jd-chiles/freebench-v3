@@ -1,5 +1,7 @@
 'use client';
 
+import { recordJourney } from '@/lib/analytics/journey';
+
 import { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
@@ -103,6 +105,9 @@ export function SnippetPanel({ providers, canonicalId }: SnippetPanelProps) {
   const sdkTabs = tabs.filter((t) => t.group === 'sdk');
 
   function handleSelectTab(tabId: SnippetTab['id']) {
+    if (activeProvider && tabId !== activeTabId) {
+      recordJourney({ action: 'snippet_selected', provider: activeProvider.provider_slug, format: tabId, model: canonicalId });
+    }
     setActiveTabId(tabId);
     try {
       window.localStorage.setItem(STORAGE_KEY, tabId);
@@ -115,6 +120,7 @@ export function SnippetPanel({ providers, canonicalId }: SnippetPanelProps) {
     if (!activeTab || !activeProvider) return;
     try {
       await navigator.clipboard.writeText(activeTab.code);
+      recordJourney({ action: 'snippet_copied', provider: activeProvider.provider_slug, format: activeTab.id, model: canonicalId });
       setCopyState('copied');
       trackEvent('copy_api_snippet', {
         provider: activeProvider.provider_slug,
@@ -123,6 +129,7 @@ export function SnippetPanel({ providers, canonicalId }: SnippetPanelProps) {
       });
       setTimeout(() => setCopyState('idle'), 1800);
     } catch {
+      recordJourney({ action: 'snippet_copy_failed', provider: activeProvider.provider_slug, format: activeTab.id, model: canonicalId });
       setCopyState('error');
       setTimeout(() => setCopyState('idle'), 2000);
     }

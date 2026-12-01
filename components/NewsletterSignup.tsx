@@ -1,5 +1,7 @@
 'use client';
 
+import { recordJourney } from '@/lib/analytics/journey';
+
 import { useState, type FormEvent } from 'react';
 import { usePathname } from 'next/navigation';
 import { Check, Mail } from 'lucide-react';
@@ -30,11 +32,13 @@ export function NewsletterSignup() {
         throw new Error(body?.error || 'Subscription failed');
       }
 
+      recordJourney({ action: 'newsletter_subscribed' });
       setStatus('done');
       setMessage('Subscribed to the weekly Free LLM Radar.');
       setEmail('');
       trackEvent('newsletter_subscribed', { source_path: pathname });
     } catch (error) {
+      recordJourney({ action: 'newsletter_error' });
       setStatus('error');
       setMessage(error instanceof Error ? error.message : 'Unable to subscribe right now.');
     }

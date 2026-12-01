@@ -190,6 +190,7 @@ export function ModelDetailDrawer({
             </div>
             <a
               href={sortedProviders[0].signup_url}
+              data-journey-provider={sortedProviders[0].provider_slug}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-medium text-emerald-200 hover:bg-emerald-500/25"

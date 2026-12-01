@@ -60,7 +60,7 @@ export default async function ProviderPage({
       <section className="flex flex-col justify-between gap-4 rounded-xl border border-zinc-800 bg-zinc-900/50 p-6 sm:flex-row sm:items-center">
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-2xl font-bold text-zinc-50">{cfg.display_name} Free Tier</h1>
+            <h1 data-journey-entity={slug} className="text-2xl font-bold text-zinc-50">{cfg.display_name} Free Tier</h1>
             {cfg.tier_type === 'trial_credit' ? (
               <span className="rounded border border-dashed border-amber-500/50 bg-amber-500/15 px-2 py-0.5 font-mono text-xs text-amber-200">
                 One-Time Credit
