@@ -14,7 +14,7 @@ import {
   sortProviderOfferings,
 } from '@/lib/providers/limits';
 import { getModelById } from '@/lib/data/queries';
-import { getSiteUrl } from '@/lib/site';
+import { getSiteUrl, normalizePublicUrl } from '@/lib/site';
 import { buildFallbackStack } from '@/lib/snippets/stack-generator';
 import type { LeaderboardModel, ProviderOffering } from '@/lib/supabase/types';
 
@@ -246,6 +246,13 @@ describe('Wave 2 Limits, URL State & Stack Builder', () => {
     expect(getSiteUrl({ SITE_URL: 'http://localhost:3000/', NEXT_PUBLIC_SITE_URL: 'example.org' }))
       .toBe('http://localhost:3000');
     expect(getSiteUrl({ NEXT_PUBLIC_SITE_URL: 'bench.example.org/' })).toBe('https://bench.example.org');
+    expect(
+      normalizePublicUrl('https://freebench-v3.vercel.app/models/gemini-3-flash?event=new_leader')
+    ).toBe('https://www.freebench.org/models/gemini-3-flash?event=new_leader');
+    expect(normalizePublicUrl('https://freebench.org/proxy')).toBe('https://www.freebench.org/proxy');
+    expect(normalizePublicUrl('https://github.com/jd-chiles/freebench-v3')).toBe(
+      'https://github.com/jd-chiles/freebench-v3'
+    );
   });
 
   it('handles malformed model IDs safely', async () => {

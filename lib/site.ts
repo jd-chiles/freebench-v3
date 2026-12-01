@@ -32,3 +32,23 @@ export function getSiteUrl(
 
   return DEFAULT_SITE_URL;
 }
+
+/**
+ * Rewrites legacy FreeBench deployment URLs (e.g., `freebench-v3.vercel.app` or apex
+ * `freebench.org`) to the canonical `https://www.freebench.org` origin while preserving
+ * path, query string, and hash. External URLs are returned unchanged.
+ */
+export function normalizePublicUrl(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl);
+    if (
+      (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+      FREEBENCH_HOSTS.has(parsed.hostname)
+    ) {
+      return `${DEFAULT_SITE_URL}${parsed.pathname}${parsed.search}${parsed.hash}`;
+    }
+  } catch {
+    // Keep non-URL strings unchanged
+  }
+  return rawUrl;
+}

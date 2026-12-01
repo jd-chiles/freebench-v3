@@ -5,6 +5,7 @@ import { getProvidersConfig } from '@/lib/providers/types';
 import sponsorsRaw from '@/config/sponsors.json';
 import seedSnapshotRaw from '@/data/seed-snapshot.json';
 import { getSupabaseAnonClient } from '@/lib/supabase/client';
+import { normalizePublicUrl } from '@/lib/site';
 import type {
   AccessMode,
   AvailabilityEventRecord,
@@ -222,7 +223,10 @@ async function fetchLeaderboardDataUncached(): Promise<{
 
     const models = (modelsRes.data ?? []) as LeaderboardModel[];
     const latestSync = ((syncRes.data ?? [])[0] as SyncRunRecord | undefined) ?? null;
-    const recentPulse = (pulseRes.data ?? []) as PulseItemRecord[];
+    const recentPulse = ((pulseRes.data ?? []) as PulseItemRecord[]).map((item) => ({
+      ...item,
+      url: normalizePublicUrl(item.url),
+    }));
 
     if (models.length === 0 && !latestSync) {
       return {
@@ -322,7 +326,10 @@ async function fetchPulsePageDataUncached(): Promise<{
     ]);
 
     if (pulseRes.error) throw pulseRes.error;
-    const items = (pulseRes.data ?? []) as PulseItemRecord[];
+    const items = ((pulseRes.data ?? []) as PulseItemRecord[]).map((item) => ({
+      ...item,
+      url: normalizePublicUrl(item.url),
+    }));
     const latestSync = ((syncRes.data ?? [])[0] as SyncRunRecord | undefined) ?? null;
 
     if (items.length === 0 && !latestSync) {
