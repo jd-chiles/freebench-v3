@@ -5,6 +5,7 @@ import { getProvidersConfig } from '@/lib/providers/types';
 import sponsorsRaw from '@/config/sponsors.json';
 import seedSnapshotRaw from '@/data/seed-snapshot.json';
 import { getSupabaseAnonClient } from '@/lib/supabase/client';
+import { classifyEvalRunStatus } from '@/lib/evals/status';
 import { normalizePublicUrl } from '@/lib/site';
 import type {
   AccessMode,
@@ -203,7 +204,7 @@ async function fetchLeaderboardDataUncached(): Promise<{
   }
 
   try {
-    const [modelsRes, syncRes, pulseRes] = await Promise.all([
+    const [modelsRes, syncRes, pulseRes, evalRunsRes] = await Promise.all([
       supabase.from('v_leaderboard_models').select('*'),
       supabase
         .from('sync_runs')
@@ -215,13 +216,48 @@ async function fetchLeaderboardDataUncached(): Promise<{
         .select('*')
         .order('published_at', { ascending: false })
         .limit(4),
+      supabase
+        .from('eval_runs')
+        .select('canonical_id, provider_slug, total_count, prompt_results, evaluated_at')
+        .order('evaluated_at', { ascending: false })
+        .limit(200),
     ]);
 
     if (modelsRes.error) {
       throw modelsRes.error;
     }
 
-    const models = (modelsRes.data ?? []) as LeaderboardModel[];
+    const latestAbortedByModel = new Map<
+      string,
+      { status: 'timed_out' | 'rate_limited' | 'aborted'; provider: ProviderSlug; reason: string | null } | null
+    >();
+    for (const run of (evalRunsRes.data ?? []) as Array<
+      Pick<EvalRunRecord, 'canonical_id' | 'provider_slug' | 'total_count' | 'prompt_results'>
+    >) {
+      if (latestAbortedByModel.has(run.canonical_id)) continue;
+      const info = classifyEvalRunStatus(run);
+      if (info.status !== 'completed') {
+        latestAbortedByModel.set(run.canonical_id, {
+          status: info.status,
+          provider: run.provider_slug as ProviderSlug,
+          reason: info.abortReason,
+        });
+      } else {
+        latestAbortedByModel.set(run.canonical_id, null);
+      }
+    }
+
+    const models = ((modelsRes.data ?? []) as LeaderboardModel[]).map((model) => {
+      if (typeof model.fb_eval_score === 'number') return model;
+      const aborted = latestAbortedByModel.get(model.canonical_id);
+      if (!aborted) return model;
+      return {
+        ...model,
+        latest_eval_status: aborted.status,
+        latest_eval_provider: aborted.provider,
+        latest_eval_abort_reason: aborted.reason,
+      };
+    });
     const latestSync = ((syncRes.data ?? [])[0] as SyncRunRecord | undefined) ?? null;
     const recentPulse = ((pulseRes.data ?? []) as PulseItemRecord[]).map((item) => ({
       ...item,

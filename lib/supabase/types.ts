@@ -77,6 +77,9 @@ export interface LeaderboardModel {
   fb_eval_reasoning?: number | null;
   fb_eval_version?: string | null;
   fb_eval_measured_at?: string | null;
+  latest_eval_status?: 'completed' | 'timed_out' | 'rate_limited' | 'aborted' | null;
+  latest_eval_provider?: ProviderSlug | null;
+  latest_eval_abort_reason?: string | null;
   updated_at: string;
   active_provider_count: number;
   providers: ProviderOffering[];

@@ -51,7 +51,7 @@ const PREFERRED_EVAL_PROVIDERS: ReadonlyArray<ProviderSlug> = [
 ];
 
 /** Default per-request timeout (ms) for eval provider calls. */
-const DEFAULT_REQUEST_TIMEOUT_MS = 90_000;
+const DEFAULT_REQUEST_TIMEOUT_MS = 120_000;
 
 function out(line: string): void {
   process.stdout.write(`${line}\n`);
@@ -304,13 +304,9 @@ async function revalidateLeaderboard(canonicalIds: string[]): Promise<void> {
   }).catch(() => { });
 }
 
-async function persistEvalSummaries(
-  summaries: ModelEvalSummary[],
-  options: { revalidate?: boolean } = {}
-): Promise<void> {
+async function persistEvalRunRows(summaries: ModelEvalSummary[]): Promise<void> {
   if (summaries.length === 0) return;
   const supabase = getSupabaseAdminClient();
-
   const runRows = summaries.map((s) => ({
     canonical_id: s.canonicalId,
     provider_slug: s.providerSlug,
@@ -330,6 +326,16 @@ async function persistEvalSummaries(
   }));
   const { error: runErr } = await supabase.from('eval_runs').insert(runRows);
   if (runErr) throw new Error(`eval_runs insert failed: ${runErr.message}`);
+}
+
+async function persistEvalSummaries(
+  summaries: ModelEvalSummary[],
+  options: { revalidate?: boolean } = {}
+): Promise<void> {
+  if (summaries.length === 0) return;
+  const supabase = getSupabaseAdminClient();
+
+  await persistEvalRunRows(summaries);
 
   const scoreRows = summaries.flatMap((s) => [
     {
@@ -506,6 +512,7 @@ async function main(): Promise<void> {
   );
 
   const summaries: ModelEvalSummary[] = [];
+  const abortedSummaries: ModelEvalSummary[] = [];
   const anchorPairs: Array<{
     canonicalId: string;
     freebenchScore: number;
@@ -560,6 +567,11 @@ async function main(): Promise<void> {
 
       if (summary.aborted) {
         out(`   ABORTED (${summary.abortReason ?? 'provider error'})`);
+        if (flags.write && summary.promptResults.length > 0) {
+          await persistEvalRunRows([summary]);
+          abortedSummaries.push(summary);
+          out(`   Recorded aborted attempt (${summary.promptResults.length}/${summary.totalCount} attempted) in eval_runs.`);
+        }
         if (isRateLimitAbort(summary.abortReason)) {
           cooledDownProviders.add(offering.provider_slug);
           out(`   Cooling down provider '${offering.provider_slug}' for remainder of run.`);
@@ -615,10 +627,15 @@ async function main(): Promise<void> {
   }
 
   if (flags.write) {
-    if (summaries.length > 0) {
-      await revalidateLeaderboard(summaries.map((s) => s.canonicalId));
+    const touchedIds = Array.from(
+      new Set([...summaries, ...abortedSummaries].map((s) => s.canonicalId))
+    );
+    if (touchedIds.length > 0) {
+      await revalidateLeaderboard(touchedIds);
     }
-    out(`\nPersisted ${summaries.length} FB-Eval result(s) to Supabase.`);
+    out(
+      `\nPersisted ${summaries.length} completed and ${abortedSummaries.length} aborted FB-Eval run(s) to Supabase.`
+    );
   } else {
     out('\nDry/local mode: pass --write to persist results to Supabase.');
   }

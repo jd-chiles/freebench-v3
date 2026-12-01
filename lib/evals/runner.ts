@@ -102,6 +102,29 @@ export function buildCalibrationReport(
   };
 }
 
+const REASONING_MODEL_REGEX =
+  /gemini-|kimi-k3|kimi-k2\.5|kimi-k2-thinking|deepseek-r1|deepseek-v4|deepseek-reasoner|qwen3|qwen-3|qwq|gpt-oss|glm-5|step-|cogito|nemotron.*reasoning|thinking|reasoning|reasoner|(?:^|[/:_-])o[134](?:-|$)/i;
+
+const REASONING_MIN_MAX_TOKENS = 12_288;
+
+/**
+ * Returns `true` when the provider model ID is a reasoning/thinking model
+ * that emits internal thought tokens within `max_tokens`.
+ */
+export function isReasoningModelId(modelId: string): boolean {
+  return REASONING_MODEL_REGEX.test(modelId);
+}
+
+/**
+ * Expands `max_tokens` to at least `12,288` for reasoning/thinking models across all
+ * providers so internal thought tokens do not starve the final answer.
+ */
+export function resolveEvalMaxTokens(modelId: string, baseMaxTokens: number): number {
+  return isReasoningModelId(modelId)
+    ? Math.max(baseMaxTokens, REASONING_MIN_MAX_TOKENS)
+    : baseMaxTokens;
+}
+
 /**
  * Extracts final answer text from a Gemini `generateContent` JSON payload, excluding
  * internal `thought: true` reasoning parts when non-thought answer parts exist.
@@ -147,9 +170,7 @@ function buildCompletionRequest(
         parts: [{ text: m.content }],
       }));
     const modelPath = encodeURIComponent(target.provider_model_id);
-    const effectiveMaxTokens = target.provider_model_id.toLowerCase().startsWith('gemini-')
-      ? Math.max(maxTokens, 12_288)
-      : maxTokens;
+    const effectiveMaxTokens = resolveEvalMaxTokens(target.provider_model_id, maxTokens);
     return {
       url: `https://generativelanguage.googleapis.com/v1beta/models/${modelPath}:generateContent?key=${encodeURIComponent(
         apiKey
@@ -185,7 +206,7 @@ function buildCompletionRequest(
         body: JSON.stringify({
           messages: messages.map((m) => ({ role: m.role, content: m.content })),
           temperature: 0,
-          max_tokens: maxTokens,
+          max_tokens: resolveEvalMaxTokens(target.provider_model_id, maxTokens),
         }),
       },
       extractText: (json) => {
@@ -226,7 +247,7 @@ function buildCompletionRequest(
         model: target.provider_model_id,
         messages: messages.map((m) => ({ role: m.role, content: m.content })),
         temperature: 0,
-        max_tokens: maxTokens,
+        max_tokens: resolveEvalMaxTokens(target.provider_model_id, maxTokens),
       }),
     },
     extractText: (json) => {
@@ -291,7 +312,7 @@ export async function callModelMessages(
   messages: ReadonlyArray<EvalMessage>,
   maxTokens: number,
   env: Record<string, string | undefined> = process.env,
-  timeoutMs: number = 90_000,
+  timeoutMs: number = 120_000,
   traceMetadata: Record<string, string | number> = {}
 ): Promise<{ text: string; latencyMs: number }> {
   const req = buildCompletionRequest(target, messages, maxTokens, env);
@@ -360,7 +381,7 @@ export async function callModelForEval(
   userPrompt: string,
   maxTokens: number,
   env: Record<string, string | undefined> = process.env,
-  timeoutMs: number = 90_000,
+  timeoutMs: number = 120_000,
   traceMetadata: Record<string, string | number> = {}
 ): Promise<{ text: string; latencyMs: number }> {
   return callModelMessages(
@@ -412,7 +433,7 @@ export async function evaluateModel(
             : 0;
   const delayMs = Math.max(baseDelay, providerMinDelay);
   const env = options.env ?? process.env;
-  const timeoutMs = options.timeoutMs ?? 90_000;
+  const timeoutMs = options.timeoutMs ?? 120_000;
   const evalStartedAt = Date.now();
   const maxDurationMs = options.maxDurationMs;
   const promptResults: PromptRunResult[] = [];

@@ -4,6 +4,7 @@ import { Fragment, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { PromptBreakdownMatrix } from '@/components/eval/PromptBreakdownMatrix';
+import { classifyEvalRunStatus } from '@/lib/evals/status';
 import { formatContextWindow, formatRelativeTime } from '@/lib/format';
 import type { EvalRunRecord } from '@/lib/supabase/types';
 
@@ -42,7 +43,12 @@ export function EvalExplorerClient({ runs, modelMap }: EvalExplorerClientProps) 
             .values()
         );
 
-    return base.sort((a, b) => Number(b.overall_score) - Number(a.overall_score));
+    return base.sort((a, b) => {
+      const aAborted = classifyEvalRunStatus(a).status !== 'completed' ? 1 : 0;
+      const bAborted = classifyEvalRunStatus(b).status !== 'completed' ? 1 : 0;
+      if (aAborted !== bAborted) return aAborted - bAborted;
+      return Number(b.overall_score) - Number(a.overall_score);
+    });
   }, [runs, showAllRuns]);
 
   if (runs.length === 0) {
@@ -113,6 +119,8 @@ export function EvalExplorerClient({ runs, modelMap }: EvalExplorerClientProps) 
             {visibleRuns.map((run) => {
               const isExpanded = expandedRunId === run.id;
               const meta = modelMap[run.canonical_id];
+              const statusInfo = classifyEvalRunStatus(run);
+              const isCompleted = statusInfo.status === 'completed';
               return (
                 <Fragment key={run.id}>
                   <tr
@@ -147,24 +155,39 @@ export function EvalExplorerClient({ runs, modelMap }: EvalExplorerClientProps) 
                       </div>
                     </td>
                     <td className="px-3 py-3">
-                      <span className="inline-flex items-center rounded border border-violet-500/35 bg-violet-500/15 px-2 py-0.5 font-mono text-xs font-semibold tabular-nums text-violet-200">
-                        {Number(run.overall_score).toFixed(1)}
-                      </span>
+                      {isCompleted ? (
+                        <span className="inline-flex items-center rounded border border-violet-500/35 bg-violet-500/15 px-2 py-0.5 font-mono text-xs font-semibold tabular-nums text-violet-200">
+                          {Number(run.overall_score).toFixed(1)}
+                        </span>
+                      ) : (
+                        <span
+                          title={statusInfo.abortReason ?? statusInfo.label}
+                          className="inline-flex items-center rounded border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 font-mono text-[11px] font-semibold text-amber-300"
+                        >
+                          {statusInfo.status === 'timed_out'
+                            ? 'Timed Out'
+                            : statusInfo.status === 'rate_limited'
+                              ? 'Rate Limited'
+                              : 'Aborted'}
+                        </span>
+                      )}
                     </td>
                     <td className="px-3 py-3 font-mono tabular-nums text-zinc-200">
-                      {Number(run.coding_score).toFixed(0)}
+                      {isCompleted ? Number(run.coding_score).toFixed(0) : '—'}
                     </td>
                     <td className="px-3 py-3 font-mono tabular-nums text-zinc-200">
-                      {Number(run.tools_score).toFixed(0)}
+                      {isCompleted ? Number(run.tools_score).toFixed(0) : '—'}
                     </td>
                     <td className="px-3 py-3 font-mono tabular-nums text-zinc-200">
-                      {Number(run.if_score).toFixed(0)}
+                      {isCompleted ? Number(run.if_score).toFixed(0) : '—'}
                     </td>
                     <td className="px-3 py-3 font-mono tabular-nums text-zinc-200">
-                      {Number(run.reasoning_score).toFixed(0)}
+                      {isCompleted ? Number(run.reasoning_score).toFixed(0) : '—'}
                     </td>
                     <td className="px-3 py-3 font-mono tabular-nums text-zinc-300">
-                      {run.passed_count}/{run.total_count}
+                      {isCompleted
+                        ? `${run.passed_count}/${run.total_count}`
+                        : `${statusInfo.attemptedCount}/${run.total_count} att.`}
                     </td>
                     <td className="px-3 py-3">
                       <div className="font-mono text-[11px] text-zinc-300">

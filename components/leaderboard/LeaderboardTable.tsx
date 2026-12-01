@@ -708,6 +708,17 @@ export function LeaderboardTable({
                                   {model.fb_eval_reasoning?.toFixed(0) ?? '—'}
                                 </div>
                               </div>
+                            ) : model.latest_eval_status && model.latest_eval_status !== 'completed' ? (
+                              <span
+                                title={`${model.latest_eval_provider ?? 'provider'}: ${model.latest_eval_abort_reason ?? 'Eval did not complete'}`}
+                                className="inline-flex items-center rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amber-300"
+                              >
+                                {model.latest_eval_status === 'timed_out'
+                                  ? 'Timed Out'
+                                  : model.latest_eval_status === 'rate_limited'
+                                    ? 'Rate Limited'
+                                    : 'Aborted'}
+                              </span>
                             ) : (
                               <span className="font-mono text-[11px] text-zinc-500">Queued</span>
                             )}
@@ -876,6 +887,17 @@ export function LeaderboardTable({
                                 className="inline-flex items-center rounded border border-violet-500/35 bg-violet-500/15 px-1.5 py-0.5 text-[11px] font-medium text-violet-200"
                               >
                                 {model.fb_eval_score.toFixed(1)}
+                              </span>
+                            ) : model.latest_eval_status && model.latest_eval_status !== 'completed' ? (
+                              <span
+                                title={`${model.latest_eval_provider ?? 'provider'}: ${model.latest_eval_abort_reason ?? 'Eval did not complete'}`}
+                                className="inline-flex items-center rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300"
+                              >
+                                {model.latest_eval_status === 'timed_out'
+                                  ? 'Timed Out'
+                                  : model.latest_eval_status === 'rate_limited'
+                                    ? 'Rate Limited'
+                                    : 'Aborted'}
                               </span>
                             ) : (
                               <span className="text-zinc-500">—</span>

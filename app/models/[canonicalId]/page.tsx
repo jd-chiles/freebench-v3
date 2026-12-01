@@ -34,6 +34,7 @@ import {
   sortProviderOfferings,
 } from '@/lib/providers/limits';
 import { getProvidersConfig } from '@/lib/providers/types';
+import { classifyEvalRunStatus } from '@/lib/evals/status';
 import { getSiteUrl } from '@/lib/site';
 
 export const revalidate = 21600;
@@ -116,7 +117,7 @@ export default async function ModelDetailPage({
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-2xl font-bold text-zinc-50 sm:text-3xl">{model.display_name}</h1>
+              <h1 data-journey-entity={model.canonical_id} className="text-2xl font-bold text-zinc-50 sm:text-3xl">{model.display_name}</h1>
               {model.is_open_weights ? (
                 <span className="rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 font-mono text-xs text-zinc-300">
                   Open Weights
@@ -175,6 +176,7 @@ export default async function ModelDetailPage({
             </div>
             <a
               href={bestProvider.signup_url}
+              data-journey-provider={bestProvider.provider_slug}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-medium text-emerald-200 hover:bg-emerald-500/25"
@@ -329,6 +331,43 @@ export default async function ModelDetailPage({
               />
             ) : null}
           </div>
+        ) : latestEvalRun ? (
+          (() => {
+            const statusInfo = classifyEvalRunStatus(latestEvalRun);
+            return (
+              <div className="mt-4 rounded-xl border border-amber-500/35 bg-amber-500/10 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-xs font-semibold text-amber-200">
+                      FB-Eval {latestEvalRun.suite_version} · {statusInfo.label} on{' '}
+                      {latestEvalRun.provider_slug}
+                    </span>
+                    <Link
+                      href="/eval"
+                      className="font-mono text-[11px] text-amber-300 hover:underline"
+                    >
+                      Explorer →
+                    </Link>
+                  </div>
+                  <span className="font-mono text-xs font-semibold text-amber-200">
+                    {statusInfo.attemptedCount}/{latestEvalRun.total_count} attempted
+                  </span>
+                </div>
+                {statusInfo.abortReason ? (
+                  <div className="mt-1.5 font-mono text-xs text-zinc-300">
+                    Reason: {statusInfo.abortReason}
+                  </div>
+                ) : null}
+                {Array.isArray(latestEvalRun.prompt_results) ? (
+                  <PromptBreakdownToggle
+                    results={latestEvalRun.prompt_results}
+                    passedCount={latestEvalRun.passed_count}
+                    totalCount={latestEvalRun.total_count}
+                  />
+                ) : null}
+              </div>
+            );
+          })()
         ) : null}
       </section>
 

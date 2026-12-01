@@ -4,8 +4,11 @@ import {
   computeSpearmanRho,
   evaluateModel,
   extractGeminiResponseText,
+  isReasoningModelId,
   parseRetryAfterMs,
+  resolveEvalMaxTokens,
 } from '@/lib/evals/runner';
+import { classifyEvalRunStatus } from '@/lib/evals/status';
 import { extractCodeBlock, runSandboxedJsTests } from '@/lib/evals/sandbox';
 import { buildEvalSuite } from '@/lib/evals/suite';
 
@@ -252,5 +255,55 @@ describe('FB-Eval v2 Frontier Suite, Multi-Turn, Sandbox & Correlation', () => {
     // Strips leading prose + opening fence header even when closing ``` is missing
     const unclosed = 'Sure! Here is the code:\n```javascript\nfunction add(a, b) { return a + b; }';
     expect(extractCodeBlock(unclosed)).toBe('function add(a, b) { return a + b; }');
+  });
+
+  it('expands reasoning token budgets across providers and classifies aborted eval runs', () => {
+    expect(isReasoningModelId('moonshotai/kimi-k3.1-pro')).toBe(true);
+    expect(isReasoningModelId('deepseek-ai/DeepSeek-V4.1-Flash')).toBe(true);
+    expect(isReasoningModelId('qwen/qwen3.6-27b')).toBe(true);
+    expect(isReasoningModelId('llama-3.3-70b-instruct')).toBe(false);
+
+    expect(resolveEvalMaxTokens('moonshotai/kimi-k3.1-pro', 2048)).toBe(12_288);
+    expect(resolveEvalMaxTokens('llama-3.3-70b-instruct', 2048)).toBe(2048);
+
+    expect(
+      classifyEvalRunStatus({
+        total_count: 20,
+        prompt_results: [
+          {
+            promptId: 'code-v2-cron-next',
+            pillar: 'coding',
+            passed: false,
+            score: 0,
+            latencyMs: 284000,
+            detail: '0/0 tests',
+          },
+          {
+            promptId: 'code-v2-diff-patch',
+            pillar: 'coding',
+            passed: false,
+            score: 0,
+            latencyMs: 0,
+            detail: 'Provider request failed',
+            error: 'This operation was aborted',
+          },
+        ],
+      })
+    ).toMatchObject({
+      status: 'timed_out',
+      label: 'Timed Out (Free Tier)',
+      attemptedCount: 2,
+      totalCount: 20,
+    });
+
+    expect(
+      classifyEvalRunStatus({
+        total_count: 2,
+        prompt_results: [
+          { promptId: 'a', pillar: 'coding', passed: true, score: 1, latencyMs: 500, detail: 'ok' },
+          { promptId: 'b', pillar: 'tools', passed: true, score: 1, latencyMs: 600, detail: 'ok' },
+        ],
+      }).status
+    ).toBe('completed');
   });
 });

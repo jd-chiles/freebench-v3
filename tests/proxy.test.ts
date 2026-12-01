@@ -601,4 +601,37 @@ describe('local failover proxy', () => {
       await proxy.stop();
     }
   });
+
+  it('demotes severely slow endpoints (ttft_ms >= 15000) below responsive offerings in route chain', () => {
+    const chain = buildProxyRouteChain(
+      [
+        makeModel({
+          canonical_id: 'kimi-k3.1-pro',
+          freebench_score: 88,
+          providers: [
+            makeOffering({
+              provider_slug: 'nvidia',
+              provider_model_id: 'moonshotai/kimi-k3.1-pro',
+              ttft_ms: 68_000,
+              last_probe_ok: true,
+            }),
+            makeOffering({
+              provider_slug: 'groq',
+              provider_model_id: 'moonshotai/kimi-k3.1-pro',
+              ttft_ms: 900,
+              last_probe_ok: true,
+            }),
+          ],
+        }),
+      ],
+      {
+        configuredProviders: ['nvidia', 'groq'],
+        defaultTask: 'agentic',
+        requestedModel: 'freebench/kimi-k3.1-pro',
+      },
+      new CooldownTracker()
+    );
+
+    expect(chain.map((c) => c.offering.provider_slug)).toEqual(['groq', 'nvidia']);
+  });
 });

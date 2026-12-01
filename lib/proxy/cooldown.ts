@@ -140,12 +140,18 @@ export class CooldownTracker {
   }
 }
 
+const SLOW_TTFT_THRESHOLD_MS = 15_000;
+
 function sortOfferingsByHealth(offerings: ProviderOffering[]): ProviderOffering[] {
   const baseSorted = sortProviderOfferings(offerings);
   return [...baseSorted].sort((a, b) => {
     const aUnhealthy = a.last_probe_ok === false ? 1 : 0;
     const bUnhealthy = b.last_probe_ok === false ? 1 : 0;
     if (aUnhealthy !== bUnhealthy) return aUnhealthy - bUnhealthy;
+
+    const aSlow = a.ttft_ms != null && a.ttft_ms >= SLOW_TTFT_THRESHOLD_MS ? 1 : 0;
+    const bSlow = b.ttft_ms != null && b.ttft_ms >= SLOW_TTFT_THRESHOLD_MS ? 1 : 0;
+    if (aSlow !== bSlow) return aSlow - bSlow;
 
     const aReports = a.rate_limit_reports_24h ?? 0;
     const bReports = b.rate_limit_reports_24h ?? 0;
