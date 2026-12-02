@@ -819,7 +819,7 @@ async function main(): Promise<void> {
         .eq('is_available', true)
         .in('provider_slug', probeProviders)
         .order('last_probe_at', { ascending: true, nullsFirst: true })
-        .limit(120);
+        .limit(240);
       assertNoError(probeCandErr, 'Failed reading probe candidates');
 
       const probeTargets = selectStalestProbeTargets(
@@ -828,10 +828,10 @@ async function main(): Promise<void> {
           provider_model_id: r.provider_model_id as string,
           last_probe_at: (r.last_probe_at as string | null) ?? null,
         })),
-        18
+        60
       );
 
-      const probeResults = await runRotatingCanaryProbes(probeTargets, 4);
+      const probeResults = await runRotatingCanaryProbes(probeTargets, 6);
 
       if (probeResults.length > 0) {
         const accountErrorProbes = probeResults.filter(isProbeAccountError);

@@ -77,7 +77,7 @@ export function hasProbeCredentials(
  */
 export function selectStalestProbeTargets(
   targets: ProbeTarget[],
-  maxTargets: number = 18,
+  maxTargets: number = 60,
   env: Record<string, string | undefined> = process.env
 ): ProbeTarget[] {
   if (maxTargets <= 0) return [];
@@ -85,37 +85,43 @@ export function selectStalestProbeTargets(
   const eligible = targets.filter((t) => hasProbeCredentials(t.provider_slug, env));
   if (eligible.length === 0) return [];
 
-  const byProvider = new Map<ProviderSlug, ProbeTarget[]>();
+  const unprobedByProvider = new Map<ProviderSlug, ProbeTarget[]>();
+  const probedByProvider = new Map<ProviderSlug, ProbeTarget[]>();
+
   for (const target of eligible) {
-    const bucket = byProvider.get(target.provider_slug) ?? [];
+    const map = target.last_probe_at ? probedByProvider : unprobedByProvider;
+    const bucket = map.get(target.provider_slug) ?? [];
     bucket.push(target);
-    byProvider.set(target.provider_slug, bucket);
+    map.set(target.provider_slug, bucket);
   }
 
-  for (const bucket of byProvider.values()) {
-    bucket.sort((a, b) => {
-      if (!a.last_probe_at && !b.last_probe_at) {
-        return a.provider_model_id.localeCompare(b.provider_model_id);
-      }
-      if (!a.last_probe_at) return -1;
-      if (!b.last_probe_at) return 1;
-      return Date.parse(a.last_probe_at) - Date.parse(b.last_probe_at);
-    });
+  for (const bucket of unprobedByProvider.values()) {
+    bucket.sort((a, b) => a.provider_model_id.localeCompare(b.provider_model_id));
+  }
+  for (const bucket of probedByProvider.values()) {
+    bucket.sort((a, b) => Date.parse(a.last_probe_at!) - Date.parse(b.last_probe_at!));
   }
 
-  const queues = [...byProvider.values()];
   const selected: ProbeTarget[] = [];
-
-  while (selected.length < maxTargets) {
-    let addedInPass = false;
-    for (const queue of queues) {
-      const next = queue.shift();
-      if (!next) continue;
-      selected.push(next);
-      addedInPass = true;
-      if (selected.length >= maxTargets) break;
+  const roundRobinDrain = (queues: ProbeTarget[][]) => {
+    while (selected.length < maxTargets) {
+      let addedInPass = false;
+      for (const queue of queues) {
+        const next = queue.shift();
+        if (!next) continue;
+        selected.push(next);
+        addedInPass = true;
+        if (selected.length >= maxTargets) break;
+      }
+      if (!addedInPass) break;
     }
-    if (!addedInPass) break;
+  };
+
+  // Phase 1: Ensure never-probed endpoints get their initial 7d reading first.
+  roundRobinDrain([...unprobedByProvider.values()]);
+  // Phase 2: Refresh stalest previously-probed endpoints with remaining budget.
+  if (selected.length < maxTargets) {
+    roundRobinDrain([...probedByProvider.values()]);
   }
 
   return selected;
@@ -319,7 +325,7 @@ export async function probeEndpoint(
  */
 export async function runRotatingCanaryProbes(
   targets: ProbeTarget[],
-  concurrency: number = 4,
+  concurrency: number = 6,
   env: Record<string, string | undefined> = process.env
 ): Promise<CanaryProbeResult[]> {
   if (targets.length === 0) return [];

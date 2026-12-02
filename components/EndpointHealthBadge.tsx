@@ -10,14 +10,6 @@ interface EndpointHealthBadgeProps {
  * crowdsourced 24h 429 pressure signals when recorded.
  */
 export function EndpointHealthBadge({ offering }: EndpointHealthBadgeProps) {
-  const hasTelemetry =
-    typeof offering.uptime_7d === 'number' ||
-    typeof offering.ttft_ms === 'number' ||
-    typeof offering.tokens_per_sec === 'number' ||
-    (offering.rate_limit_reports_24h ?? 0) > 0;
-
-  if (!hasTelemetry) return null;
-
   return (
     <div className="inline-flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
       {typeof offering.uptime_7d === 'number' ? (
@@ -33,7 +25,15 @@ export function EndpointHealthBadge({ offering }: EndpointHealthBadgeProps) {
           <Activity className="h-2.5 w-2.5" />
           <span>{offering.uptime_7d.toFixed(0)}% 7d</span>
         </span>
-      ) : null}
+      ) : (
+        <span
+          className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-950 px-1.5 py-0.5 text-zinc-400"
+          title="Awaiting rotating canary probe telemetry"
+        >
+          <Activity className="h-2.5 w-2.5 text-zinc-500" />
+          <span>Unprobed</span>
+        </span>
+      )}
 
       {typeof offering.ttft_ms === 'number' ? (
         <span className="rounded border border-zinc-800 bg-zinc-950 px-1.5 py-0.5 text-zinc-300">

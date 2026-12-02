@@ -102,7 +102,32 @@ describe('Wave 3 Canary Probes, Router API, MCP, Stack Pins & Escape Hatch', () 
     expect(listRes.result.tools.map((t) => t.name)).toEqual([
       'get_best_free_model',
       'get_free_fallback_stack',
+      'route_prompt',
     ]);
+
+    const routePromptRes = handleMcpRequest(
+      {
+        jsonrpc: '2.0',
+        id: 21,
+        method: 'tools/call',
+        params: {
+          name: 'route_prompt',
+          arguments: {
+            prompt: 'Prove using induction that sum of 1/n^2 converges.',
+            strategy: 'adaptive',
+          },
+        },
+      },
+      models
+    ) as { result: { content: Array<{ text: string }> } };
+    const routePromptPayload = JSON.parse(routePromptRes.result.content[0]!.text) as {
+      router_version: number;
+      analysis: { task: string };
+      recommended: { canonical_id: string } | null;
+    };
+    expect(routePromptPayload.router_version).toBe(2);
+    expect(routePromptPayload.analysis.task).toBe('math');
+    expect(routePromptPayload.recommended).not.toBeNull();
 
     const callRes = handleMcpRequest(
       {

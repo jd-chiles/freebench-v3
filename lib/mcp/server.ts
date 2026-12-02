@@ -1,4 +1,5 @@
-import { selectBestRoute } from '@/lib/api/router';
+import { selectBestRoute, selectDynamicRoute } from '@/lib/api/router';
+import type { CascadeStrategy } from '@/lib/router';
 import { buildFallbackStack } from '@/lib/snippets/stack-generator';
 import type { LeaderboardModel, ProviderSlug } from '@/lib/supabase/types';
 import { APP_VERSION } from '@/lib/version';
@@ -43,6 +44,35 @@ const MCP_TOOLS = [
         zero_training_only: { type: 'boolean', default: false },
         min_context: { type: 'number', default: 32768 },
       },
+    },
+  },
+  {
+    name: 'route_prompt',
+    description:
+      'Gen 2 prompt-aware auto-router: classifies prompt task/complexity/capabilities, hard-prunes dead (<15% 7d uptime) endpoints, and returns the optimal model + provider/family-diverse cascade.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        prompt: { type: 'string', description: 'User prompt to analyze and route' },
+        strategy: {
+          type: 'string',
+          enum: [
+            'adaptive',
+            'speed-quota-saver',
+            'diverse-failover',
+            'frontier-escalation',
+            'hedged-fast',
+            'verify-cascade',
+          ],
+          default: 'adaptive',
+        },
+        providers: { type: 'array', items: { type: 'string' } },
+        always_free: { type: 'boolean', default: true },
+        zero_training: { type: 'boolean', default: false },
+        tools_required: { type: 'boolean', default: false },
+        min_context: { type: 'number', default: 0 },
+      },
+      required: ['prompt'],
     },
   },
 ] as const;
@@ -128,6 +158,42 @@ export function handleMcpRequest(rawRequest: unknown, models: LeaderboardModel[]
 
       return okResponse(req.id, {
         content: [{ type: 'text', text: JSON.stringify(stack, null, 2) }],
+      });
+    }
+
+    if (toolName === 'route_prompt') {
+      const prompt = typeof args.prompt === 'string' ? args.prompt : '';
+      if (!prompt.trim()) {
+        return errorResponse(req.id, -32602, "'prompt' must be a non-empty string");
+      }
+      const providers = Array.isArray(args.providers)
+        ? (args.providers.filter((p): p is ProviderSlug => typeof p === 'string') as ProviderSlug[])
+        : undefined;
+      const validStrategies: ReadonlySet<string> = new Set([
+        'adaptive',
+        'speed-quota-saver',
+        'diverse-failover',
+        'frontier-escalation',
+        'hedged-fast',
+        'verify-cascade',
+      ]);
+      const strategy =
+        typeof args.strategy === 'string' && validStrategies.has(args.strategy)
+          ? (args.strategy as CascadeStrategy)
+          : undefined;
+
+      const dynamicRoute = selectDynamicRoute(models, {
+        messages: [{ role: 'user', content: prompt }],
+        strategy,
+        providers: providers && providers.length > 0 ? providers : undefined,
+        always_free: args.always_free !== false,
+        zero_training: args.zero_training === true,
+        tools_only: args.tools_required === true,
+        min_context: typeof args.min_context === 'number' && args.min_context > 0 ? args.min_context : undefined,
+      });
+
+      return okResponse(req.id, {
+        content: [{ type: 'text', text: JSON.stringify(dynamicRoute, null, 2) }],
       });
     }
 

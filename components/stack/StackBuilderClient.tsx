@@ -226,6 +226,19 @@ export function StackBuilderClient({ models }: StackBuilderClientProps) {
   ]);
 
   const stack = useMemo(() => {
+    const providersCfg = getProvidersConfig();
+    const keylessSet = new Set<ProviderSlug>(KEYLESS_PROVIDERS);
+    const preferredRoutes = gen2Plan.candidates.map((c) => ({
+      canonicalId: c.canonicalId,
+      displayName: c.displayName,
+      score: c.scores.total,
+      offering: c.offering,
+      viability: computeSessionViability(c.offering),
+      envVar: providersCfg[c.offering.provider_slug]?.env_var ?? 'API_KEY',
+      baseUrl: providersCfg[c.offering.provider_slug]?.api_base_url ?? '',
+      isKeyless: keylessSet.has(c.offering.provider_slug),
+    }));
+
     const base = buildFallbackStack(models, {
       ownedProviders,
       task,
@@ -234,6 +247,9 @@ export function StackBuilderClient({ models }: StackBuilderClientProps) {
       zeroTrainingOnly,
       minContext,
       maxRoutes: 5,
+      strategy,
+      minUptime7dPct: pruneDeadModels ? DEFAULT_RELIABILITY_POLICY.minUptime7dPct : 0,
+      preferredRoutes,
     });
 
     const selectedStrategyMeta =
@@ -247,13 +263,14 @@ export function StackBuilderClient({ models }: StackBuilderClientProps) {
         `# Dead/<1% uptime pruning: ${pruneDeadModels ? `ON (min ${DEFAULT_RELIABILITY_POLICY.minUptime7dPct}% 7d uptime)` : 'OFF'}\n\n`;
       return {
         ...cfg,
-        code: gen2Header + cfg.code,
+        code: gen2Header + cfg.code.replace('#   Model:    freebench/auto', `#   Model:    ${selectedStrategyMeta.alias}`),
       };
     });
 
     return { ...base, configs: enhancedConfigs };
   }, [
     models,
+    gen2Plan,
     ownedProviders,
     task,
     strategy,

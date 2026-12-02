@@ -10,6 +10,7 @@ const Report429Schema = z.object({
 });
 
 const REPORT_COOLDOWN_MS = 60_000;
+const GLOBAL_BURST_DEDUP_MS = 15_000;
 const recentReportsByKey = new Map<string, number>();
 
 function getClientIp(request: Request): string {
@@ -60,6 +61,20 @@ export async function POST(request: Request) {
     }
 
     if (client) {
+      // Cross-instance burst deduplication using idx_rate_limit_reports_lookup
+      const burstSinceIso = new Date(now - GLOBAL_BURST_DEDUP_MS).toISOString();
+      const { data: recentRows } = await client
+        .from('rate_limit_reports')
+        .select('id')
+        .eq('provider_slug', parsed.data.provider_slug)
+        .eq('provider_model_id', parsed.data.provider_model_id)
+        .gte('reported_at', burstSinceIso)
+        .limit(1);
+
+      if (Array.isArray(recentRows) && recentRows.length > 0) {
+        return NextResponse.json({ ok: true, deduplicated: true });
+      }
+
       await client.from('rate_limit_reports').insert({
         provider_slug: parsed.data.provider_slug,
         provider_model_id: parsed.data.provider_model_id,

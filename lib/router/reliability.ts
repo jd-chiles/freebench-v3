@@ -21,6 +21,7 @@ export type FailureKind =
   | 'timeout'
   | 'server_error'
   | 'capability_mismatch'
+  | 'bad_request'
   | 'network_error';
 
 export type CircuitState = 'CLOSED' | 'OPEN' | 'HALF_OPEN';
@@ -91,11 +92,36 @@ interface EndpointHealthRecord {
   circuitTrips: number;
   openUntilMs: number;
   halfOpenProbeInFlight: boolean;
+  halfOpenProbeStartedMs?: number;
   ewmaTtftMs: number | null;
   lastError: string | null;
   /** Capability flags learned from HTTP 400 mismatches (e.g. tools not supported) */
   unsupportedTools?: boolean;
   maxObservedContext?: number;
+}
+
+export interface PersistedEndpointRecord {
+  providerSlug: ProviderSlug;
+  providerModelId: string;
+  samples: OutcomeSample[];
+  consecutiveFailures: number;
+  circuitTrips: number;
+  openUntilMs: number;
+  ewmaTtftMs: number | null;
+  lastError: string | null;
+  unsupportedTools?: boolean;
+  maxObservedContext?: number;
+}
+
+export interface PersistedReliabilityState {
+  version: 1;
+  savedAtMs: number;
+  records: PersistedEndpointRecord[];
+  providerCooldowns: Array<{
+    providerSlug: ProviderSlug;
+    untilMs: number;
+    reason: string;
+  }>;
 }
 
 interface ProviderCooldownRecord {
@@ -147,7 +173,7 @@ export function classifyFailure(
     if (TOOLS_UNSUPPORTED_RE.test(bodyText) || CONTEXT_OVERFLOW_RE.test(bodyText) || status === 413) {
       return 'capability_mismatch';
     }
-    return 'capability_mismatch';
+    return 'bad_request';
   }
 
   if (status === 429) {
@@ -204,6 +230,8 @@ export function computeCooldownMs(
     case 'server_error':
     case 'network_error':
       return Math.min(900_000, 25_000 * backoffMultiplier);
+    case 'bad_request':
+      return Math.min(600_000, 15_000 * backoffMultiplier);
     case 'capability_mismatch':
       return 0; // Do not globally cool down for request-specific 4xx
   }
@@ -310,6 +338,7 @@ export class ReliabilityEngine {
     rec.circuitTrips = Math.max(0, rec.circuitTrips - 1);
     rec.openUntilMs = 0;
     rec.halfOpenProbeInFlight = false;
+    rec.halfOpenProbeStartedMs = undefined;
     rec.lastError = null;
 
     if (Number.isFinite(ttftMs) && ttftMs > 0) {
@@ -328,7 +357,8 @@ export class ReliabilityEngine {
     status: number,
     retryAfterHeader: string | null = null,
     bodyText: string = '',
-    reason?: string
+    reason?: string,
+    requestTokens?: number
   ): { cooldownMs: number; kind: FailureKind; circuitOpened: boolean } {
     const currentMs = this.now();
     const rec = this.getOrCreate(providerSlug, modelId);
@@ -336,12 +366,18 @@ export class ReliabilityEngine {
     const label = reason ?? `HTTP ${status} (${kind})`;
 
     rec.halfOpenProbeInFlight = false;
+    rec.halfOpenProbeStartedMs = undefined;
     rec.lastError = label;
 
     // 4xx capability mismatch: learn constraint, don't penalize global health
     if (kind === 'capability_mismatch') {
       if (TOOLS_UNSUPPORTED_RE.test(bodyText)) {
         rec.unsupportedTools = true;
+      }
+      if ((CONTEXT_OVERFLOW_RE.test(bodyText) || status === 413) && requestTokens && requestTokens > 0) {
+        const learnedMax = Math.max(512, Math.floor(requestTokens * 0.9));
+        rec.maxObservedContext =
+          rec.maxObservedContext != null ? Math.min(rec.maxObservedContext, learnedMax) : learnedMax;
       }
       return { cooldownMs: 0, kind, circuitOpened: false };
     }
@@ -361,7 +397,8 @@ export class ReliabilityEngine {
       rec.consecutiveFailures >= this.policy.consecutiveFailureTrip ||
       rateTripped;
 
-    if (shouldTripCircuit) {
+    const wasTrippedAndOpen = rec.circuitTrips > 0 && rec.openUntilMs > currentMs;
+    if (shouldTripCircuit && !wasTrippedAndOpen) {
       rec.circuitTrips += 1;
     }
 
@@ -453,18 +490,42 @@ export class ReliabilityEngine {
   }
 
   /**
+   * Acquires the single-flight probe slot for a `HALF_OPEN` endpoint so concurrent
+   * requests do not stampede a recovering endpoint.
+   */
+  acquireHalfOpenProbe(providerSlug: ProviderSlug, modelId: string): boolean {
+    const status = this.getEndpointStatus(providerSlug, modelId);
+    if (status.state !== 'HALF_OPEN') return true;
+    const rec = this.records.get(endpointKey(providerSlug, modelId));
+    if (!rec) return true;
+    const currentMs = this.now();
+    const leaseExpired =
+      rec.halfOpenProbeStartedMs !== undefined && currentMs - rec.halfOpenProbeStartedMs > 60_000;
+    if (rec.halfOpenProbeInFlight && !leaseExpired) {
+      return false;
+    }
+    rec.halfOpenProbeInFlight = true;
+    rec.halfOpenProbeStartedMs = currentMs;
+    return true;
+  }
+
+  /**
    * Returns a QuarantineReason if the offering should NOT be called right now,
    * or `null` if it is eligible for routing.
    */
   checkEligibility(
     model: LeaderboardModel,
     offering: ProviderOffering,
-    requiresTools: boolean = false
+    requiresTools: boolean = false,
+    minRequiredContext: number = 0,
+    policyOverride?: Partial<ReliabilityPolicy>
   ): QuarantineReason | null {
     const key = endpointKey(offering.provider_slug, offering.provider_model_id);
     const status = this.getEndpointStatus(offering.provider_slug, offering.provider_model_id);
+    const rec = this.records.get(key);
+    const currentMs = this.now();
 
-    // 1. Learned capability incompatibility
+    // 1. Learned capability incompatibilities
     if (requiresTools && status.unsupportedTools) {
       return {
         key,
@@ -479,8 +540,27 @@ export class ReliabilityEngine {
       };
     }
 
+    if (
+      minRequiredContext > 0 &&
+      rec?.maxObservedContext != null &&
+      minRequiredContext > rec.maxObservedContext
+    ) {
+      return {
+        key,
+        providerSlug: offering.provider_slug,
+        providerModelId: offering.provider_model_id,
+        reason: `runtime_context_overflow:${rec.maxObservedContext}`,
+        source: 'runtime_circuit',
+        remainingMs: null,
+        uptime7d: offering.uptime_7d ?? null,
+        runtimeSuccessRate: status.successRate,
+        sampleCount: status.sampleCount,
+      };
+    }
+
     // 2. Hard catalog viability gate (prunes <1% / dead models before ever calling them)
-    const catalogReason = evaluateCatalogViability(model, offering, this.policy);
+    const effectivePolicy = policyOverride ? { ...this.policy, ...policyOverride } : this.policy;
+    const catalogReason = evaluateCatalogViability(model, offering, effectivePolicy);
     if (catalogReason) {
       return {
         key,
@@ -495,10 +575,10 @@ export class ReliabilityEngine {
       };
     }
 
-    // 3. Active circuit breaker / provider cooldown
+    // 3. Active circuit breaker / provider cooldown / HALF_OPEN single-flight guard
     if (status.state === 'OPEN') {
       const provCd = this.providerCooldowns.get(offering.provider_slug);
-      const isProv = Boolean(provCd && provCd.untilMs > this.now());
+      const isProv = Boolean(provCd && provCd.untilMs > currentMs);
       return {
         key,
         providerSlug: offering.provider_slug,
@@ -506,6 +586,24 @@ export class ReliabilityEngine {
         reason: isProv ? `provider_cooldown:${provCd!.reason}` : `circuit_open`,
         source: isProv ? 'provider_cooldown' : 'runtime_circuit',
         remainingMs: status.remainingCooldownMs,
+        uptime7d: offering.uptime_7d ?? null,
+        runtimeSuccessRate: status.successRate,
+        sampleCount: status.sampleCount,
+      };
+    }
+
+    if (
+      status.state === 'HALF_OPEN' &&
+      rec?.halfOpenProbeInFlight &&
+      (rec.halfOpenProbeStartedMs === undefined || currentMs - rec.halfOpenProbeStartedMs <= 60_000)
+    ) {
+      return {
+        key,
+        providerSlug: offering.provider_slug,
+        providerModelId: offering.provider_model_id,
+        reason: 'circuit_half_open_busy',
+        source: 'runtime_circuit',
+        remainingMs: 5_000,
         uptime7d: offering.uptime_7d ?? null,
         runtimeSuccessRate: status.successRate,
         sampleCount: status.sampleCount,
@@ -522,17 +620,12 @@ export class ReliabilityEngine {
   computeReliabilityScore(offering: ProviderOffering): number {
     const status = this.getEndpointStatus(offering.provider_slug, offering.provider_model_id);
 
-    // Catalog component (0..100)
-    let catalogScore = offering.uptime_7d != null ? Math.max(0, Math.min(100, offering.uptime_7d)) : 78;
+    // Catalog component (0..100) — unprobed endpoints default below proven healthy ones
+    let catalogScore = offering.uptime_7d != null ? Math.max(0, Math.min(100, offering.uptime_7d)) : 48;
     if (offering.last_probe_ok === true) {
-      catalogScore = Math.min(100, catalogScore + 5);
+      catalogScore = Math.min(100, offering.uptime_7d != null ? catalogScore + 5 : 60);
     } else if (offering.last_probe_ok === false) {
       catalogScore = Math.max(0, catalogScore - 30);
-    }
-
-    const reports24h = offering.rate_limit_reports_24h ?? 0;
-    if (reports24h > 0) {
-      catalogScore = Math.max(0, catalogScore - Math.min(40, reports24h * 4));
     }
 
     // Runtime component (0..100) — gradually outweighs catalog as samples accumulate
@@ -600,5 +693,125 @@ export class ReliabilityEngine {
     }
 
     return active.sort((a, b) => b.remainingMs - a.remainingMs);
+  }
+
+  /**
+   * Exports a JSON-serializable snapshot of learned endpoint reliability, EWMA latencies,
+   * 4xx capability flags, and active cooldowns for disk persistence across proxy restarts.
+   */
+  exportState(): PersistedReliabilityState {
+    const currentMs = this.now();
+    const cutoffMs = currentMs - 24 * 60 * 60 * 1000;
+    const records: PersistedEndpointRecord[] = [];
+
+    for (const rec of this.records.values()) {
+      const freshSamples = rec.samples.filter((s) => s.timestampMs >= cutoffMs);
+      const hasActiveCooldown = rec.openUntilMs > currentMs;
+      const hasLearnedFlags =
+        Boolean(rec.unsupportedTools) || rec.maxObservedContext != null || rec.ewmaTtftMs != null;
+
+      if (freshSamples.length === 0 && !hasActiveCooldown && !hasLearnedFlags) {
+        continue;
+      }
+
+      records.push({
+        providerSlug: rec.providerSlug,
+        providerModelId: rec.providerModelId,
+        samples: freshSamples.slice(-this.policy.rollingWindowSize),
+        consecutiveFailures: rec.consecutiveFailures,
+        circuitTrips: rec.circuitTrips,
+        openUntilMs: hasActiveCooldown ? rec.openUntilMs : 0,
+        ewmaTtftMs: rec.ewmaTtftMs,
+        lastError: rec.lastError,
+        unsupportedTools: rec.unsupportedTools,
+        maxObservedContext: rec.maxObservedContext,
+      });
+    }
+
+    const providerCooldowns: PersistedReliabilityState['providerCooldowns'] = [];
+    for (const [providerSlug, cd] of this.providerCooldowns.entries()) {
+      if (cd.untilMs > currentMs) {
+        providerCooldowns.push({ providerSlug, untilMs: cd.untilMs, reason: cd.reason });
+      }
+    }
+
+    return {
+      version: 1,
+      savedAtMs: currentMs,
+      records,
+      providerCooldowns,
+    };
+  }
+
+  /**
+   * Hydrates learned reliability state from a previously exported snapshot, pruning stale
+   * samples (>24h) and expired cooldowns. Returns the number of records restored.
+   */
+  importState(snapshot: unknown): number {
+    if (!snapshot || typeof snapshot !== 'object') return 0;
+    const raw = snapshot as Partial<PersistedReliabilityState>;
+    if (raw.version !== 1 || !Array.isArray(raw.records)) return 0;
+
+    const currentMs = this.now();
+    const cutoffMs = currentMs - 24 * 60 * 60 * 1000;
+    let imported = 0;
+
+    for (const item of raw.records) {
+      if (!item || typeof item.providerSlug !== 'string' || typeof item.providerModelId !== 'string') {
+        continue;
+      }
+      const key = endpointKey(item.providerSlug, item.providerModelId);
+      const samples = Array.isArray(item.samples)
+        ? item.samples
+            .filter(
+              (s): s is OutcomeSample =>
+                Boolean(s) &&
+                typeof s.ok === 'boolean' &&
+                typeof s.timestampMs === 'number' &&
+                s.timestampMs >= cutoffMs
+            )
+            .slice(-this.policy.rollingWindowSize)
+        : [];
+
+      const openUntilMs =
+        typeof item.openUntilMs === 'number' && item.openUntilMs > currentMs
+          ? item.openUntilMs
+          : 0;
+
+      this.records.set(key, {
+        providerSlug: item.providerSlug,
+        providerModelId: item.providerModelId,
+        samples,
+        consecutiveFailures:
+          typeof item.consecutiveFailures === 'number' ? item.consecutiveFailures : 0,
+        circuitTrips: typeof item.circuitTrips === 'number' ? item.circuitTrips : 0,
+        openUntilMs,
+        halfOpenProbeInFlight: false,
+        ewmaTtftMs: typeof item.ewmaTtftMs === 'number' ? item.ewmaTtftMs : null,
+        lastError: typeof item.lastError === 'string' ? item.lastError : null,
+        unsupportedTools: item.unsupportedTools === true ? true : undefined,
+        maxObservedContext:
+          typeof item.maxObservedContext === 'number' ? item.maxObservedContext : undefined,
+      });
+      imported += 1;
+    }
+
+    if (Array.isArray(raw.providerCooldowns)) {
+      for (const cd of raw.providerCooldowns) {
+        if (
+          cd &&
+          typeof cd.providerSlug === 'string' &&
+          typeof cd.untilMs === 'number' &&
+          cd.untilMs > currentMs
+        ) {
+          this.providerCooldowns.set(cd.providerSlug, {
+            untilMs: cd.untilMs,
+            reason: typeof cd.reason === 'string' ? cd.reason : 'persisted_cooldown',
+          });
+        }
+      }
+    }
+
+    return imported;
   }
 }

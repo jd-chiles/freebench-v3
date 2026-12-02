@@ -16,6 +16,8 @@ export {
   type CircuitState,
   type EndpointTelemetrySnapshot,
   type FailureKind,
+  type PersistedEndpointRecord,
+  type PersistedReliabilityState,
   type QuarantineReason,
   type ReliabilityPolicy,
 } from './reliability';

@@ -155,11 +155,29 @@ export function renderProxyDashboardHtml(): string {
       </div>
       <table>
         <thead>
-          <tr><th>Time</th><th>Task / Tier</th><th>Strategy</th><th>Served By</th><th>Score</th><th>Pruned</th><th>Status</th><th>Switches</th><th>Latency</th></tr>
+          <tr><th>Time</th><th>Proto</th><th>Task / Tier</th><th>Strategy</th><th>Served By</th><th>Score</th><th>Pruned</th><th>Status</th><th>Switches</th><th>Latency</th></tr>
         </thead>
         <tbody id="events-body"></tbody>
       </table>
       <div class="empty" id="events-empty">Waiting for your first request from Cursor, Claude Code, Cline, or SDK.</div>
+    </div>
+
+    <div class="card">
+      <div class="section-head">
+        <h2 class="section-title">Prompt Routing Simulator (Dry-Run /v1/explain)</h2>
+        <span class="hint">Zero-cost preview of prompt classification &amp; Gen 2 cascade</span>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+        <input id="explain-prompt" type="text" placeholder="Enter a test prompt (e.g. Refactor auth.ts and fix TypeError)" style="flex:1;min-width:240px;padding:8px 10px;border-radius:8px;border:1px solid #27272a;background:#09090b;color:#f4f4f5;font-size:12px;" />
+        <select id="explain-model" style="padding:8px 10px;border-radius:8px;border:1px solid #27272a;background:#09090b;color:#f4f4f5;font-size:12px;">
+          <option value="freebench/auto">freebench/auto</option>
+          <option value="freebench/fast">freebench/fast</option>
+          <option value="freebench/verified">freebench/verified</option>
+          <option value="freebench/quota-saver">freebench/quota-saver</option>
+        </select>
+        <button id="explain-btn" type="button" style="padding:8px 14px;border-radius:8px;border:1px solid rgba(16,185,129,0.4);background:rgba(16,185,129,0.14);color:#6ee7b7;font-family:ui-monospace,monospace;font-size:12px;font-weight:700;cursor:pointer;">Explain Route</button>
+      </div>
+      <pre id="explain-out" style="display:none;margin:0;padding:10px;border-radius:8px;border:1px solid #27272a;background:#09090b;color:#a1a1aa;font-size:11px;overflow:auto;max-height:220px;"></pre>
     </div>
   </div>
 
@@ -245,7 +263,13 @@ export function renderProxyDashboardHtml(): string {
         tr.appendChild(cell(r.display_name || r.canonical_id));
         tr.appendChild(cell(r.provider_slug));
         tr.appendChild(cell(r.provider_model_id));
-        tr.appendChild(cell(r.gen2_score != null ? Number(r.gen2_score).toFixed(1) : '-', 'cyan'));
+        var scoreCell = cell(r.gen2_score != null ? Number(r.gen2_score).toFixed(1) : '-', 'cyan');
+        if (r.score_breakdown) {
+          var b = r.score_breakdown;
+          scoreCell.title =
+            'Q:' + b.quality + ' R:' + b.reliability + ' S:' + b.speed + ' Quota:' + b.quotaHeadroom + ' Ctx:' + b.contextFit;
+        }
+        tr.appendChild(scoreCell);
         tr.appendChild(cell(r.uptime_7d != null ? r.uptime_7d + '%' : '-'));
         tr.appendChild(cell(r.ttft_ms != null ? r.ttft_ms + 'ms' : '-'));
         tr.appendChild(
@@ -296,13 +320,18 @@ export function renderProxyDashboardHtml(): string {
       events.forEach(function (ev) {
         var tr = document.createElement('tr');
         tr.appendChild(cell(new Date(ev.timestamp).toLocaleTimeString()));
+        tr.appendChild(cell(ev.protocol || 'openai'));
         tr.appendChild(cell((ev.detectedTask || '-') + ' · ' + (ev.complexity || '-')));
         tr.appendChild(badgeCell(ev.strategy || 'adaptive', 'info'));
-        tr.appendChild(cell(ev.provider ? ev.provider + ':' + ev.model : '-'));
+        var targetCell = cell(ev.provider ? ev.provider + ':' + ev.model : '-');
+        if (ev.errorSummary) targetCell.title = ev.errorSummary;
+        tr.appendChild(targetCell);
         tr.appendChild(cell(ev.score != null ? Number(ev.score).toFixed(1) : '-', 'cyan'));
         tr.appendChild(cell(String(ev.prunedCount || 0), 'red'));
         var stVar = ev.status >= 200 && ev.status < 300 ? 'ok' : ev.status === 429 ? 'warn' : 'err';
-        tr.appendChild(badgeCell(String(ev.status), stVar));
+        var stCell = badgeCell(String(ev.status), stVar);
+        if (ev.errorSummary) stCell.title = ev.errorSummary;
+        tr.appendChild(stCell);
         tr.appendChild(cell(String(ev.failovers || 0)));
         tr.appendChild(cell((ev.latencyMs || 0) + 'ms'));
         eventsBody.appendChild(tr);
@@ -310,6 +339,7 @@ export function renderProxyDashboardHtml(): string {
     }
 
     async function poll() {
+      if (document.hidden) return;
       try {
         var res = await fetch('/health');
         if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -320,6 +350,25 @@ export function renderProxyDashboardHtml(): string {
         document.getElementById('status-pill').textContent = '○ Disconnected';
       }
     }
+
+    document.getElementById('explain-btn').addEventListener('click', async function () {
+      var promptInput = document.getElementById('explain-prompt').value || 'hi';
+      var model = document.getElementById('explain-model').value || 'freebench/auto';
+      var out = document.getElementById('explain-out');
+      out.style.display = 'block';
+      out.textContent = 'Analyzing...';
+      try {
+        var res = await fetch('/v1/explain', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model: model, messages: [{ role: 'user', content: promptInput }] }),
+        });
+        var data = await res.json();
+        out.textContent = JSON.stringify(data, null, 2);
+      } catch (err) {
+        out.textContent = 'Explain failed: ' + String(err);
+      }
+    });
 
     poll();
     setInterval(poll, 2000);

@@ -7,6 +7,11 @@ import {
 } from '@/lib/providers/limits';
 import { KEYLESS_PROVIDERS } from '@/lib/providers/my-keys';
 import { getProvidersConfig } from '@/lib/providers/types';
+import {
+  DEFAULT_RELIABILITY_POLICY,
+  evaluateCatalogViability,
+  type CascadeStrategy,
+} from '@/lib/router';
 import type { LeaderboardModel, ProviderOffering, ProviderSlug } from '@/lib/supabase/types';
 
 export interface StackBuilderOptions {
@@ -17,6 +22,9 @@ export interface StackBuilderOptions {
   zeroTrainingOnly: boolean;
   minContext: number;
   maxRoutes?: number;
+  strategy?: CascadeStrategy;
+  minUptime7dPct?: number;
+  preferredRoutes?: StackRoute[];
 }
 
 export interface StackRoute {
@@ -136,6 +144,16 @@ export function buildFallbackStack(
           return false;
         }
         if (options.zeroTrainingOnly && p.trains_on_data) return false;
+        if (
+          options.minUptime7dPct !== undefined &&
+          options.minUptime7dPct > 0 &&
+          evaluateCatalogViability(model, p, {
+            ...DEFAULT_RELIABILITY_POLICY,
+            minUptime7dPct: options.minUptime7dPct,
+          }) !== null
+        ) {
+          return false;
+        }
         return true;
       })
     );
@@ -158,27 +176,32 @@ export function buildFallbackStack(
   }
 
   // First pass: pick highest-scoring route across distinct providers for resilient 429 failover
-  const selectedRoutes: StackRoute[] = [];
+  const selectedRoutes: StackRoute[] =
+    options.preferredRoutes && options.preferredRoutes.length > 0
+      ? options.preferredRoutes.slice(0, maxRoutes)
+      : [];
   const usedProviders = new Set<ProviderSlug>();
   const usedPairs = new Set<string>();
 
-  for (const candidate of candidateRoutes) {
-    if (selectedRoutes.length >= maxRoutes) break;
-    const pairKey = `${candidate.offering.provider_slug}:${candidate.offering.provider_model_id}`;
-    if (usedProviders.has(candidate.offering.provider_slug) || usedPairs.has(pairKey)) continue;
-    selectedRoutes.push(candidate);
-    usedProviders.add(candidate.offering.provider_slug);
-    usedPairs.add(pairKey);
-  }
-
-  // Second pass: top up remaining slots up to maxRoutes if user owns fewer than maxRoutes providers
-  if (selectedRoutes.length < maxRoutes) {
+  if (selectedRoutes.length === 0) {
     for (const candidate of candidateRoutes) {
       if (selectedRoutes.length >= maxRoutes) break;
       const pairKey = `${candidate.offering.provider_slug}:${candidate.offering.provider_model_id}`;
-      if (usedPairs.has(pairKey)) continue;
+      if (usedProviders.has(candidate.offering.provider_slug) || usedPairs.has(pairKey)) continue;
       selectedRoutes.push(candidate);
+      usedProviders.add(candidate.offering.provider_slug);
       usedPairs.add(pairKey);
+    }
+
+    // Second pass: top up remaining slots up to maxRoutes if user owns fewer than maxRoutes providers
+    if (selectedRoutes.length < maxRoutes) {
+      for (const candidate of candidateRoutes) {
+        if (selectedRoutes.length >= maxRoutes) break;
+        const pairKey = `${candidate.offering.provider_slug}:${candidate.offering.provider_model_id}`;
+        if (usedPairs.has(pairKey)) continue;
+        selectedRoutes.push(candidate);
+        usedPairs.add(pairKey);
+      }
     }
   }
 
@@ -334,6 +357,12 @@ export async function runWithFreeFallback(prompt: string): Promise<string> {
         ? 'tool-calling'
         : options.task;
   const proxyFlags: string[] = [`--task=${proxyTask}`];
+  if (options.strategy && options.strategy !== 'adaptive') {
+    proxyFlags.push(`--strategy=${options.strategy}`);
+  }
+  if (options.minUptime7dPct !== undefined && options.minUptime7dPct !== 15) {
+    proxyFlags.push(`--min-uptime=${options.minUptime7dPct}`);
+  }
   if (options.alwaysFreeOnly) proxyFlags.push('--always-free');
   if (options.zeroTrainingOnly) proxyFlags.push('--zero-training');
   if (options.minContext > 0) proxyFlags.push(`--min-context=${options.minContext}`);

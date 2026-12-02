@@ -31,7 +31,10 @@ export const metadata: Metadata = pageMetadata(
 );
 
 const ALIAS_DESCRIPTIONS: Readonly<Record<string, string>> = {
-  'freebench/auto': 'Uses your --task default (defaults to agentic-coding)',
+  'freebench/auto': 'Gen 2 adaptive prompt routing (classifies task, complexity & tools)',
+  'freebench/fast': 'Staggered dual-provider hedged race for lowest tail latency',
+  'freebench/verified': '2-stage cross-family drafter -> frontier verifier (non-streaming)',
+  'freebench/quota-saver': 'Prioritizes fast, high-RPD endpoints to preserve frontier quotas',
   'freebench/agentic-coding': 'Best free coding + tool-calling model right now',
   'freebench/coding': 'Top free coding model on LiveBench Coding',
   'freebench/reasoning': 'Top free reasoning model on LiveBench Reasoning',
@@ -45,12 +48,21 @@ const CLI_FLAGS: ReadonlyArray<{ flag: string; desc: string }> = [
   { flag: '--port=4141', desc: 'Local port to listen on (default: 4141)' },
   { flag: '--host=127.0.0.1', desc: 'Localhost-only address (default: 127.0.0.1)' },
   { flag: '--task=agentic-coding', desc: 'Default task when model is freebench/auto' },
+  {
+    flag: '--strategy=adaptive',
+    desc: 'Gen 2 cascade: adaptive, hedged-fast, verify-cascade, speed-quota-saver, frontier-escalation',
+  },
+  {
+    flag: '--min-uptime=15',
+    desc: 'Minimum 7d canary uptime % before quarantining dead models (default: 15)',
+  },
   { flag: '--always-free', desc: 'Skip one-time trial credit tiers' },
   { flag: '--zero-training', desc: 'Only use providers that do not train on prompts' },
   { flag: '--tools', desc: 'Require tool / function-calling support' },
   { flag: '--min-context=128000', desc: 'Minimum context window in tokens' },
   { flag: '--provider=groq,google', desc: 'Limit routing to specific provider slugs' },
   { flag: '--report-429', desc: 'Opt-in: anonymously share 429 rate-limit alerts' },
+  { flag: '--no-state', desc: 'Disable persisting reliability state to ~/.freebench/' },
   { flag: '--offline', desc: 'Use bundled model snapshot without internet lookup' },
 ];
 
@@ -248,14 +260,14 @@ export default async function LocalProxyPage() {
               Optional: Add 2–3 Free Keys for Faster Models &amp; 10x Higher Limits
             </h2>
           </div>
-          <CopyButton text="npm run keys:wizard" label="Copy key wizard" />
+          <CopyButton text="GROQ_API_KEY=your_key" label="Copy .env.local example" />
         </div>
 
         <p className="text-xs leading-relaxed text-zinc-400">
           Anonymous providers are great for testing in seconds. When you want faster speeds or
-          stronger frontier models, grab free no-credit-card keys from any of these and run{' '}
+          stronger frontier models, grab free no-credit-card keys from any of these and add them to{' '}
           <code className="rounded bg-zinc-950 px-1.5 py-0.5 font-mono text-zinc-200">
-            npm run keys:wizard
+            .env.local
           </code>
           :
         </p>
@@ -411,7 +423,13 @@ export default async function LocalProxyPage() {
                 </li>
               </ul>
               <div className="pt-1 font-mono text-[11px] text-zinc-400">
-                Headers on 200 OK:{' '}
+                Gen 2 Headers on 200 OK:{' '}
+                <code className="text-zinc-200">X-FreeBench-Router-Version</code>,{' '}
+                <code className="text-zinc-200">X-FreeBench-Detected-Task</code>,{' '}
+                <code className="text-zinc-200">X-FreeBench-Complexity</code>,{' '}
+                <code className="text-zinc-200">X-FreeBench-Cascade-Strategy</code>,{' '}
+                <code className="text-zinc-200">X-FreeBench-Score</code>,{' '}
+                <code className="text-zinc-200">X-FreeBench-Pruned-Count</code>,{' '}
                 <code className="text-zinc-200">X-FreeBench-Provider</code>,{' '}
                 <code className="text-zinc-200">X-FreeBench-Model</code>,{' '}
                 <code className="text-zinc-200">X-FreeBench-Canonical-Id</code>,{' '}

@@ -74,16 +74,20 @@ const TRIVIAL_GREETING_RE =
 const SIMPLE_TRANSFORM_RE =
   /^\s*(translate|summarize|tldr|rewrite|paraphrase|fix grammar|spell ?check|format as|convert to|define|what is|who is|when was|list \d+)\b/i;
 
-function extractMessageContent(content: unknown): { text: string; hasVision: boolean } {
+function extractMessageContent(content: unknown): {
+  text: string;
+  hasVision: boolean;
+  imageCount: number;
+} {
   if (typeof content === 'string') {
-    return { text: content, hasVision: false };
+    return { text: content, hasVision: false, imageCount: 0 };
   }
   if (!Array.isArray(content)) {
-    return { text: '', hasVision: false };
+    return { text: '', hasVision: false, imageCount: 0 };
   }
 
   const parts: string[] = [];
-  let hasVision = false;
+  let imageCount = 0;
 
   for (const part of content) {
     if (!part || typeof part !== 'object') continue;
@@ -95,7 +99,7 @@ function extractMessageContent(content: unknown): { text: string; hasVision: boo
       type === 'image' ||
       rec.image_url !== undefined
     ) {
-      hasVision = true;
+      imageCount += 1;
       continue;
     }
     if (typeof rec.text === 'string') {
@@ -105,36 +109,53 @@ function extractMessageContent(content: unknown): { text: string; hasVision: boo
     }
   }
 
-  return { text: parts.join('\n'), hasVision };
+  return { text: parts.join('\n'), hasVision: imageCount > 0, imageCount };
 }
 
-function extractMessages(body: Record<string, unknown>): TextExtraction {
+interface ExtendedTextExtraction extends TextExtraction {
+  imageCount: number;
+  toolCallChars: number;
+}
+
+function extractMessages(body: Record<string, unknown>): ExtendedTextExtraction {
   const rawMessages = Array.isArray(body.messages) ? body.messages : [];
   const systemParts: string[] = [];
   const userParts: string[] = [];
   const allParts: string[] = [];
   let latestUserText = '';
   let hasVisionBlock = false;
+  let imageCount = 0;
   let hasToolHistory = false;
+  let toolCallChars = 0;
 
   for (const msg of rawMessages) {
     if (!msg || typeof msg !== 'object') continue;
     const rec = msg as Record<string, unknown>;
     const role = typeof rec.role === 'string' ? rec.role.toLowerCase() : 'user';
-    const { text, hasVision } = extractMessageContent(rec.content);
+    const extracted = extractMessageContent(rec.content);
 
-    if (hasVision) hasVisionBlock = true;
+    if (extracted.hasVision) {
+      hasVisionBlock = true;
+      imageCount += extracted.imageCount;
+    }
     if (role === 'tool' || Array.isArray(rec.tool_calls)) {
       hasToolHistory = true;
     }
+    if (Array.isArray(rec.tool_calls) && rec.tool_calls.length > 0) {
+      try {
+        toolCallChars += JSON.stringify(rec.tool_calls).length;
+      } catch {
+        toolCallChars += rec.tool_calls.length * 160;
+      }
+    }
 
-    if (text) {
-      allParts.push(text);
+    if (extracted.text) {
+      allParts.push(extracted.text);
       if (role === 'system' || role === 'developer') {
-        systemParts.push(text);
+        systemParts.push(extracted.text);
       } else if (role === 'user') {
-        userParts.push(text);
-        latestUserText = text;
+        userParts.push(extracted.text);
+        latestUserText = extracted.text;
       }
     }
   }
@@ -145,27 +166,46 @@ function extractMessages(body: Record<string, unknown>): TextExtraction {
     latestUserText,
     allText: allParts.join('\n'),
     hasVisionBlock,
+    imageCount,
     hasToolHistory,
+    toolCallChars,
     turnCount: rawMessages.length,
   };
 }
 
+function computeNonAsciiRatio(text: string): number {
+  if (!text) return 0;
+  const sample = text.length > 4_000 ? text.slice(0, 4_000) : text;
+  let nonAscii = 0;
+  for (let i = 0; i < sample.length; i += 1) {
+    if (sample.charCodeAt(i) > 0x7f) nonAscii += 1;
+  }
+  return nonAscii / sample.length;
+}
+
 /**
- * Fast token estimator calibrated for English + code + JSON tool schemas (~3.6 chars/token
- * for code/JSON, ~4.0 chars/token for prose).
+ * Fast token estimator calibrated for English, code, JSON tool schemas, CJK/non-ASCII,
+ * `tool_calls` history, and multimodal image blocks.
  */
 export function estimateRequestTokens(
   body: Record<string, unknown>,
-  extraction?: TextExtraction
+  extraction?: ExtendedTextExtraction
 ): number {
   const ext = extraction ?? extractMessages(body);
   const textLen = ext.allText.length;
   const codeFences = ext.allText.match(CODE_FENCE_RE);
-  const charsPerToken = codeFences && codeFences.length > 0 ? 3.5 : 4.0;
+  const nonAsciiRatio = computeNonAsciiRatio(ext.allText);
+  const charsPerToken =
+    nonAsciiRatio > 0.2 ? 1.8 : codeFences && codeFences.length > 0 ? 3.5 : 4.0;
   let tokens = Math.ceil(textLen / charsPerToken);
 
   // Add overhead for message framing
   tokens += ext.turnCount * 6;
+
+  // Add overhead for assistant tool_calls history
+  if (ext.toolCallChars > 0) {
+    tokens += Math.ceil(ext.toolCallChars / 3.4);
+  }
 
   // Add overhead for tool/function definitions
   if (Array.isArray(body.tools) && body.tools.length > 0) {
@@ -176,9 +216,9 @@ export function estimateRequestTokens(
     }
   }
 
-  // Add overhead for vision images (~768 tokens per image heuristic)
-  if (ext.hasVisionBlock) {
-    tokens += 1024;
+  // Add per-image token overhead
+  if (ext.imageCount > 0) {
+    tokens += ext.imageCount * 1024;
   }
 
   return Math.max(16, tokens);
@@ -230,8 +270,13 @@ export function analyzePrompt(body: Record<string, unknown>): PromptAnalysis {
     'general-chat': 1.0, // mild baseline
   };
 
-  // Focus classification primarily on the latest user turn + light weight on system/history
-  const focusText = ext.latestUserText || ext.userText || ext.allText;
+  // Focus classification primarily on the latest user turn, blending system/prior turns
+  // when the latest turn is a short follow-up (e.g. "try again", "why did that fail?").
+  const trimmedLatest = ext.latestUserText.trim();
+  const focusText =
+    trimmedLatest.length > 0 && trimmedLatest.length < 80 && ext.turnCount > 1
+      ? [ext.latestUserText, ext.systemText, ext.userText].filter(Boolean).join('\n')
+      : ext.latestUserText || ext.userText || ext.allText;
   const fullText = ext.allText;
 
   // 1. Vision signals

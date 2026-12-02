@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { probeEndpoint, type ProbeTarget } from '@/lib/probes/canary';
+import { probeEndpoint, selectStalestProbeTargets, type ProbeTarget } from '@/lib/probes/canary';
 
 const target: ProbeTarget = {
   provider_slug: 'openrouter',
@@ -88,5 +88,21 @@ describe('Endpoint probe evidence', () => {
     const result = await probeEndpoint(target, env);
 
     expect(result).toMatchObject({ ok: true, http_status: 200, ttft_ms: 40, tokens_per_sec: null });
+  });
+
+  it('prioritizes unprobed endpoints across providers before refreshing stalest probed ones', () => {
+    const targets: ProbeTarget[] = [
+      { provider_slug: 'openrouter', provider_model_id: 'old-or', last_probe_at: '2026-11-01T00:00:00Z' },
+      { provider_slug: 'openrouter', provider_model_id: 'new-or', last_probe_at: null },
+      { provider_slug: 'groq', provider_model_id: 'old-groq', last_probe_at: '2026-11-02T00:00:00Z' },
+      { provider_slug: 'groq', provider_model_id: 'new-groq', last_probe_at: null },
+    ];
+
+    const selected = selectStalestProbeTargets(targets, 3, {
+      OPENROUTER_API_KEY: 'or-key',
+      GROQ_API_KEY: 'groq-key',
+    });
+
+    expect(selected.map((t) => t.provider_model_id)).toEqual(['new-or', 'new-groq', 'old-or']);
   });
 });

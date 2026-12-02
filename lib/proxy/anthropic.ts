@@ -108,6 +108,7 @@ export function anthropicToOpenAiRequest(body: Record<string, unknown>): Record<
       if (!Array.isArray(msg.content)) continue;
 
       const userTexts: string[] = [];
+      const imageParts: Array<{ type: 'image_url'; image_url: { url: string } }> = [];
       for (const rawBlock of msg.content) {
         const block = asRecord(rawBlock);
         if (!block) continue;
@@ -121,9 +122,31 @@ export function anthropicToOpenAiRequest(body: Record<string, unknown>): Record<
           });
         } else if (block.type === 'text' && typeof block.text === 'string') {
           userTexts.push(block.text);
+        } else if (block.type === 'image') {
+          const src = asRecord(block.source);
+          if (src?.type === 'base64' && typeof src.data === 'string') {
+            const mediaType =
+              typeof src.media_type === 'string' && src.media_type ? src.media_type : 'image/png';
+            imageParts.push({
+              type: 'image_url',
+              image_url: { url: `data:${mediaType};base64,${src.data}` },
+            });
+          } else if (src?.type === 'url' && typeof src.url === 'string') {
+            imageParts.push({
+              type: 'image_url',
+              image_url: { url: src.url },
+            });
+          }
         }
       }
-      if (userTexts.length > 0) {
+      if (imageParts.length > 0) {
+        const contentParts: Array<Record<string, unknown>> = [];
+        if (userTexts.length > 0) {
+          contentParts.push({ type: 'text', text: userTexts.join('\n') });
+        }
+        contentParts.push(...imageParts);
+        outMessages.push({ role: 'user', content: contentParts });
+      } else if (userTexts.length > 0) {
         outMessages.push({ role: 'user', content: userTexts.join('\n') });
       }
       continue;
@@ -153,6 +176,10 @@ export function anthropicToOpenAiRequest(body: Record<string, unknown>): Record<
             },
           });
         }
+      }
+
+      if (assistantTexts.length === 0 && toolCalls.length === 0) {
+        continue;
       }
 
       const entry: Record<string, unknown> = {
@@ -185,6 +212,9 @@ export function anthropicToOpenAiRequest(body: Record<string, unknown>): Record<
   }
   if (typeof body.stream === 'boolean') {
     out.stream = body.stream;
+    if (body.stream === true) {
+      out.stream_options = { include_usage: true };
+    }
   }
 
   if (Array.isArray(body.tools) && body.tools.length > 0) {
@@ -290,7 +320,8 @@ export async function pipeOpenAiStreamAsAnthropicSse(
   upstreamBody: ReadableStream<Uint8Array>,
   res: ServerResponse,
   requestedModel: string,
-  onUsage?: (usage: { promptTokens: number; completionTokens: number }) => void
+  onUsage?: (usage: { promptTokens: number; completionTokens: number }) => void,
+  options?: { signal?: AbortSignal; idleTimeoutMs?: number }
 ): Promise<void> {
   const reader = upstreamBody.getReader();
   const decoder = new TextDecoder();
@@ -300,9 +331,15 @@ export async function pipeOpenAiStreamAsAnthropicSse(
   let openBlockType: 'thinking' | 'text' | 'tool_use' | null = null;
   let openBlockIndex = -1;
   let openToolIndex: number | null = null;
+  const toolBlocksByIndex = new Map<number, number>();
   let stopReason: 'tool_use' | 'max_tokens' | 'end_turn' = 'end_turn';
   let inputTokens = 0;
   let outputTokens = 0;
+  const idleTimeoutMs = options?.idleTimeoutMs ?? 30_000;
+  const onAbort = () => {
+    void reader.cancel().catch(() => {});
+  };
+  options?.signal?.addEventListener('abort', onAbort, { once: true });
 
   const ensureMessageStart = (id?: string) => {
     if (started) return;
@@ -407,27 +444,34 @@ export async function pipeOpenAiStreamAsAnthropicSse(
       const tcIdx = typeof tc.index === 'number' ? tc.index : 0;
       const fn = asRecord(tc.function);
 
-      if (openBlockType !== 'tool_use' || openToolIndex !== tcIdx) {
+      let targetBlockIndex = toolBlocksByIndex.get(tcIdx);
+      if (targetBlockIndex === undefined) {
         closeOpenBlock();
-        openBlockIndex = nextBlockIndex++;
+        targetBlockIndex = nextBlockIndex++;
+        toolBlocksByIndex.set(tcIdx, targetBlockIndex);
+        openBlockIndex = targetBlockIndex;
         openBlockType = 'tool_use';
         openToolIndex = tcIdx;
         writeSseEvent(res, 'content_block_start', {
           type: 'content_block_start',
-          index: openBlockIndex,
+          index: targetBlockIndex,
           content_block: {
             type: 'tool_use',
-            id: typeof tc.id === 'string' ? tc.id : `toolu_${openBlockIndex}`,
+            id: typeof tc.id === 'string' ? tc.id : `toolu_${targetBlockIndex}`,
             name: typeof fn?.name === 'string' ? fn.name : 'tool',
             input: {},
           },
         });
+      } else if (openBlockType !== 'tool_use' || openToolIndex !== tcIdx) {
+        openBlockIndex = targetBlockIndex;
+        openBlockType = 'tool_use';
+        openToolIndex = tcIdx;
       }
 
       if (typeof fn?.arguments === 'string' && fn.arguments.length > 0) {
         writeSseEvent(res, 'content_block_delta', {
           type: 'content_block_delta',
-          index: openBlockIndex,
+          index: targetBlockIndex,
           delta: { type: 'input_json_delta', partial_json: fn.arguments },
         });
       }
@@ -436,7 +480,20 @@ export async function pipeOpenAiStreamAsAnthropicSse(
 
   try {
     while (true) {
-      const { done, value } = await reader.read();
+      if (options?.signal?.aborted) break;
+      let timer: NodeJS.Timeout | null = null;
+      const readResult = await Promise.race([
+        reader.read(),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            void reader.cancel().catch(() => {});
+            reject(new Error(`Upstream SSE idle timeout after ${idleTimeoutMs}ms`));
+          }, idleTimeoutMs);
+        }),
+      ]).finally(() => {
+        if (timer) clearTimeout(timer);
+      });
+      const { done, value } = readResult;
       if (done) break;
       buffer += decoder.decode(value, { stream: true });
 
@@ -481,10 +538,14 @@ export async function pipeOpenAiStreamAsAnthropicSse(
     writeSseEvent(res, 'message_delta', {
       type: 'message_delta',
       delta: { stop_reason: stopReason, stop_sequence: null },
-      usage: { output_tokens: outputTokens },
+      usage:
+        inputTokens > 0
+          ? { input_tokens: inputTokens, output_tokens: outputTokens }
+          : { output_tokens: outputTokens },
     });
     writeSseEvent(res, 'message_stop', { type: 'message_stop' });
   } finally {
+    options?.signal?.removeEventListener('abort', onAbort);
     await reader.cancel().catch(() => {});
   }
 }

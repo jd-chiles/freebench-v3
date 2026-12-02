@@ -32,6 +32,9 @@ export const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Headers': 'Content-Type',
 };
 
+/** Module-level shared reliability engine so warm serverless invocations retain runtime state. */
+const sharedApiReliability = new ReliabilityEngine();
+
 export interface RoutedEndpoint {
   canonical_id: string;
   display_name: string;
@@ -260,6 +263,36 @@ export function filterApiModels(
   return filtered;
 }
 
+const VALID_DETECTED_TASKS = new Set<PromptAnalysis['task']>([
+  'agentic-coding',
+  'coding',
+  'reasoning',
+  'math',
+  'tool-calling',
+  'vision',
+  'long-context',
+  'general-chat',
+]);
+
+const VALID_CASCADE_STRATEGIES = new Set<CascadeStrategy>([
+  'adaptive',
+  'speed-quota-saver',
+  'diverse-failover',
+  'frontier-escalation',
+  'hedged-fast',
+  'verify-cascade',
+]);
+
+function normalizeTaskParam(raw: string | null): PromptAnalysis['task'] {
+  const trimmed = raw?.trim() as PromptAnalysis['task'] | undefined;
+  return trimmed && VALID_DETECTED_TASKS.has(trimmed) ? trimmed : 'agentic-coding';
+}
+
+function normalizeStrategyParam(raw: string | null | undefined): CascadeStrategy {
+  const trimmed = raw?.trim() as CascadeStrategy | undefined;
+  return trimmed && VALID_CASCADE_STRATEGIES.has(trimmed) ? trimmed : 'adaptive';
+}
+
 /**
  * Selects the optimal primary free endpoint and provider-/family-diverse cascade fallbacks
  * for `GET /api/v1/route` using the Gen 2 scorer and dead-model quarantine.
@@ -268,8 +301,8 @@ export function selectBestRoute(
   models: LeaderboardModel[],
   params: URLSearchParams
 ): RouteSelectionResponse {
-  const task = (params.get('task')?.trim() || 'agentic-coding') as PromptAnalysis['task'];
-  const strategyParam = params.get('strategy')?.trim() as CascadeStrategy | undefined;
+  const task = normalizeTaskParam(params.get('task'));
+  const strategyParam = normalizeStrategyParam(params.get('strategy'));
   const providerRaw = params.get('provider')?.trim() ?? '';
   const providersConfig = getProvidersConfig();
   const validProviders = Object.keys(providersConfig) as ProviderSlug[];
@@ -281,11 +314,10 @@ export function selectBestRoute(
     : validProviders;
 
   const minUptimeParam = Number(params.get('min_uptime') ?? '');
-  const reliability = new ReliabilityEngine(
+  const policyOverride =
     Number.isFinite(minUptimeParam) && minUptimeParam > 0
       ? { minUptime7dPct: minUptimeParam }
-      : {}
-  );
+      : undefined;
 
   const syntheticAnalysis: PromptAnalysis = {
     task,
@@ -309,16 +341,18 @@ export function selectBestRoute(
     {
       requestedModel: `freebench/${task}`,
       defaultTask: task,
-      strategy: strategyParam ?? 'adaptive',
+      strategy: strategyParam,
       configuredProviders,
       alwaysFreeOnly: isTruthyParam(params.get('always_free')),
       zeroTrainingOnly: isTruthyParam(params.get('zero_training')),
       toolsOnly: isTruthyParam(params.get('tools')),
       minContext: Number(params.get('min_context') ?? '0') || undefined,
       maxCandidates: 5,
-      directApiOnly: isTruthyParam(params.get('direct_api')),
+      directApiOnly:
+        params.get('direct_api') !== '0' && params.get('direct_api') !== 'false',
+      policyOverride,
     },
-    reliability
+    sharedApiReliability
   );
 
   if (plan.candidates.length === 0) {
@@ -386,11 +420,10 @@ export function selectDynamicRoute(
       ? body.providers.filter((p) => validProviders.includes(p))
       : validProviders;
 
-  const reliability = new ReliabilityEngine(
+  const policyOverride =
     typeof body.min_uptime_7d === 'number' && Number.isFinite(body.min_uptime_7d)
       ? { minUptime7dPct: body.min_uptime_7d }
-      : {}
-  );
+      : undefined;
 
   const plan = planCascade(
     models,
@@ -398,7 +431,7 @@ export function selectDynamicRoute(
     {
       requestedModel: body.model ?? 'freebench/auto',
       defaultTask: analysis.task,
-      strategy: body.strategy ?? 'adaptive',
+      strategy: normalizeStrategyParam(body.strategy),
       configuredProviders,
       alwaysFreeOnly: body.always_free,
       zeroTrainingOnly: body.zero_training,
@@ -406,8 +439,9 @@ export function selectDynamicRoute(
       minContext: body.min_context,
       maxCandidates: Math.min(10, Math.max(1, body.max_candidates ?? 5)),
       directApiOnly: body.direct_api ?? true,
+      policyOverride,
     },
-    reliability
+    sharedApiReliability
   );
 
   if (plan.candidates.length === 0) {

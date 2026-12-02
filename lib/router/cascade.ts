@@ -6,6 +6,7 @@ import {
   ReliabilityEngine,
   endpointKey,
   type QuarantineReason,
+  type ReliabilityPolicy,
 } from './reliability';
 
 /**
@@ -86,6 +87,7 @@ export interface PlanCascadeOptions {
   minContext?: number;
   maxCandidates?: number;
   directApiOnly?: boolean;
+  policyOverride?: Partial<ReliabilityPolicy>;
 }
 
 export const GEN2_VIRTUAL_MODELS: Readonly<
@@ -102,6 +104,7 @@ export const GEN2_VIRTUAL_MODELS: Readonly<
   'freebench/tools': { task: 'tool-calling', strategy: 'diverse-failover' },
   'freebench/vision': { task: 'vision', strategy: 'diverse-failover' },
   'freebench/long-context': { task: 'long-context', strategy: 'diverse-failover' },
+  'freebench/general-chat': { task: 'general-chat', strategy: 'speed-quota-saver' },
 };
 
 interface ScoringWeights {
@@ -195,12 +198,16 @@ export function getModelTaskQualityScore(model: LeaderboardModel, task: Detected
       const primary = model.bfcl_overall ?? model.agentic_coding_score ?? base;
       return model.fb_eval_tools != null ? primary * 0.7 + model.fb_eval_tools * 0.3 : primary;
     }
-    case 'vision':
-      return model.supports_vision ? Math.max(base, 50) : 0;
+    case 'vision': {
+      if (!model.supports_vision) return 0;
+      const visionBase = Math.max(base, 50);
+      const codingHint = model.livebench_coding ?? model.freebench_score ?? visionBase;
+      return Math.min(100, visionBase * 0.75 + codingHint * 0.25);
+    }
     case 'long-context': {
       const ctx = model.context_window ?? 0;
       const ctxBonus = ctx >= 500_000 ? 15 : ctx >= 200_000 ? 10 : ctx >= 128_000 ? 6 : 0;
-      return Math.min(100, base * 0.85 + ctxBonus);
+      return Math.min(100, base + ctxBonus);
     }
     case 'general-chat':
     default:
@@ -361,13 +368,15 @@ function assembleDiverseCascade(
   }
 
   // Hop 2 (for frontier-escalation): High-reliability, high-quota workhorse safety net
-  // on a distinct provider so the user is guaranteed a fast answer even if frontier pools 429
+  // on a distinct provider with a minimum quality floor so frontier prompts stay capable.
   if (strategy === 'frontier-escalation' && selected.length < maxCandidates) {
+    const qualityFloor = Math.max(45, (ranked[0]?.scores.quality ?? 0) - 20);
     const workhorse = [...ranked]
       .filter(
         (c) =>
           !usedKeys.has(endpointKey(c.offering.provider_slug, c.offering.provider_model_id)) &&
-          !usedProviders.has(c.offering.provider_slug)
+          !usedProviders.has(c.offering.provider_slug) &&
+          c.scores.quality >= qualityFloor
       )
       .sort(
         (a, b) =>
@@ -418,19 +427,30 @@ function buildVerifyPair(
   )[0]!;
 
   // Drafter: fastest high-reliability model from a DIFFERENT provider & family
-  const drafter = [...ranked]
-    .filter(
-      (c) =>
-        endpointKey(c.offering.provider_slug, c.offering.provider_model_id) !==
-          endpointKey(verifier.offering.provider_slug, verifier.offering.provider_model_id) &&
-        c.family !== verifier.family &&
-        c.scores.quality >= Math.max(40, verifier.scores.quality - 25)
-    )
-    .sort(
-      (a, b) =>
-        b.scores.speed * 0.45 + b.scores.reliability * 0.35 + b.scores.quality * 0.2 -
-        (a.scores.speed * 0.45 + a.scores.reliability * 0.35 + a.scores.quality * 0.2)
-    )[0];
+  const qualityFloor = Math.max(40, verifier.scores.quality - 25);
+  const drafterSort = (a: ScoredCandidate, b: ScoredCandidate) =>
+    b.scores.speed * 0.45 + b.scores.reliability * 0.35 + b.scores.quality * 0.2 -
+    (a.scores.speed * 0.45 + a.scores.reliability * 0.35 + a.scores.quality * 0.2);
+
+  const baseEligible = ranked.filter(
+    (c) =>
+      endpointKey(c.offering.provider_slug, c.offering.provider_model_id) !==
+        endpointKey(verifier.offering.provider_slug, verifier.offering.provider_model_id) &&
+      c.scores.quality >= qualityFloor
+  );
+
+  const drafter =
+    baseEligible
+      .filter(
+        (c) =>
+          c.offering.provider_slug !== verifier.offering.provider_slug &&
+          c.family !== verifier.family
+      )
+      .sort(drafterSort)[0] ??
+    baseEligible
+      .filter((c) => c.offering.provider_slug !== verifier.offering.provider_slug)
+      .sort(drafterSort)[0] ??
+    baseEligible.filter((c) => c.family !== verifier.family).sort(drafterSort)[0];
 
   if (!drafter) return undefined;
 
@@ -520,7 +540,13 @@ export function planCascade(
         totalEvaluated += 1;
 
         // Hard Dead-Model Quarantine & Circuit Breaker Gate
-        const quarantine = reliability.checkEligibility(model, offering, needsTools);
+        const quarantine = reliability.checkEligibility(
+          model,
+          offering,
+          needsTools,
+          minRequiredContext,
+          options.policyOverride
+        );
         if (quarantine) {
           prunedReasons.push(quarantine);
           continue;
@@ -539,11 +565,14 @@ export function planCascade(
           effectiveAnalysis.complexity
         );
 
-        // Verified tool support bonus when tools are requested
+        // Verified tool support & structured-output bonuses
         const toolVerifiedBonus =
           needsTools && (offering.supports_tools === true || model.supports_tools === true)
             ? 4
             : 0;
+        const jsonBonus = effectiveAnalysis.requiresJsonMode
+          ? ((model.livebench_if ?? 60) / 100) * 4
+          : 0;
 
         const total =
           quality * weights.quality +
@@ -551,7 +580,8 @@ export function planCascade(
           speedScore * weights.speed +
           quotaScore * weights.quotaHeadroom +
           contextFit * weights.contextFit +
-          toolVerifiedBonus;
+          toolVerifiedBonus +
+          jsonBonus;
 
         scored.push({
           canonicalId: model.canonical_id,
@@ -607,7 +637,13 @@ export function planCascade(
   };
 
   if (strategy === 'hedged-fast' && candidates.length >= 2) {
-    plan.hedgeDelayMs = 2_500;
+    const hop0 = candidates[0]!;
+    const hop0Status = reliability.getEndpointStatus(
+      hop0.offering.provider_slug,
+      hop0.offering.provider_model_id
+    );
+    const hop0Ttft = hop0Status.ewmaTtftMs ?? hop0.offering.ttft_ms ?? 1_500;
+    plan.hedgeDelayMs = Math.min(4_000, Math.max(800, Math.round(hop0Ttft * 1.5)));
   }
 
   if (strategy === 'verify-cascade') {

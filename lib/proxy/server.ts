@@ -1,3 +1,4 @@
+import { once } from 'node:events';
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import {
   anthropicToOpenAiRequest,
@@ -12,7 +13,12 @@ import {
   type ProxyRouteCandidate,
 } from '@/lib/proxy/cooldown';
 import { renderProxyDashboardHtml } from '@/lib/proxy/dashboard';
-import { buildUpstreamChatRequest } from '@/lib/proxy/upstream';
+import {
+  createDebouncedReliabilitySaver,
+  loadReliabilitySnapshot,
+} from '@/lib/proxy/persistence';
+import { KeyPoolAndQuotaTracker, parseResetDurationMs } from '@/lib/proxy/quota';
+import { buildUpstreamChatRequest, getProviderApiKeys } from '@/lib/proxy/upstream';
 import type {
   CascadePlan,
   CascadeStrategy,
@@ -29,6 +35,7 @@ export interface ProxyServerOptions {
   defaultTask?: string;
   defaultStrategy?: CascadeStrategy;
   reliabilityPolicy?: Partial<ReliabilityPolicy>;
+  reliabilityStatePath?: string | null;
   alwaysFreeOnly?: boolean;
   zeroTrainingOnly?: boolean;
   toolsOnly?: boolean;
@@ -61,6 +68,7 @@ export interface ProxyRequestEvent {
   status: number;
   failovers: number;
   latencyMs: number;
+  errorSummary?: string;
 }
 
 export interface ProxyServerStats {
@@ -96,7 +104,9 @@ const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
   'Access-Control-Allow-Headers':
-    'Content-Type, Authorization, x-api-key, anthropic-version, x-freebench-strategy',
+    'Content-Type, Authorization, x-api-key, anthropic-version, x-freebench-strategy, x-stainless-os, x-stainless-lang, x-stainless-package-version, x-stainless-runtime, x-stainless-runtime-version, x-stainless-arch',
+  'Access-Control-Expose-Headers':
+    'X-FreeBench-Router-Version, X-FreeBench-Detected-Task, X-FreeBench-Complexity, X-FreeBench-Cascade-Strategy, X-FreeBench-Score, X-FreeBench-Pruned-Count, X-FreeBench-Provider, X-FreeBench-Model, X-FreeBench-Canonical-Id, X-FreeBench-Failovers',
 };
 
 function sendJson(
@@ -193,6 +203,23 @@ export function createFreeBenchProxyServer(
   const fetchFn = options.fetchFn ?? fetch;
   const nowFn = options.now ?? Date.now;
   const cooldowns = new CooldownTracker(nowFn, options.reliabilityPolicy);
+  const quotaTracker = new KeyPoolAndQuotaTracker(nowFn);
+  const reliabilitySaver = options.reliabilityStatePath
+    ? createDebouncedReliabilitySaver(options.reliabilityStatePath, () =>
+        cooldowns.engine.exportState()
+      )
+    : null;
+  if (options.reliabilityStatePath) {
+    const hydrated = loadReliabilitySnapshot(options.reliabilityStatePath);
+    if (hydrated) {
+      const count = cooldowns.engine.importState(hydrated);
+      if (count > 0) {
+        options.onLog?.(
+          `[gen2:state] restored ${count} endpoint reliability record(s) from ${options.reliabilityStatePath}`
+        );
+      }
+    }
+  }
 
   const stats: ProxyServerStats = {
     routerVersion: 2,
@@ -208,7 +235,7 @@ export function createFreeBenchProxyServer(
     estimatedSavedUsd: 0,
     taskDistribution: {},
     recentEvents: [],
-    startedAt: new Date().toISOString(),
+    startedAt: new Date(nowFn()).toISOString(),
   };
 
   const lastReported429 = new Map<string, number>();
@@ -239,9 +266,19 @@ export function createFreeBenchProxyServer(
     const lastMs = lastReported429.get(key);
     if (lastMs !== undefined && currentMs - lastMs < REPORT_429_DEDUP_MS) return;
     lastReported429.set(key, currentMs);
+    if (lastReported429.size > 200) {
+      for (const [k, ts] of lastReported429.entries()) {
+        if (currentMs - ts >= REPORT_429_DEDUP_MS) lastReported429.delete(k);
+      }
+    }
+    const signal =
+      typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+        ? AbortSignal.timeout(5_000)
+        : undefined;
     void fetchFn(report429Url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      signal,
       body: JSON.stringify({
         provider_slug: providerSlug,
         provider_model_id: modelId,
@@ -272,105 +309,170 @@ export function createFreeBenchProxyServer(
     hopIndex: number,
     externalAbort?: AbortSignal
   ): Promise<UpstreamAttemptSuccess | UpstreamAttemptError> {
-    const hopTimeout = Math.min(maxRequestTimeoutMs, candidate.hopTimeoutMs);
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), hopTimeout);
-    const onExternalAbort = () => controller.abort();
-    externalAbort?.addEventListener('abort', onExternalAbort, { once: true });
-
-    const callStartedMs = nowFn();
-    try {
-      const upstream = buildUpstreamChatRequest(candidate.offering, openAiBody, env);
-      const upstreamRes = await fetchFn(upstream.url, {
-        method: 'POST',
-        headers: upstream.headers,
-        body: upstream.body,
-        signal: controller.signal,
-      });
-
-      const ttftMs = Math.max(1, nowFn() - callStartedMs);
-
-      if (!upstreamRes.ok) {
-        const errText = (await upstreamRes.text().catch(() => ''))
-          .slice(0, 240)
-          .replace(/\s+/g, ' ')
-          .trim();
-        const failure = cooldowns.engine.recordFailure(
-          candidate.offering.provider_slug,
-          candidate.offering.provider_model_id,
-          upstreamRes.status,
-          upstreamRes.headers.get('retry-after'),
-          errText
-        );
-        if (upstreamRes.status === 429) {
-          maybeReport429(
-            candidate.offering.provider_slug,
-            candidate.offering.provider_model_id
-          );
-        }
-        options.onLog?.(
-          `[gen2:failover] ${candidate.offering.provider_slug}:${candidate.offering.provider_model_id} -> HTTP ${upstreamRes.status} [${failure.kind}] (cooldown ${Math.round(failure.cooldownMs / 1000)}s${failure.circuitOpened ? ', circuit OPEN' : ''})`
-        );
-        return {
-          ok: false,
-          provider: candidate.offering.provider_slug,
-          model: candidate.offering.provider_model_id,
-          status: upstreamRes.status,
-          detail: errText || upstreamRes.statusText,
-        };
-      }
-
-      cooldowns.markSuccess(
-        candidate.offering.provider_slug,
-        candidate.offering.provider_model_id,
-        ttftMs
-      );
-
-      return {
-        ok: true,
-        candidate,
-        response: upstreamRes,
-        ttftMs,
-        hopIndex,
-      };
-    } catch (error) {
-      const isAbort = error instanceof Error && error.name === 'AbortError';
-      if (externalAbort?.aborted) {
-        return {
-          ok: false,
-          provider: candidate.offering.provider_slug,
-          model: candidate.offering.provider_model_id,
-          status: 499,
-          detail: 'Cancelled by hedge winner',
-        };
-      }
-      const status = isAbort ? 504 : 503;
-      const message = isAbort
-        ? `Upstream timeout after ${hopTimeout}ms`
-        : error instanceof Error
-          ? error.message
-          : String(error);
-      cooldowns.engine.recordFailure(
-        candidate.offering.provider_slug,
-        candidate.offering.provider_model_id,
-        status,
-        null,
-        message
-      );
-      options.onLog?.(
-        `[gen2:failover] ${candidate.offering.provider_slug}:${candidate.offering.provider_model_id} -> ${message}`
-      );
+    const slug = candidate.offering.provider_slug;
+    if (!cooldowns.engine.acquireHalfOpenProbe(slug, candidate.offering.provider_model_id)) {
       return {
         ok: false,
-        provider: candidate.offering.provider_slug,
+        provider: slug,
         model: candidate.offering.provider_model_id,
-        status,
-        detail: message,
+        status: 503,
+        detail: 'Half-open recovery probe already in flight',
       };
-    } finally {
-      clearTimeout(timer);
-      externalAbort?.removeEventListener('abort', onExternalAbort);
     }
+    const keyPool = getProviderApiKeys(slug, env);
+    const maxKeyAttempts = Math.max(1, keyPool.length);
+
+    for (let keyAttempt = 0; keyAttempt < maxKeyAttempts; keyAttempt += 1) {
+      const selectedKey = keyPool.length > 0 ? quotaTracker.selectKey(slug, keyPool) : undefined;
+      if (keyPool.length > 0 && selectedKey === null) {
+        return {
+          ok: false,
+          provider: slug,
+          model: candidate.offering.provider_model_id,
+          status: 429,
+          detail: 'All configured API keys for provider are in cooldown',
+        };
+      }
+
+      const hopTimeout = Math.min(maxRequestTimeoutMs, candidate.hopTimeoutMs);
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), hopTimeout);
+      const onExternalAbort = () => controller.abort();
+      externalAbort?.addEventListener('abort', onExternalAbort, { once: true });
+
+      const callStartedMs = nowFn();
+      try {
+        const upstream = buildUpstreamChatRequest(
+          candidate.offering,
+          openAiBody,
+          env,
+          selectedKey ?? undefined
+        );
+        const upstreamRes = await fetchFn(upstream.url, {
+          method: 'POST',
+          headers: upstream.headers,
+          body: upstream.body,
+          signal: controller.signal,
+        });
+
+        const ttftMs = Math.max(1, nowFn() - callStartedMs);
+        quotaTracker.recordRateLimitHeaders(slug, selectedKey ?? null, upstreamRes.headers);
+
+        if (!upstreamRes.ok) {
+          const errText = (await upstreamRes.text().catch(() => ''))
+            .slice(0, 240)
+            .replace(/\s+/g, ' ')
+            .trim();
+
+          if (
+            selectedKey &&
+            (upstreamRes.status === 429 ||
+              upstreamRes.status === 401 ||
+              upstreamRes.status === 402 ||
+              upstreamRes.status === 403)
+          ) {
+            const keyCooldownMs =
+              upstreamRes.status === 429
+                ? (parseResetDurationMs(upstreamRes.headers.get('retry-after'), nowFn()) ?? 30_000)
+                : 15 * 60_000;
+            quotaTracker.markKeyRateLimited(
+              slug,
+              selectedKey,
+              keyCooldownMs,
+              `http_${upstreamRes.status}`
+            );
+            if (keyPool.length > 1) {
+              const nextKey = quotaTracker.selectKey(slug, keyPool);
+              if (nextKey) {
+                options.onLog?.(
+                  `[gen2:key-rotate] ${slug}:${candidate.offering.provider_model_id} hit HTTP ${upstreamRes.status} — rotating to next API key`
+                );
+                continue;
+              }
+            }
+          }
+
+          const failure = cooldowns.engine.recordFailure(
+            slug,
+            candidate.offering.provider_model_id,
+            upstreamRes.status,
+            upstreamRes.headers.get('retry-after'),
+            errText
+          );
+          reliabilitySaver?.schedule();
+          if (upstreamRes.status === 429) {
+            maybeReport429(slug, candidate.offering.provider_model_id);
+          }
+          options.onLog?.(
+            `[gen2:failover] ${slug}:${candidate.offering.provider_model_id} -> HTTP ${upstreamRes.status} [${failure.kind}] (cooldown ${Math.round(failure.cooldownMs / 1000)}s${failure.circuitOpened ? ', circuit OPEN' : ''})`
+          );
+          return {
+            ok: false,
+            provider: slug,
+            model: candidate.offering.provider_model_id,
+            status: upstreamRes.status,
+            detail: errText || upstreamRes.statusText,
+          };
+        }
+
+        cooldowns.markSuccess(slug, candidate.offering.provider_model_id, ttftMs);
+        reliabilitySaver?.schedule();
+
+        return {
+          ok: true,
+          candidate,
+          response: upstreamRes,
+          ttftMs,
+          hopIndex,
+        };
+      } catch (error) {
+        const isAbort = error instanceof Error && error.name === 'AbortError';
+        if (externalAbort?.aborted) {
+          return {
+            ok: false,
+            provider: slug,
+            model: candidate.offering.provider_model_id,
+            status: 499,
+            detail: 'Cancelled by hedge winner',
+          };
+        }
+        const status = isAbort ? 504 : 503;
+        const message = isAbort
+          ? `Upstream timeout after ${hopTimeout}ms`
+          : error instanceof Error
+            ? error.message
+            : String(error);
+        cooldowns.engine.recordFailure(
+          slug,
+          candidate.offering.provider_model_id,
+          status,
+          null,
+          message
+        );
+        reliabilitySaver?.schedule();
+        options.onLog?.(
+          `[gen2:failover] ${slug}:${candidate.offering.provider_model_id} -> ${message}`
+        );
+        return {
+          ok: false,
+          provider: slug,
+          model: candidate.offering.provider_model_id,
+          status,
+          detail: message,
+        };
+      } finally {
+        clearTimeout(timer);
+        externalAbort?.removeEventListener('abort', onExternalAbort);
+      }
+    }
+
+    return {
+      ok: false,
+      provider: slug,
+      model: candidate.offering.provider_model_id,
+      status: 429,
+      detail: 'All API keys in pool exhausted',
+    };
   }
 
   /**
@@ -457,19 +559,35 @@ export function createFreeBenchProxyServer(
    */
   async function tryVerifyCascade(
     plan: CascadePlan,
-    openAiBody: Record<string, unknown>
+    openAiBody: Record<string, unknown>,
+    clientSignal?: AbortSignal
   ): Promise<UpstreamAttemptSuccess | null> {
-    if (!plan.verifyPair || openAiBody.stream === true) return null;
+    if (
+      !plan.verifyPair ||
+      openAiBody.stream === true ||
+      (Array.isArray(openAiBody.tools) && openAiBody.tools.length > 0)
+    ) {
+      return null;
+    }
 
     const { drafter, verifier } = plan.verifyPair;
-    const draftAttempt = await callCandidate(drafter, { ...openAiBody, stream: false }, 0);
+    const draftAttempt = await callCandidate(
+      drafter,
+      { ...openAiBody, stream: false },
+      0,
+      clientSignal
+    );
     if (!draftAttempt.ok) return null;
 
     let draftText = '';
     try {
       const draftJson = (await draftAttempt.response.json()) as {
         choices?: Array<{ message?: { content?: string } }>;
+        usage?: { prompt_tokens?: number; completion_tokens?: number };
       };
+      if (draftJson.usage) {
+        recordUsage(draftJson.usage.prompt_tokens ?? 0, draftJson.usage.completion_tokens ?? 0);
+      }
       draftText = draftJson.choices?.[0]?.message?.content?.trim() ?? '';
     } catch {
       return null;
@@ -548,13 +666,23 @@ export function createFreeBenchProxyServer(
           'Cache-Control': 'no-cache',
           ...routeHeaders,
         });
-        await pipeOpenAiStreamAsAnthropicSse(
-          upstreamRes.body,
-          res,
-          params.requestedModel,
-          (u) => recordUsage(u.promptTokens, u.completionTokens)
-        );
-        res.end();
+        const streamAbort = new AbortController();
+        const abortOnClose = () => {
+          if (!res.writableEnded) streamAbort.abort();
+        };
+        res.on('close', abortOnClose);
+        try {
+          await pipeOpenAiStreamAsAnthropicSse(
+            upstreamRes.body,
+            res,
+            params.requestedModel,
+            (u) => recordUsage(u.promptTokens, u.completionTokens),
+            { signal: streamAbort.signal, idleTimeoutMs: 30_000 }
+          );
+        } finally {
+          res.off('close', abortOnClose);
+          res.end();
+        }
       } else {
         const rawText = await upstreamRes.text();
         const openAiJson = JSON.parse(rawText) as Record<string, unknown>;
@@ -578,20 +706,63 @@ export function createFreeBenchProxyServer(
 
       if (isStreaming && upstreamRes.body) {
         const reader = upstreamRes.body.getReader();
+        const decoder = new TextDecoder();
+        let sseBuffer = '';
+        const idleTimeoutMs = 30_000;
         const abortOnClose = () => {
-          void reader.cancel().catch(() => {});
+          if (!res.writableEnded) {
+            void reader.cancel().catch(() => {});
+          }
         };
-        req.on('close', abortOnClose);
+        res.on('close', abortOnClose);
         try {
           while (true) {
-            const { done, value } = await reader.read();
+            let timer: NodeJS.Timeout | null = null;
+            const readResult = await Promise.race([
+              reader.read(),
+              new Promise<never>((_, reject) => {
+                timer = setTimeout(() => {
+                  void reader.cancel().catch(() => {});
+                  reject(new Error(`Upstream SSE idle timeout after ${idleTimeoutMs}ms`));
+                }, idleTimeoutMs);
+              }),
+            ]).finally(() => {
+              if (timer) clearTimeout(timer);
+            });
+            const { done, value } = readResult;
             if (done) break;
             if (value) {
-              res.write(Buffer.from(value));
+              sseBuffer += decoder.decode(value, { stream: true });
+              const lines = sseBuffer.split(/\r?\n/);
+              sseBuffer = lines.pop() ?? '';
+              for (const line of lines) {
+                const trimmed = line.trim();
+                if (!trimmed.startsWith('data:')) continue;
+                const dataStr = trimmed.slice(5).trim();
+                if (!dataStr || dataStr === '[DONE]') continue;
+                try {
+                  const frame = JSON.parse(dataStr) as {
+                    usage?: { prompt_tokens?: number; completion_tokens?: number };
+                  };
+                  if (frame.usage) {
+                    recordUsage(
+                      frame.usage.prompt_tokens ?? 0,
+                      frame.usage.completion_tokens ?? 0
+                    );
+                  }
+                } catch {
+                  // Ignore partial/non-JSON SSE frames.
+                }
+              }
+
+              const canContinue = res.write(Buffer.from(value));
+              if (!canContinue && !res.writableEnded) {
+                await once(res, 'drain');
+              }
             }
           }
         } finally {
-          req.off('close', abortOnClose);
+          res.off('close', abortOnClose);
           res.end();
         }
       } else {
@@ -934,6 +1105,7 @@ export function createFreeBenchProxyServer(
         reliability_policy: cooldowns.engine.getPolicy(),
         active_providers: options.configuredProviders,
         active_cooldowns: cooldowns.getActiveCooldowns(),
+        active_key_cooldowns: quotaTracker.getActiveKeyCooldowns(),
         pruned_dead_endpoints: samplePlan.prunedReasons.slice(0, 25),
         endpoint_telemetry: cooldowns.engine.getTelemetrySnapshots().slice(0, 30),
         top_routes: topRoutes,
@@ -980,14 +1152,91 @@ export function createFreeBenchProxyServer(
 
     if (
       req.method === 'POST' &&
+      (urlPath === '/v1/explain' || urlPath === '/explain')
+    ) {
+      void (async () => {
+        let parsed: Record<string, unknown>;
+        try {
+          parsed = await readJsonBody(req);
+        } catch {
+          sendJson(res, 400, { error: { message: 'Invalid JSON request body' } });
+          return;
+        }
+        const requestedModel =
+          typeof parsed.model === 'string' && parsed.model.trim() ? parsed.model.trim() : 'freebench/auto';
+        const strategy = parseHeaderStrategy(req) ?? options.defaultStrategy;
+        const plan = buildGen2CascadePlan(
+          activeModels,
+          {
+            requestedModel,
+            defaultTask,
+            strategy,
+            configuredProviders: options.configuredProviders,
+            alwaysFreeOnly: options.alwaysFreeOnly,
+            zeroTrainingOnly: options.zeroTrainingOnly,
+            toolsOnly: options.toolsOnly,
+            minContext: options.minContext,
+            openAiBody: parsed,
+          },
+          cooldowns
+        );
+        sendJson(res, 200, {
+          router_version: 2,
+          requested_model: requestedModel,
+          strategy: plan.strategy,
+          analysis: plan.analysis,
+          hedge_delay_ms: plan.hedgeDelayMs ?? null,
+          verify_pair: plan.verifyPair
+            ? {
+                drafter: `${plan.verifyPair.drafter.offering.provider_slug}:${plan.verifyPair.drafter.offering.provider_model_id}`,
+                verifier: `${plan.verifyPair.verifier.offering.provider_slug}:${plan.verifyPair.verifier.offering.provider_model_id}`,
+              }
+            : null,
+          candidates: plan.candidates.map((c) => ({
+            canonical_id: c.canonicalId,
+            display_name: c.displayName,
+            provider_slug: c.offering.provider_slug,
+            provider_model_id: c.offering.provider_model_id,
+            role: c.role,
+            hop_timeout_ms: c.hopTimeoutMs,
+            scores: c.scores,
+          })),
+          pruned_count: plan.prunedCount,
+          pruned_reasons: plan.prunedReasons.slice(0, 25),
+        });
+      })().catch((err) => {
+        if (!res.headersSent) {
+          sendJson(res, 500, {
+            error: { message: err instanceof Error ? err.message : String(err) },
+          });
+        }
+      });
+      return;
+    }
+
+    const handleAsyncError = (err: unknown) => {
+      stats.failedRequests += 1;
+      const msg = err instanceof Error ? err.message : String(err);
+      options.onLog?.(`[gen2:error] unhandled proxy error: ${msg}`);
+      if (!res.headersSent) {
+        sendJson(res, 502, {
+          error: { message: `Proxy error: ${msg}`, type: 'proxy_internal_error' },
+        });
+      } else if (!res.writableEnded) {
+        res.end();
+      }
+    };
+
+    if (
+      req.method === 'POST' &&
       (urlPath === '/v1/chat/completions' || urlPath === '/chat/completions')
     ) {
-      void handleChatCompletions(req, res);
+      void handleChatCompletions(req, res).catch(handleAsyncError);
       return;
     }
 
     if (req.method === 'POST' && (urlPath === '/v1/messages' || urlPath === '/messages')) {
-      void handleAnthropicMessages(req, res);
+      void handleAnthropicMessages(req, res).catch(handleAsyncError);
       return;
     }
 
@@ -1038,8 +1287,11 @@ export function createFreeBenchProxyServer(
       clearInterval(refreshTimer);
       refreshTimer = null;
     }
+    reliabilitySaver?.flush();
+    reliabilitySaver?.dispose();
     return new Promise((resolve, reject) => {
       server.close((err) => (err ? reject(err) : resolve()));
+      server.closeIdleConnections?.();
     });
   }
 

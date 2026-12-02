@@ -1,9 +1,19 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { selectDynamicRoute } from '@/lib/api/router';
+import { GET as routeGetHandler, POST as routePostHandler } from '@/app/api/v1/route/route';
+import { POST as report429PostHandler } from '@/app/api/v1/report-429/route';
+import { selectBestRoute, selectDynamicRoute } from '@/lib/api/router';
+import { anthropicToOpenAiRequest } from '@/lib/proxy/anthropic';
+import { KeyPoolAndQuotaTracker, parseResetDurationMs } from '@/lib/proxy/quota';
 import { createFreeBenchProxyServer } from '@/lib/proxy/server';
+import { getProviderApiKeys } from '@/lib/proxy/upstream';
+import { buildFallbackStack } from '@/lib/snippets/stack-generator';
 import {
   ReliabilityEngine,
   analyzePrompt,
+  estimateRequestTokens,
   planCascade,
 } from '@/lib/router';
 import type { LeaderboardModel, ProviderOffering } from '@/lib/supabase/types';
@@ -337,7 +347,7 @@ describe('Gen 2 Auto Router', () => {
       new ReliabilityEngine()
     );
     expect(plan.strategy).toBe('hedged-fast');
-    expect(plan.hedgeDelayMs).toBe(2500);
+    expect(plan.hedgeDelayMs).toBe(800);
     expect(plan.prunedCount).toBe(1);
 
     const dynamic = selectDynamicRoute([dead, fast, backup], {
@@ -349,5 +359,477 @@ describe('Gen 2 Auto Router', () => {
     expect(dynamic.analysis?.task).toBe('math');
     expect(dynamic.pruned_dead_count).toBe(1);
     expect(dynamic.fallbacks.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('persists ReliabilityEngine state across restarts and prunes expired cooldowns', async () => {
+    let now = 10_000_000;
+    const engine1 = new ReliabilityEngine({}, () => now);
+    engine1.recordSuccess('groq', 'llama-3.3-70b-versatile', 140);
+    engine1.recordFailure('openrouter', 'no-tools:free', 400, null, 'tools not supported');
+    engine1.recordFailure('cerebras', 'flaky-model', 429, '30');
+
+    const snapshot = engine1.exportState();
+    expect(snapshot.records.length).toBe(3);
+
+    // Hydrate after 10s: cerebras cooldown still active, openrouter unsupportedTools preserved
+    now += 10_000;
+    const engine2 = new ReliabilityEngine({}, () => now);
+    const restored = engine2.importState(snapshot);
+    expect(restored).toBe(3);
+    expect(engine2.getEndpointStatus('groq', 'llama-3.3-70b-versatile').ewmaTtftMs).toBe(140);
+    expect(engine2.getEndpointStatus('cerebras', 'flaky-model').state).toBe('OPEN');
+
+    const noToolsOffering = makeOffering({
+      provider_slug: 'openrouter',
+      provider_model_id: 'no-tools:free',
+    });
+    expect(engine2.checkEligibility(makeModel({}), noToolsOffering, true)?.reason).toBe(
+      'runtime_tools_unsupported'
+    );
+
+    // End-to-end proxy disk persistence across stop() -> new server
+    const tmpDir = mkdtempSync(path.join(os.tmpdir(), 'freebench-state-'));
+    const stateFile = path.join(tmpDir, 'reliability.json');
+    try {
+      const p1 = createFreeBenchProxyServer({
+        models: [
+          makeModel({
+            canonical_id: 'm1',
+            providers: [makeOffering({ provider_slug: 'groq', provider_model_id: 'groq-m1' })],
+          }),
+        ],
+        catalogSource: 'test',
+        configuredProviders: ['groq'],
+        port: 0,
+        refreshIntervalMs: 0,
+        reliabilityStatePath: stateFile,
+        env: { GROQ_API_KEY: 'g-key' },
+        fetchFn: async () =>
+          new Response(JSON.stringify({ choices: [{ message: { content: 'ok' } }] }), { status: 200 }),
+      });
+      const info1 = await p1.start();
+      await fetch(`${info1.baseUrl}/chat/completions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: 'freebench/auto', messages: [{ role: 'user', content: 'hi' }] }),
+      });
+      await p1.stop();
+
+      const p2 = createFreeBenchProxyServer({
+        models: [
+          makeModel({
+            canonical_id: 'm1',
+            providers: [makeOffering({ provider_slug: 'groq', provider_model_id: 'groq-m1' })],
+          }),
+        ],
+        catalogSource: 'test',
+        configuredProviders: ['groq'],
+        port: 0,
+        refreshIntervalMs: 0,
+        reliabilityStatePath: stateFile,
+        env: { GROQ_API_KEY: 'g-key' },
+      });
+      const info2 = await p2.start();
+      const healthRes = await fetch(`${info2.baseUrl.replace(/\/v1$/, '')}/health`);
+      const health = (await healthRes.json()) as {
+        endpoint_telemetry: Array<{ providerModelId: string; sampleCount: number }>;
+      };
+      await p2.stop();
+      expect(health.endpoint_telemetry.some((e) => e.providerModelId === 'groq-m1' && e.sampleCount === 1)).toBe(
+        true
+      );
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('rotates multi-key pools on 429 and proactively cools keys on exhausted rate-limit headers', async () => {
+    expect(
+      getProviderApiKeys('groq', {
+        GROQ_API_KEYS: 'k1, k2',
+        GROQ_API_KEY: 'k2',
+        GROQ_API_KEY_1: 'k3',
+      })
+    ).toEqual(['k1', 'k2', 'k3']);
+
+    expect(parseResetDurationMs('1m30s')).toBe(90_000);
+    expect(parseResetDurationMs('500ms')).toBe(500);
+
+    let now = 5_000_000;
+    const tracker = new KeyPoolAndQuotaTracker(() => now);
+    const headers = new Headers({
+      'x-ratelimit-remaining-requests': '0',
+      'x-ratelimit-reset-requests': '10s',
+    });
+    const proactive = tracker.recordRateLimitHeaders('groq', 'k1', headers);
+    expect(proactive.proactiveCooldownMs).toBe(10_000);
+    // Subsequent selection skips k1 and selects k2
+    expect(tracker.selectKey('groq', ['k1', 'k2'])).toBe('k2');
+
+    // End-to-end proxy multi-key rotation on 429
+    const usedAuths: string[] = [];
+    const proxy = createFreeBenchProxyServer({
+      models: [
+        makeModel({
+          canonical_id: 'm1',
+          providers: [makeOffering({ provider_slug: 'groq', provider_model_id: 'groq-m1' })],
+        }),
+      ],
+      catalogSource: 'test',
+      configuredProviders: ['groq'],
+      port: 0,
+      refreshIntervalMs: 0,
+      env: { GROQ_API_KEYS: 'key-1,key-2' },
+      fetchFn: async (_url, init) => {
+        const auth = new Headers(init?.headers).get('Authorization') ?? '';
+        usedAuths.push(auth);
+        if (auth === 'Bearer key-1') {
+          return new Response('rate limited', { status: 429, headers: { 'retry-after': '20' } });
+        }
+        return new Response(
+          JSON.stringify({ choices: [{ message: { role: 'assistant', content: 'rotated ok' } }] }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      },
+    });
+
+    const { baseUrl } = await proxy.start();
+    try {
+      const res = await fetch(`${baseUrl}/chat/completions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: 'freebench/auto', messages: [{ role: 'user', content: 'hi' }] }),
+      });
+      expect(res.status).toBe(200);
+      expect(usedAuths).toEqual(['Bearer key-1', 'Bearer key-2']);
+      const json = (await res.json()) as { choices: Array<{ message: { content: string } }> };
+      expect(json.choices[0]?.message.content).toBe('rotated ok');
+    } finally {
+      await proxy.stop();
+    }
+  });
+
+  it('handles GET/POST /api/v1/route and POST /api/v1/report-429 validation + deduplication', async () => {
+    const getRes = await routeGetHandler(
+      new Request('https://freebench.org/api/v1/route?task=agentic-coding')
+    );
+    expect([200, 404]).toContain(getRes.status);
+    if (getRes.status === 200) {
+      const body = (await getRes.json()) as { router_version: number; recommended: unknown };
+      expect(body.router_version).toBe(2);
+      expect(body.recommended).not.toBeNull();
+    }
+
+    const badPostRes = await routePostHandler(
+      new Request('https://freebench.org/api/v1/route', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messages: [] }),
+      })
+    );
+    expect(badPostRes.status).toBe(400);
+
+    const okPostRes = await routePostHandler(
+      new Request('https://freebench.org/api/v1/route', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          messages: [{ role: 'user', content: 'Refactor src/auth.ts and fix TypeError' }],
+          strategy: 'adaptive',
+        }),
+      })
+    );
+    expect(okPostRes.status).toBe(200);
+    expect(okPostRes.headers.get('cache-control')).toBe('no-store');
+    const postJson = (await okPostRes.json()) as {
+      router_version: number;
+      analysis: { task: string };
+      recommended: { canonical_id: string };
+    };
+    expect(postJson.router_version).toBe(2);
+    expect(postJson.analysis.task).toBe('agentic-coding');
+    expect(postJson.recommended.canonical_id).toBeTruthy();
+
+    // report-429 validation & per-IP deduplication
+    const bad429 = await report429PostHandler(
+      new Request('https://freebench.org/api/v1/report-429', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider_slug: 'nonexistent-provider', provider_model_id: 'x' }),
+      })
+    );
+    expect(bad429.status).toBe(400);
+
+    const first429 = await report429PostHandler(
+      new Request('https://freebench.org/api/v1/report-429', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '203.0.113.42' },
+        body: JSON.stringify({ provider_slug: 'groq', provider_model_id: 'llama-3.3-70b-versatile' }),
+      })
+    );
+    expect(first429.status).toBe(200);
+    expect(await first429.json()).toEqual({ ok: true });
+
+    const second429 = await report429PostHandler(
+      new Request('https://freebench.org/api/v1/report-429', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '203.0.113.42' },
+        body: JSON.stringify({ provider_slug: 'groq', provider_model_id: 'llama-3.3-70b-versatile' }),
+      })
+    );
+    expect(second429.status).toBe(200);
+    expect(await second429.json()).toEqual({ ok: true, deduplicated: true });
+  });
+
+  it('validates selectBestRoute params, enforces cross-provider verifyPair, dynamic hedgeDelayMs, and epoch/401 key rotation', async () => {
+    const harnessOnly = makeModel({
+      canonical_id: 'harness-model',
+      family: 'qwen',
+      freebench_score: 99,
+      providers: [makeOffering({ provider_slug: 'opencode', provider_model_id: 'harness/m' })],
+    });
+    const fastGroq = makeModel({
+      canonical_id: 'llama-3.3-70b',
+      family: 'llama',
+      freebench_score: 82,
+      providers: [
+        makeOffering({ provider_slug: 'groq', provider_model_id: 'llama-3.3-70b-versatile', ttft_ms: 600 }),
+      ],
+    });
+    const verifierNvidia = makeModel({
+      canonical_id: 'qwen-3-coder',
+      family: 'qwen',
+      freebench_score: 95,
+      providers: [
+        makeOffering({ provider_slug: 'nvidia', provider_model_id: 'qwen/qwen3-coder', ttft_ms: 1200 }),
+      ],
+    });
+
+    // selectBestRoute defaults directApiOnly=true and handles general-chat + invalid strategy safely
+    const route = selectBestRoute(
+      [harnessOnly, fastGroq],
+      new URLSearchParams('task=general-chat&strategy=invalid-strategy')
+    );
+    expect(route.recommended?.provider_slug).toBe('groq');
+    expect(route.strategy).toBe('diverse-failover');
+
+    // Dynamic hedgeDelayMs scales with Hop 0 TTFT (verifierNvidia 1200 * 1.5 = 1800ms)
+    const hedgePlan = planCascade(
+      [fastGroq, verifierNvidia],
+      analyzePrompt({ messages: [{ role: 'user', content: 'hi' }] }),
+      { requestedModel: 'freebench/fast', configuredProviders: ['groq', 'nvidia'] },
+      new ReliabilityEngine()
+    );
+    expect(hedgePlan.hedgeDelayMs).toBe(1800);
+
+    // Cross-provider verifyPair
+    const verifyPlan = planCascade(
+      [fastGroq, verifierNvidia],
+      analyzePrompt({ messages: [{ role: 'user', content: 'Refactor auth.ts' }] }),
+      { requestedModel: 'freebench/verified', configuredProviders: ['groq', 'nvidia'] },
+      new ReliabilityEngine()
+    );
+    expect(verifyPlan.verifyPair?.drafter.offering.provider_slug).not.toBe(
+      verifyPlan.verifyPair?.verifier.offering.provider_slug
+    );
+
+    // Epoch & HTTP-date Retry-After parsing
+    const baseNow = 1_700_000_000_000;
+    expect(parseResetDurationMs('1700000045', baseNow)).toBe(45_000);
+    expect(parseResetDurationMs(new Date(baseNow + 30_000).toUTCString(), baseNow)).toBe(30_000);
+
+    // buildFallbackStack emits --strategy and --min-uptime=0 when requested
+    const stack = buildFallbackStack([fastGroq], {
+      ownedProviders: ['groq'],
+      task: 'agentic',
+      alwaysFreeOnly: true,
+      directApiOnly: true,
+      zeroTrainingOnly: true,
+      minContext: 0,
+      strategy: 'hedged-fast',
+      minUptime7dPct: 0,
+    });
+    const proxyCfg = stack.configs.find((c) => c.id === 'freebench-proxy');
+    expect(proxyCfg?.code).toContain('--strategy=hedged-fast');
+    expect(proxyCfg?.code).toContain('--min-uptime=0');
+
+    // 401 on key-1 rotates to key-2 and succeeds
+    const usedAuths: string[] = [];
+    const proxy = createFreeBenchProxyServer({
+      models: [fastGroq],
+      catalogSource: 'test',
+      configuredProviders: ['groq'],
+      port: 0,
+      refreshIntervalMs: 0,
+      env: { GROQ_API_KEYS: 'bad-key,good-key' },
+      fetchFn: async (_url, init) => {
+        const auth = new Headers(init?.headers).get('Authorization') ?? '';
+        usedAuths.push(auth);
+        if (auth === 'Bearer bad-key') return new Response('unauthorized', { status: 401 });
+        return new Response(
+          JSON.stringify({ choices: [{ message: { role: 'assistant', content: 'ok' } }] }),
+          { status: 200 }
+        );
+      },
+    });
+    const { baseUrl } = await proxy.start();
+    try {
+      const res = await fetch(`${baseUrl}/chat/completions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: 'freebench/auto', messages: [{ role: 'user', content: 'hi' }] }),
+      });
+      expect(res.status).toBe(200);
+      expect(usedAuths).toEqual(['Bearer bad-key', 'Bearer good-key']);
+    } finally {
+      await proxy.stop();
+    }
+  });
+
+  it('guards HALF_OPEN probe stampedes, learns maxObservedContext, and estimates tool_calls/CJK/multi-image tokens', () => {
+    let now = 1_000_000;
+    const engine = new ReliabilityEngine({}, () => now);
+    // Trip circuit to OPEN (3 consecutive failures)
+    engine.recordFailure('groq', 'm1', 500);
+    engine.recordFailure('groq', 'm1', 500);
+    engine.recordFailure('groq', 'm1', 500);
+    expect(engine.getEndpointStatus('groq', 'm1').state).toBe('OPEN');
+
+    // Advance past cooldown -> HALF_OPEN; only 1 concurrent probe may acquire the slot
+    now += 120_000;
+    expect(engine.getEndpointStatus('groq', 'm1').state).toBe('HALF_OPEN');
+    expect(engine.acquireHalfOpenProbe('groq', 'm1')).toBe(true);
+    expect(engine.acquireHalfOpenProbe('groq', 'm1')).toBe(false);
+    expect(
+      engine.checkEligibility(makeModel({}), makeOffering({ provider_slug: 'groq', provider_model_id: 'm1' }))
+        ?.reason
+    ).toBe('circuit_half_open_busy');
+
+    // Context overflow learning
+    engine.recordFailure('cerebras', 'small-ctx', 413, null, 'context length exceeded', undefined, 50_000);
+    expect(
+      engine.checkEligibility(
+        makeModel({}),
+        makeOffering({ provider_slug: 'cerebras', provider_model_id: 'small-ctx' }),
+        false,
+        60_000
+      )?.reason
+    ).toContain('runtime_context_overflow');
+
+    // Token estimator accounts for tool_calls, 2 images, and CJK text
+    const tokens = estimateRequestTokens({
+      messages: [
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: '请解释这段代码并修复错误' },
+            { type: 'image_url', image_url: { url: 'https://a.com/1.png' } },
+            { type: 'image_url', image_url: { url: 'https://a.com/2.png' } },
+          ],
+        },
+        {
+          role: 'assistant',
+          content: null,
+          tool_calls: [{ id: '1', type: 'function', function: { name: 'read_file', arguments: '{"path":"a.ts"}' } }],
+        },
+      ],
+    });
+    expect(tokens).toBeGreaterThan(2048);
+
+    // Short follow-up retains prior coding context
+    const followUp = analyzePrompt({
+      messages: [
+        { role: 'user', content: 'Refactor lib/proxy/server.ts to fix the TypeError in ```ts\nrun()\n```' },
+        { role: 'assistant', content: 'Here is the patch...' },
+        { role: 'user', content: 'try again' },
+      ],
+    });
+    expect(['agentic-coding', 'coding']).toContain(followUp.task);
+  });
+
+  it('translates Anthropic vision/thinking, captures OpenAI stream usage, and serves /v1/explain + expose headers', async () => {
+    const translated = anthropicToOpenAiRequest({
+      model: 'freebench/auto',
+      stream: true,
+      messages: [
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: 'Describe this' },
+            { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAAA' } },
+          ],
+        },
+        { role: 'assistant', content: [{ type: 'thinking', thinking: 'hmm' }] },
+      ],
+    });
+    expect(translated.stream_options).toEqual({ include_usage: true });
+    const msgs = translated.messages as Array<{ role: string; content: unknown }>;
+    expect(msgs.length).toBe(1); // thinking-only assistant turn skipped
+    expect(Array.isArray(msgs[0]?.content)).toBe(true);
+
+    const model = makeModel({
+      canonical_id: 'm1',
+      providers: [makeOffering({ provider_slug: 'groq', provider_model_id: 'groq-m1' })],
+    });
+    const proxy = createFreeBenchProxyServer({
+      models: [model],
+      catalogSource: 'test',
+      configuredProviders: ['groq'],
+      port: 0,
+      refreshIntervalMs: 0,
+      env: { GROQ_API_KEY: 'g-key' },
+      fetchFn: async () => {
+        const encoder = new TextEncoder();
+        const stream = new ReadableStream({
+          start(controller) {
+            controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"hi"}}]}\n\n'));
+            controller.enqueue(
+              encoder.encode('data: {"choices":[],"usage":{"prompt_tokens":120,"completion_tokens":30}}\n\n')
+            );
+            controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+            controller.close();
+          },
+        });
+        return new Response(stream, { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
+      },
+    });
+
+    const { baseUrl } = await proxy.start();
+    try {
+      const explainRes = await fetch(`${baseUrl}/explain`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: 'freebench/auto',
+          messages: [{ role: 'user', content: 'Refactor auth.ts' }],
+        }),
+      });
+      expect(explainRes.status).toBe(200);
+      const explainJson = (await explainRes.json()) as {
+        analysis: { task: string };
+        candidates: Array<{ provider_slug: string }>;
+      };
+      expect(explainJson.analysis.task).toBe('agentic-coding');
+      expect(explainJson.candidates[0]?.provider_slug).toBe('groq');
+
+      const streamRes = await fetch(`${baseUrl}/chat/completions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: 'freebench/auto',
+          stream: true,
+          messages: [{ role: 'user', content: 'hi' }],
+        }),
+      });
+      expect(streamRes.status).toBe(200);
+      expect(streamRes.headers.get('access-control-expose-headers')).toContain('X-FreeBench-Provider');
+      await streamRes.text();
+
+      const stats = proxy.getStats();
+      expect(stats.promptTokens).toBe(120);
+      expect(stats.completionTokens).toBe(30);
+    } finally {
+      await proxy.stop();
+    }
   });
 });
