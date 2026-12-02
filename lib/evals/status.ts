@@ -1,5 +1,5 @@
 import type { EvalRunRecord } from '@/lib/supabase/types';
-import type { PromptRunResult } from './types';
+import { EVAL_DEADLINE_MESSAGE, type PromptRunResult } from './types';
 
 export type EvalRunStatus = 'completed' | 'timed_out' | 'rate_limited' | 'aborted';
 
@@ -27,10 +27,11 @@ export function classifyEvalRunStatus(
   const tailFailed =
     results.length >= 2 &&
     results.slice(-2).every((r) => r.detail === 'Provider request failed');
+  const deadlineExceeded = results.at(-1)?.error === EVAL_DEADLINE_MESSAGE;
 
-  if (attemptedCount < totalCount || tailFailed) {
+  if (attemptedCount < totalCount || tailFailed || deadlineExceeded) {
     const lastError = errors[errors.length - 1] ?? null;
-    if (errors.some((e) => /abort|timeout|timed out/i.test(e))) {
+    if (errors.some((e) => /abort|timeout|timed out|time budget exceeded/i.test(e))) {
       return {
         status: 'timed_out',
         label: 'Timed Out (Free Tier)',

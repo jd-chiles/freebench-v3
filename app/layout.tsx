@@ -7,11 +7,8 @@ import { Footer } from '@/components/Footer';
 import { Navbar } from '@/components/Navbar';
 import { JourneyObserver } from '@/components/JourneyObserver';
 import { getLeaderboardData } from '@/lib/data/queries';
-import { getProvidersConfig } from '@/lib/providers/types';
 import { getSiteUrl } from '@/lib/site';
 import './globals.css';
-
-const PROVIDER_COUNT = Object.keys(getProvidersConfig()).length;
 
 const inter = Inter({
   subsets: ['latin'],
@@ -30,37 +27,10 @@ const SITE_URL = getSiteUrl();
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: 'FreeBench — Best Free LLMs Right Now (Live Benchmarks & Free APIs)',
+    default: 'FreeBench',
     template: '%s | FreeBench',
   },
-  description:
-    `Live open-source leaderboard pairing verified free-tier LLM API availability across ${PROVIDER_COUNT} providers with Epoch AI, LiveBench, and BFCL benchmarks.`,
-  keywords: [
-    'best free LLM',
-    'free LLM API',
-    'free AI API',
-    'free coding LLM',
-    'agentic coding LLM free',
-    'OpenRouter free models',
-    'Groq free models',
-    'Cerebras free API',
-    'LiveBench',
-    'BFCL',
-  ],
-  openGraph: {
-    type: 'website',
-    siteName: 'FreeBench',
-    title: 'FreeBench — Best Free LLMs Right Now',
-    description:
-      `Find the strongest free-to-use LLM APIs verified live every 6 hours across ${PROVIDER_COUNT} providers and independent benchmarks.`,
-    url: SITE_URL,
-  },
-  twitter: {
-    card: 'summary_large_image',
-    title: 'FreeBench — Best Free LLMs Right Now',
-    description:
-      'Live free-tier LLM availability + Epoch ECI, LiveBench, and BFCL benchmarks.',
-  },
+  description: 'Compare free-tier AI model APIs, provider limits, and benchmark evidence.',
   alternates: {
     types: {
       'application/rss+xml': `${SITE_URL}/feed.xml`,

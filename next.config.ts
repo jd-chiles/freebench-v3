@@ -14,6 +14,16 @@ const SECURITY_HEADERS = [
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
+  async redirects() {
+    return [
+      { source: '/offers', destination: '/providers', permanent: true },
+      { source: '/free', destination: '/best/always-free', permanent: true },
+      { source: '/workloads/coding-agent', destination: '/best/agentic-coding', permanent: true },
+      { source: '/workloads/zero-budget', destination: '/best/always-free', permanent: true },
+      { source: '/workloads/research', destination: '/best/long-context', permanent: true },
+      { source: '/workloads/tool-pipeline', destination: '/best/tool-calling', permanent: true },
+    ];
+  },
   async headers() {
     return [
       {

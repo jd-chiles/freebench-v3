@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/seo';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import { StackBuilderClient } from '@/components/stack/StackBuilderClient';
@@ -6,11 +7,11 @@ import { getLeaderboardData } from '@/lib/data/queries';
 
 export const revalidate = 21600;
 
-export const metadata: Metadata = {
-  title: 'Free LLM Fallback Stack Builder (Local Proxy, LiteLLM & OpenCode)',
-  description:
-    'Combine multiple zero-cost Direct API providers into a self-healing 429 failover stack for FreeBench Local Proxy, LiteLLM, OpenCode, and TypeScript.',
-};
+export const metadata: Metadata = pageMetadata(
+  '/stack',
+  'Free LLM Fallback Stack Builder (Local Proxy, LiteLLM & OpenCode)',
+  'Combine multiple zero-cost Direct API providers into a self-healing 429 failover stack for FreeBench Local Proxy, LiteLLM, OpenCode, and TypeScript.',
+);
 
 export default async function StackBuilderPage() {
   const { models } = await getLeaderboardData();

@@ -69,17 +69,17 @@ export const TASK_DEFINITIONS: readonly TaskDefinition[] = [
     title: 'Best Free LLMs for Coding & Software Engineering',
     shortLabel: 'Coding',
     description:
-      'Top zero-cost LLM APIs ranked by LiveBench Coding scores with live RPM/RPD limits.',
+      'Top zero-cost LLM APIs ranked by LiveBench Coding scores with documented RPM/RPD limits.',
     heroQuestion: 'What is the best free LLM for coding right now?',
     faqAnswerPrefix:
-      'Models below are ranked strictly by LiveBench Coding accuracy while verified live on free-tier APIs.',
+      'Models below are ranked strictly by LiveBench Coding accuracy among models listed on free-tier APIs.',
   },
   {
     slug: 'reasoning',
     title: 'Best Free LLMs for Reasoning & Complex Problem Solving',
     shortLabel: 'Reasoning',
     description:
-      'Live-verified free reasoning models ranked by LiveBench Reasoning and Epoch ECI scores.',
+      'Listed free-tier reasoning models ranked by LiveBench Reasoning and Epoch ECI scores.',
     heroQuestion: 'What is the best free LLM for reasoning right now?',
     faqAnswerPrefix:
       'Ranked by LiveBench Reasoning performance across free API endpoints with zero credit card required.',
@@ -92,7 +92,7 @@ export const TASK_DEFINITIONS: readonly TaskDefinition[] = [
       'Zero-cost models ranked by LiveBench Math performance across free developer endpoints.',
     heroQuestion: 'What is the best free LLM for math right now?',
     faqAnswerPrefix:
-      'Models below are sorted by LiveBench Math scores and verified live across free API providers.',
+      'Models below are sorted by LiveBench Math scores among listings from free API providers.',
   },
   {
     slug: 'tool-calling',
@@ -112,7 +112,7 @@ export const TASK_DEFINITIONS: readonly TaskDefinition[] = [
       'Free-tier models supporting image inputs, ranked by FreeBench Composite Score.',
     heroQuestion: 'What is the best free vision LLM right now?',
     faqAnswerPrefix:
-      'Filtered to models with verified image-input support on zero-cost developer APIs.',
+      'Filtered to models with declared image-input support on zero-cost developer APIs.',
   },
   {
     slug: 'long-context',

@@ -14,6 +14,7 @@ import { buildEvalSuite } from '@/lib/evals/suite';
 
 describe('FB-Eval v2 Frontier Suite, Multi-Turn, Sandbox & Correlation', () => {
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
@@ -219,6 +220,32 @@ describe('FB-Eval v2 Frontier Suite, Multi-Turn, Sandbox & Correlation', () => {
     );
     expect(summary.aborted).toBe(true);
     expect(summary.abortReason).toContain('Per-model time budget exceeded');
+  });
+
+  it.each(['in-flight request', 'provider retry delay'])('enforces one model deadline during %s', async (scenario) => {
+    vi.useFakeTimers();
+    const provider = vi.fn((_url: string, options: RequestInit) => scenario === 'provider retry delay'
+      ? Promise.resolve(new Response(null, { status: 429, headers: { 'Retry-After': '5' } }))
+      : new Promise<Response>((_resolve, reject) => {
+          options.signal?.addEventListener('abort', () => reject(options.signal?.reason), { once: true });
+        }));
+    vi.stubGlobal('fetch', provider);
+    const prompts = buildEvalSuite('2026-12').slice(0, scenario === 'in-flight request' ? 1 : 2);
+    let result: Awaited<ReturnType<typeof evaluateModel>> | undefined;
+    const evaluation = evaluateModel(
+      { canonical_id: 'test-model', provider_slug: 'groq', provider_model_id: 'test' },
+      prompts,
+      { seedTag: '2026-12', delayMs: 0, timeoutMs: 300, maxDurationMs: 20, env: { GROQ_API_KEY: 'test-key' } },
+    ).then((summary) => { result = summary; });
+
+    await vi.advanceTimersByTimeAsync(21);
+    expect(result).toMatchObject({ aborted: true, abortReason: 'Per-model time budget exceeded', passedCount: 0 });
+    expect(provider).toHaveBeenCalledTimes(1);
+    await evaluation;
+    expect(classifyEvalRunStatus({
+      total_count: prompts.length,
+      prompt_results: result?.promptResults ?? [],
+    }).status).toBe('timed_out');
   });
 
   it('excludes Gemini thought parts and extracts longest or unclosed code fences cleanly', () => {

@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import Link from 'next/link';
 import { ArrowRight, CheckCircle2, Radio, ShieldCheck, Sparkles, Terminal, Trophy } from 'lucide-react';
@@ -8,10 +9,23 @@ import { getLeaderboardData, TASK_DEFINITIONS } from '@/lib/data/queries';
 import { formatRelativeTime } from '@/lib/format';
 import { sortProviderOfferings } from '@/lib/providers/limits';
 import { getProvidersConfig } from '@/lib/providers/types';
-import { getSiteUrl } from '@/lib/site';
+import { getSiteUrl, pulseDestination } from '@/lib/site';
+import { pageMetadata } from '@/lib/seo';
 import type { LeaderboardModel, ProviderOffering } from '@/lib/supabase/types';
 
-export const revalidate = 21600;
+export const revalidate = 3600;
+
+const homeTitle = 'Free AI Models, Inference APIs & Agent Benchmarks';
+const homeDescription = 'Discover free AI models, compare inference APIs, explore provider limits and access evidence-based coding agent research with FreeBench.';
+
+export const metadata: Metadata = {
+  ...pageMetadata('/', homeTitle, homeDescription),
+  title: { absolute: `${homeTitle} | FreeBench` },
+  alternates: {
+    canonical: `${getSiteUrl()}/`,
+    types: { 'application/rss+xml': `${getSiteUrl()}/feed.xml` },
+  },
+};
 
 function pickBestAlwaysFreeProvider(model: LeaderboardModel): ProviderOffering | undefined {
   const sorted = sortProviderOfferings(model.providers);
@@ -62,21 +76,24 @@ export default async function HomePage() {
   const topVerifiedProvider = topVerified ? pickBestAlwaysFreeProvider(topVerified) : undefined;
 
   const latestPulseItem = recentPulse[0];
+  const modelIds = new Set(models.map((model) => model.canonical_id));
+  const catalogTime = latestSync?.completed_at ?? latestSync?.started_at;
+  const catalogLabel = isDemoData ? 'Seed snapshot'
+    : latestSync?.status === 'success' ? 'Catalog sync'
+    : latestSync ? `Catalog sync (${latestSync.status})` : 'Catalog sync unavailable';
   const siteUrl = getSiteUrl();
 
-  const datasetJsonLd = {
+  const websiteJsonLd = {
     '@context': 'https://schema.org',
-    '@type': 'Dataset',
-    name: 'FreeBench Free LLM Leaderboard',
-    description: `Live availability and independent benchmark scores (Epoch AI ECI, LiveBench, BFCL) across ${providerCount} zero-cost LLM API providers.`,
-    url: siteUrl,
-    license: 'https://opensource.org/licenses/MIT',
-    dateModified: latestSync?.completed_at ?? new Date().toISOString(),
+    '@type': 'WebSite',
+    name: 'FreeBench',
+    url: `${siteUrl}/`,
+    description: homeDescription,
   };
 
   return (
     <div className="space-y-4">
-      <JsonLd data={datasetJsonLd} />
+      <JsonLd data={websiteJsonLd} />
 
       {/* Compact Above-the-Fold Hero */}
       <section className="space-y-3 rounded-xl border border-zinc-800 bg-gradient-to-br from-zinc-900/90 via-zinc-950 to-zinc-950 p-4 sm:p-5">
@@ -84,9 +101,7 @@ export default async function HomePage() {
           <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-0.5 font-mono text-[11px] text-emerald-300">
             <Sparkles className="h-3 w-3" />
             <span>
-              {isDemoData
-                ? 'Seed Snapshot Mode'
-                : `Updated ${formatRelativeTime(latestSync?.completed_at ?? latestSync?.started_at)}`}{' '}
+              {catalogLabel}{catalogTime ? <> · <time dateTime={catalogTime}>{catalogTime.slice(0, 10)} UTC</time></> : null}{' '}
               · {providerCount} Providers · 3 Benchmarks
             </span>
           </div>
@@ -108,18 +123,24 @@ export default async function HomePage() {
         <div className="grid gap-4 lg:grid-cols-3 lg:items-center">
           <div className="space-y-1 lg:col-span-2">
             <h1 className="text-xl font-bold tracking-tight text-zinc-50 sm:text-2xl">
-              What is the best free LLM you can use right now?
+              Free AI Models, APIs and Agent Research
             </h1>
             <p className="max-w-2xl text-xs leading-relaxed text-zinc-400 sm:text-sm">
-              Verified free-tier APIs across {providerCount} providers ranked by Epoch AI,
-              LiveBench, and BFCL — with one-click agent snippets and always-free filters.
+              Compare listed free-tier APIs, quota terms, and independent benchmarks. Endpoint probes and FreeBench agent evaluations provide separate evidence where available.
             </p>
+            <nav aria-label="Catalog and research" className="flex flex-wrap gap-x-4 gap-y-2 py-2 text-xs text-emerald-300">
+              <Link href="/models" className="hover:underline">Model catalog</Link>
+              <Link href="/providers" className="hover:underline">Compare API providers</Link>
+              <Link href="/guides" className="hover:underline">Coding setup guides</Link>
+              <Link href="/benchmarks" className="hover:underline">Benchmark methodology</Link>
+              <Link href="/research" className="hover:underline">Availability research</Link>
+            </nav>
             <div className="pt-1">
               <Link
                 href="/proxy"
                 className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-3 py-1 font-mono text-[11px] font-medium text-emerald-300 transition-colors hover:border-emerald-400/60 hover:bg-emerald-500/15"
               >
-                <span>FreeBench Auto-Router — never hit free AI rate limits</span>
+                <span>Set up local failover for rate limits</span>
                 <ArrowRight className="h-3 w-3" />
               </Link>
             </div>
@@ -206,7 +227,7 @@ export default async function HomePage() {
               >
                 <div className="flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-violet-400">
                   <CheckCircle2 className="h-3 w-3" />
-                  <span>#1 Verified Free</span>
+                  <span>Free Model With Benchmark Coverage</span>
                 </div>
                 <div className="mt-0.5 truncate text-sm font-semibold text-zinc-100">
                   {topVerified.display_name}
@@ -229,7 +250,7 @@ export default async function HomePage() {
         {latestPulseItem ? (
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800/80 pt-2 text-xs">
             <a
-              href={latestPulseItem.url}
+              href={pulseDestination(latestPulseItem.url, modelIds)}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex min-w-0 items-center gap-2 text-zinc-300 hover:text-emerald-300"
@@ -283,7 +304,7 @@ export default async function HomePage() {
             {recentPulse.slice(0, 4).map((item) => (
               <a
                 key={item.url}
-                href={item.url}
+                href={pulseDestination(item.url, modelIds)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="rounded-lg border border-zinc-800/80 bg-zinc-950/70 p-2.5 transition-colors hover:border-zinc-700"

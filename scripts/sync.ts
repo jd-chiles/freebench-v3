@@ -12,7 +12,7 @@ import type {
 } from '@/lib/benchmarks/types';
 import { normalizeModelId } from '@/lib/normalization/normalize';
 import {
-  compute7dUptimePct,
+  hasProbeCredentials,
   isProbeAccountError,
   runRotatingCanaryProbes,
   selectStalestProbeTargets,
@@ -115,8 +115,9 @@ function printDryRunSummary(
     logLine('\n[Providers]');
     for (const res of providerResults) {
       if (res.ok) {
+        const tag = shouldApplyDeactivation(res) ? 'OK  ' : 'PART';
         logLine(
-          `  OK   ${res.provider_slug.padEnd(13)} | ${String(res.models.length).padStart(3)} free models | ${res.duration_ms}ms`
+          `  ${tag} ${res.provider_slug.padEnd(13)} | ${String(res.models.length).padStart(3)} free models | ${res.duration_ms}ms`
         );
         const sample = res.models
           .slice(0, 3)
@@ -307,6 +308,7 @@ async function main(): Promise<void> {
     }
   }
 
+  const catalogStartedAt = new Date().toISOString();
   const [providerResults, benchmarkResults, pulseAggregate] = await Promise.all([
     runProviders ? pollAllProviders() : Promise.resolve<ProviderPollResult[]>([]),
     pollSelectedBenchmarks(benchmarkSources),
@@ -357,7 +359,7 @@ async function main(): Promise<void> {
         continue;
       }
 
-      if (!shouldApplyDeactivation(result)) {
+      if (!result.ok || result.models.length === 0) {
         providersFailed += 1;
         const taggedError = tagProviderError(
           result.error ?? 'Zero models returned; existing rows preserved'
@@ -377,37 +379,33 @@ async function main(): Promise<void> {
       }
 
       providersSucceeded += 1;
+      const canRetire = shouldApplyDeactivation(result);
+      const observedAt = new Date().toISOString();
+      if (!canRetire) {
+        errorLog.push({
+          provider: result.provider_slug,
+          error: 'Partial catalog observed; missing offers preserved',
+        });
+      }
 
       const { data: previousRows, error: prevErr } = await supabase
         .from('provider_availability')
-        .select('provider_model_id, rpm_limit, rpd_limit, rpm_int, rpd_int')
+        .select('id, canonical_id, provider_model_id, rpm_limit, rpd_limit')
         .eq('provider_slug', result.provider_slug)
         .eq('is_available', true);
       assertNoError(prevErr, `Failed reading previous rows for ${result.provider_slug}`);
 
-      const previousActiveMap = new Map<
-        string,
-        { rpm_limit: string; rpd_limit: string; rpm_int: number | null; rpd_int: number | null }
-      >(
-        (previousRows ?? []).map((r) => [
-          r.provider_model_id as string,
-          {
-            rpm_limit: r.rpm_limit as string,
-            rpd_limit: r.rpd_limit as string,
-            rpm_int: (r.rpm_int as number | null) ?? null,
-            rpd_int: (r.rpd_int as number | null) ?? null,
-          },
-        ])
-      );
+      const previousActiveMap = new Map((previousRows ?? []).map((row) => [row.provider_model_id, row]));
+      const previousCanonicals = new Set((previousRows ?? []).map((row) => row.canonical_id));
 
-      const activeIds: string[] = [];
+      const activeIds = new Set<string>();
       const availabilityUpserts: Array<Record<string, unknown>> = [];
       const matchedRawIds: string[] = [];
 
       const dedupedModels = dedupeDiscoveredModelsByCanonicalId(result.models);
 
       for (const { model, norm } of dedupedModels) {
-        activeIds.push(model.provider_model_id);
+        activeIds.add(model.provider_model_id);
         touchedCanonicalIds.add(norm.canonicalId);
 
         if (!norm.matched) {
@@ -467,11 +465,11 @@ async function main(): Promise<void> {
           signup_url: model.signup_url,
           zdr_available: model.zdr_available ?? false,
           is_available: true,
-          last_checked_at: new Date().toISOString(),
+          last_checked_at: observedAt,
         });
 
         const prevOffering = previousActiveMap.get(model.provider_model_id);
-        if (!isInitialSeed && !prevOffering) {
+        if (!isInitialSeed && !prevOffering && !previousCanonicals.has(norm.canonicalId)) {
           pendingEvents.push({
             event_type: 'model_added',
             canonical_id: norm.canonicalId,
@@ -523,18 +521,28 @@ async function main(): Promise<void> {
         assertNoError(availErr, `provider_availability upsert failed for ${result.provider_slug}`);
       }
 
-      const { data: deactivatedRows, error: deactErr } = await supabase.rpc(
-        'deactivate_stale_provider_models',
-        {
-          p_provider_slug: result.provider_slug,
-          p_active_ids: activeIds,
-        }
-      );
-      assertNoError(deactErr, `deactivate_stale_provider_models failed for ${result.provider_slug}`);
+      if (!canRetire) continue;
 
-      if (!isInitialSeed && Array.isArray(deactivatedRows)) {
-        for (const dropped of deactivatedRows) {
+      const missingRows = (previousRows ?? []).filter((row) => !activeIds.has(row.provider_model_id));
+      const listedCanonicals = new Set(dedupedModels.map(({ norm }) => norm.canonicalId));
+      for (let offset = 0; offset < missingRows.length; offset += 100) {
+        const { data: deactivatedRows, error: deactErr } = await supabase
+          .from('provider_availability')
+          .update({ is_available: false })
+          .eq('provider_slug', result.provider_slug)
+          .eq('is_available', true)
+          // A different sync may have observed the offer while this catalog was in flight.
+          .lt('last_checked_at', catalogStartedAt)
+          .in('id', missingRows.slice(offset, offset + 100).map((row) => row.id))
+          .select('canonical_id, provider_model_id');
+        assertNoError(deactErr, `Failed to deactivate missing offers for ${result.provider_slug}`);
+
+        for (const dropped of deactivatedRows ?? []) {
           const canonicalId = dropped.canonical_id as string;
+          touchedCanonicalIds.add(canonicalId);
+          // When a different API alias wins deduplication, the canonical model is still listed.
+          if (isInitialSeed || listedCanonicals.has(canonicalId)) continue;
+
           const providerModelId = dropped.provider_model_id as string;
           pendingEvents.push({
             event_type: 'model_dropped',
@@ -543,7 +551,7 @@ async function main(): Promise<void> {
             provider_model_id: providerModelId,
             freebench_score: null,
             headline: `${canonicalId} dropped from ${result.provider_slug} free tier`,
-            summary_md: `\`${providerModelId}\` was removed or became unavailable on **${result.provider_slug}**.`,
+            summary_md: `\`${providerModelId}\` no longer appeared in the complete **${result.provider_slug}** catalog snapshot.`,
             published_channels: [],
           });
         }
@@ -800,12 +808,16 @@ async function main(): Promise<void> {
       });
     }
 
-    // 3.5 Rotating zero-cost canary probes (stalest 18 active endpoints) + 24h 429 report rollups
-    if (runProbes) {
+    // 3.5 Rotating canary probes (stalest 18 eligible endpoints) + 24h 429 report rollups
+    const probeProviders = runProbes
+      ? (Object.keys(getProvidersConfig()) as ProviderSlug[]).filter((slug) => hasProbeCredentials(slug))
+      : [];
+    if (probeProviders.length > 0) {
       const { data: probeCandidates, error: probeCandErr } = await supabase
         .from('provider_availability')
         .select('provider_slug, provider_model_id, last_probe_at')
         .eq('is_available', true)
+        .in('provider_slug', probeProviders)
         .order('last_probe_at', { ascending: true, nullsFirst: true })
         .limit(120);
       assertNoError(probeCandErr, 'Failed reading probe candidates');
@@ -836,13 +848,6 @@ async function main(): Promise<void> {
           }
         }
 
-        // Purge any historical 401/402/403 probe rows so FreeBench key/credit issues never poison public uptime.
-        const { error: purgeAccountProbesErr } = await supabase
-          .from('endpoint_probes')
-          .delete()
-          .in('http_status', [401, 402, 403]);
-        assertNoError(purgeAccountProbesErr, 'Failed purging account-error endpoint_probes');
-
         const { error: resetPoisonedErr } = await supabase
           .from('provider_availability')
           .update({
@@ -865,48 +870,29 @@ async function main(): Promise<void> {
         const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
         const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
 
-        const [{ data: recentProbeRows, error: recentProbesErr }, { data: recent429Rows, error: recent429Err }] =
-          await Promise.all([
-            supabase
-              .from('endpoint_probes')
-              .select('provider_slug, provider_model_id, ok, http_status')
-              .gte('probed_at', sevenDaysAgo)
-              .limit(2000),
-            supabase
-              .from('rate_limit_reports')
-              .select('provider_slug, provider_model_id')
-              .gte('reported_at', oneDayAgo)
-              .limit(2000),
-          ]);
-        assertNoError(recentProbesErr, 'Failed reading 7d probe samples');
-        assertNoError(recent429Err, 'Failed reading 24h rate_limit_reports');
-
-        const samplesByPair = new Map<string, Array<{ ok: boolean }>>();
-        for (const row of recentProbeRows ?? []) {
-          if (
-            isProbeAccountError({
-              ok: Boolean(row.ok),
-              http_status: (row.http_status as number | null) ?? null,
-            })
-          ) {
-            continue;
-          }
-          const key = `${row.provider_slug}:${row.provider_model_id}`;
-          const list = samplesByPair.get(key) ?? [];
-          list.push({ ok: Boolean(row.ok) });
-          samplesByPair.set(key, list);
-        }
-
-        const reportsByPair = new Map<string, number>();
-        for (const row of recent429Rows ?? []) {
-          const key = `${row.provider_slug}:${row.provider_model_id}`;
-          reportsByPair.set(key, (reportsByPair.get(key) ?? 0) + 1);
-        }
-
         for (const probe of validProbeResults) {
           const key = `${probe.provider_slug}:${probe.provider_model_id}`;
-          const uptime7d = compute7dUptimePct(samplesByPair.get(key) ?? [{ ok: probe.ok }]);
-          const reports24h = reportsByPair.get(key) ?? 0;
+          const countProbeSamples = () => supabase
+            .from('endpoint_probes')
+            .select('id', { count: 'exact', head: true })
+            .eq('provider_slug', probe.provider_slug)
+            .eq('provider_model_id', probe.provider_model_id)
+            .gte('probed_at', sevenDaysAgo);
+          const [failed, passed, reports] = await Promise.all([
+            countProbeSamples().eq('ok', false).or('http_status.is.null,http_status.not.in.(401,402,403)'),
+            countProbeSamples().eq('ok', true),
+            supabase.from('rate_limit_reports')
+              .select('id', { count: 'exact', head: true })
+              .eq('provider_slug', probe.provider_slug)
+              .eq('provider_model_id', probe.provider_model_id)
+              .gte('reported_at', oneDayAgo),
+          ]);
+          assertNoError(failed.error, `Failed counting unsuccessful 7d probe samples for ${key}`);
+          assertNoError(passed.error, `Failed counting successful 7d probe samples for ${key}`);
+          assertNoError(reports.error, `Failed counting 24h rate limit reports for ${key}`);
+          const passedCount = passed.count ?? 0;
+          const totalCount = passedCount + (failed.count ?? 0);
+          const uptime7d = totalCount > 0 ? Math.round((passedCount / totalCount) * 10_000) / 100 : null;
 
           const updatePayload: Record<string, unknown> = {
             last_probe_at: probe.probed_at,
@@ -915,21 +901,22 @@ async function main(): Promise<void> {
             ttft_ms: probe.ttft_ms,
             tokens_per_sec: probe.tokens_per_sec,
             uptime_7d: uptime7d,
-            rate_limit_reports_24h: reports24h,
+            rate_limit_reports_24h: reports.count ?? 0,
           };
-          if (probe.discovered_rpm !== null) updatePayload.rpm_int = probe.discovered_rpm;
-          if (probe.discovered_rpd !== null) updatePayload.rpd_int = probe.discovered_rpd;
-          if (probe.discovered_tpm !== null) updatePayload.tpm_int = probe.discovered_tpm;
 
-          const { error: probeUpdateErr } = await supabase
+          const { data: updatedProbeRows, error: probeUpdateErr } = await supabase
             .from('provider_availability')
             .update(updatePayload)
             .eq('provider_slug', probe.provider_slug)
-            .eq('provider_model_id', probe.provider_model_id);
+            .eq('provider_model_id', probe.provider_model_id)
+            .eq('is_available', true)
+            .or(`last_probe_at.is.null,last_probe_at.lt.${probe.probed_at}`)
+            .select('canonical_id');
           assertNoError(
             probeUpdateErr,
             `Failed updating probe telemetry for ${probe.provider_slug}:${probe.provider_model_id}`
           );
+          for (const row of updatedProbeRows ?? []) touchedCanonicalIds.add(row.canonical_id);
         }
 
         const { error: pruneProbesErr } = await supabase

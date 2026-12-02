@@ -1,6 +1,7 @@
-import { formatErrorMessage } from '@/lib/providers/http';
 import { getProvidersConfig } from '@/lib/providers/types';
+import { getSiteUrl } from '@/lib/site';
 import type { ProviderSlug } from '@/lib/supabase/types';
+import { readProbeOutput } from './output';
 
 export interface ProbeTarget {
   provider_slug: ProviderSlug;
@@ -57,9 +58,9 @@ export function parseRateLimitHeaders(headers: Headers): DiscoveredRateLimits {
   };
 }
 
-function hasProbeCredentials(
+export function hasProbeCredentials(
   slug: ProviderSlug,
-  env: Record<string, string | undefined>
+  env: Record<string, string | undefined> = process.env
 ): boolean {
   const cfg = getProvidersConfig()[slug];
   if (!cfg || cfg.access_mode === 'harness_only') return false;
@@ -155,12 +156,10 @@ function buildProbeRequest(
     if (!apiKey) return null;
     const modelPath = encodeURIComponent(target.provider_model_id);
     return {
-      url: `https://generativelanguage.googleapis.com/v1beta/models/${modelPath}:streamGenerateContent?alt=sse&key=${encodeURIComponent(
-        apiKey
-      )}`,
+      url: `https://generativelanguage.googleapis.com/v1beta/models/${modelPath}:streamGenerateContent?alt=sse`,
       init: {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
         body: JSON.stringify({
           contents: [{ role: 'user', parts: [{ text: 'Reply with OK.' }] }],
           generationConfig: { maxOutputTokens: 8 },
@@ -207,7 +206,7 @@ function buildProbeRequest(
     headers.Authorization = `Bearer ${apiKey}`;
   }
   if (target.provider_slug === 'openrouter') {
-    headers['HTTP-Referer'] = 'https://freebench.org';
+    headers['HTTP-Referer'] = getSiteUrl(env);
     headers['X-Title'] = 'FreeBench';
   }
 
@@ -228,7 +227,7 @@ function buildProbeRequest(
 
 /**
  * Executes a zero-cost 8-token streaming canary probe against a single endpoint.
- * Measures TTFT, estimates throughput, parses rate-limit headers, and never throws.
+ * Confirms generated text, measures first-text latency for streaming endpoints, and records quota headers.
  */
 export async function probeEndpoint(
   target: ProbeTarget,
@@ -256,90 +255,62 @@ export async function probeEndpoint(
   const controller = new AbortController();
   const timeoutHandle = setTimeout(() => controller.abort(), DEFAULT_PROBE_TIMEOUT_MS);
   const startedAt = Date.now();
+  let httpStatus: number | null = null;
 
   try {
     const response = await fetch(req.url, {
       ...req.init,
       signal: controller.signal,
     });
+    httpStatus = response.status;
     const limits = parseRateLimitHeaders(response.headers);
 
     if (!response.ok) {
-      const rawErr = (await response.text().catch(() => ''))
-        .slice(0, 240)
-        .replace(/\s+/g, ' ')
-        .trim();
-      const statusLabel = `HTTP ${response.status} ${response.statusText}`.trim();
+      await response.body?.cancel();
       return {
         provider_slug: target.provider_slug,
         provider_model_id: target.provider_model_id,
         ok: false,
         http_status: response.status,
-        ttft_ms: Date.now() - startedAt,
+        ttft_ms: null,
         tokens_per_sec: null,
         ...limits,
-        error_message: rawErr ? `${statusLabel}: ${rawErr}` : statusLabel,
+        error_message: `HTTP ${response.status}`,
         probed_at: probedAt,
       };
     }
 
-    let firstChunkAt: number | null = null;
-    let totalBytes = 0;
-
-    if (response.body) {
-      const reader = response.body.getReader();
-      try {
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          if (firstChunkAt === null) {
-            firstChunkAt = Date.now();
-          }
-          totalBytes += value?.byteLength ?? 0;
-          if (totalBytes >= 4_096) {
-            await reader.cancel().catch(() => {});
-            break;
-          }
-        }
-      } finally {
-        reader.releaseLock();
-      }
-    }
-
-    const endedAt = Date.now();
-    const ttftMs = Math.max(1, (firstChunkAt ?? endedAt) - startedAt);
-    const streamDurationSec = Math.max(0.05, (endedAt - (firstChunkAt ?? startedAt)) / 1000);
-    const estTokens = Math.max(1, Math.min(8, Math.round(totalBytes / 45)));
-    const tokensPerSec =
-      totalBytes > 0 ? Math.round((estTokens / streamDurationSec) * 10) / 10 : null;
+    const output = await readProbeOutput(response);
 
     return {
       provider_slug: target.provider_slug,
       provider_model_id: target.provider_model_id,
-      ok: true,
+      ok: output.ok,
       http_status: response.status,
-      ttft_ms: ttftMs,
-      tokens_per_sec: tokensPerSec,
+      ttft_ms: output.firstTextAt === null ? null : Math.max(1, output.firstTextAt - startedAt),
+      tokens_per_sec: null,
       ...limits,
-      error_message: null,
+      error_message: output.ok ? null : 'Probe returned no valid text completion',
       probed_at: probedAt,
     };
   } catch (error) {
+    if (!(error instanceof Error)) throw error;
     return {
       provider_slug: target.provider_slug,
       provider_model_id: target.provider_model_id,
       ok: false,
-      http_status: null,
+      http_status: httpStatus,
       ttft_ms: null,
       tokens_per_sec: null,
       discovered_rpm: null,
       discovered_rpd: null,
       discovered_tpm: null,
-      error_message: formatErrorMessage(error),
+      error_message: controller.signal.aborted ? 'Canary probe timed out' : 'Canary request or response stream failed',
       probed_at: probedAt,
     };
   } finally {
     clearTimeout(timeoutHandle);
+    controller.abort();
   }
 }
 

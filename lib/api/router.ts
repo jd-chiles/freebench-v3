@@ -6,6 +6,18 @@ import {
   type SessionViabilityLevel,
 } from '@/lib/providers/limits';
 import { getProvidersConfig } from '@/lib/providers/types';
+import {
+  DEFAULT_RELIABILITY_POLICY,
+  ReliabilityEngine,
+  analyzePrompt,
+  evaluateCatalogViability,
+  planCascade,
+  type CascadeStrategy,
+  type PromptAnalysis,
+  type QuarantineReason,
+  type ScoreBreakdown,
+  type ScoredCandidate,
+} from '@/lib/router';
 import type {
   AccessMode,
   FreeTierType,
@@ -16,7 +28,7 @@ import type {
 
 export const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type',
 };
 
@@ -24,6 +36,10 @@ export interface RoutedEndpoint {
   canonical_id: string;
   display_name: string;
   score: number | null;
+  gen2_score?: number;
+  score_breakdown?: ScoreBreakdown;
+  role?: ScoredCandidate['role'];
+  hop_timeout_ms?: number;
   context_window: number | null;
   provider_slug: ProviderSlug;
   provider_model_id: string;
@@ -36,15 +52,46 @@ export interface RoutedEndpoint {
   trains_on_data: boolean;
   rpm_limit: string;
   rpd_limit: string;
+  uptime_7d: number | null;
+  ttft_ms: number | null;
+  rate_limit_reports_24h: number;
   session_viability: SessionViabilityLevel;
 }
 
 export interface RouteSelectionResponse {
+  router_version: 2;
   task: string;
+  strategy: string;
+  analysis?: PromptAnalysis;
   recommended: RoutedEndpoint | null;
   fallbacks: RoutedEndpoint[];
+  verify_pair?: {
+    drafter: RoutedEndpoint;
+    verifier: RoutedEndpoint;
+  };
+  hedge_delay_ms?: number;
+  pruned_dead_count: number;
+  pruned_sample?: QuarantineReason[];
   count: number;
   generated_at: string;
+}
+
+export interface DynamicRouteRequestBody {
+  messages: unknown[];
+  tools?: unknown[];
+  tool_choice?: unknown;
+  response_format?: Record<string, unknown>;
+  max_tokens?: number;
+  model?: string;
+  strategy?: CascadeStrategy;
+  providers?: ProviderSlug[];
+  always_free?: boolean;
+  direct_api?: boolean;
+  zero_training?: boolean;
+  tools_only?: boolean;
+  min_context?: number;
+  min_uptime_7d?: number;
+  max_candidates?: number;
 }
 
 function isTruthyParam(value: string | null): boolean {
@@ -78,7 +125,8 @@ function getTaskScoreValue(model: LeaderboardModel, task: string): number | null
 function buildRoutedEndpoint(
   model: LeaderboardModel,
   offering: ProviderOffering,
-  task: string
+  task: string,
+  scored?: ScoredCandidate
 ): RoutedEndpoint {
   const cfg = getProvidersConfig()[offering.provider_slug];
   const limits = resolveEffectiveLimits(offering);
@@ -88,6 +136,10 @@ function buildRoutedEndpoint(
     canonical_id: model.canonical_id,
     display_name: model.display_name,
     score: getTaskScoreValue(model, task),
+    gen2_score: scored?.scores.total,
+    score_breakdown: scored?.scores,
+    role: scored?.role,
+    hop_timeout_ms: scored?.hopTimeoutMs,
     context_window: offering.context_window ?? model.context_window,
     provider_slug: offering.provider_slug,
     provider_model_id: offering.provider_model_id,
@@ -100,12 +152,17 @@ function buildRoutedEndpoint(
     trains_on_data: offering.trains_on_data,
     rpm_limit: limits.rpmLabel,
     rpd_limit: limits.rpdLabel,
+    uptime_7d: offering.uptime_7d ?? null,
+    ttft_ms: offering.ttft_ms ?? null,
+    rate_limit_reports_24h: offering.rate_limit_reports_24h ?? 0,
     session_viability: viability.level,
   };
 }
 
 /**
  * Filters leaderboard models via URL query parameters for `/api/v1/models` and `/api/v1/route`.
+ * Gen 2 upgrade: by default prunes dead / <15% 7-day uptime endpoints (eliminating <1%
+ * working models) unless `include_unhealthy=1` is explicitly passed.
  */
 export function filterApiModels(
   models: LeaderboardModel[],
@@ -118,7 +175,14 @@ export function filterApiModels(
   const tools = isTruthyParam(params.get('tools'));
   const vision = isTruthyParam(params.get('vision'));
   const openWeights = isTruthyParam(params.get('open_weights'));
+  const includeUnhealthy = isTruthyParam(params.get('include_unhealthy'));
   const minContext = Number(params.get('min_context') ?? '0');
+  const minUptimeParam = Number(params.get('min_uptime') ?? '');
+  const minUptime7dPct =
+    Number.isFinite(minUptimeParam) && minUptimeParam > 0
+      ? minUptimeParam
+      : DEFAULT_RELIABILITY_POLICY.minUptime7dPct;
+
   const query = params.get('q')?.trim().toLowerCase() ?? '';
   const providerRaw = params.get('provider')?.trim() ?? '';
   const providersConfig = getProvidersConfig();
@@ -145,6 +209,13 @@ export function filterApiModels(
           if (zeroTraining && p.trains_on_data) return false;
           if (providerFilter && providerFilter.size > 0 && !providerFilter.has(p.provider_slug)) {
             return false;
+          }
+          if (!includeUnhealthy) {
+            const deadReason = evaluateCatalogViability(model, p, {
+              ...DEFAULT_RELIABILITY_POLICY,
+              minUptime7dPct,
+            });
+            if (deadReason) return false;
           }
           return true;
         })
@@ -190,87 +261,207 @@ export function filterApiModels(
 }
 
 /**
- * Selects the optimal primary free endpoint and distinct-provider fallbacks for agent routers.
+ * Selects the optimal primary free endpoint and provider-/family-diverse cascade fallbacks
+ * for `GET /api/v1/route` using the Gen 2 scorer and dead-model quarantine.
  */
 export function selectBestRoute(
   models: LeaderboardModel[],
   params: URLSearchParams
 ): RouteSelectionResponse {
-  const task = params.get('task')?.trim() || 'agentic-coding';
-  const cloned = new URLSearchParams(params.toString());
-  if (!cloned.has('task')) {
-    cloned.set('task', task);
-  }
-  cloned.delete('limit');
+  const task = (params.get('task')?.trim() || 'agentic-coding') as PromptAnalysis['task'];
+  const strategyParam = params.get('strategy')?.trim() as CascadeStrategy | undefined;
+  const providerRaw = params.get('provider')?.trim() ?? '';
+  const providersConfig = getProvidersConfig();
+  const validProviders = Object.keys(providersConfig) as ProviderSlug[];
+  const configuredProviders = providerRaw
+    ? (providerRaw
+        .split(',')
+        .map((s) => s.trim())
+        .filter((s): s is ProviderSlug => validProviders.includes(s as ProviderSlug)))
+    : validProviders;
 
-  let candidates = filterApiModels(models, cloned);
-  if (candidates.length === 0 && cloned.has('task')) {
-    const fallbackParams = new URLSearchParams(cloned.toString());
-    fallbackParams.delete('task');
-    const requiresTools = task === 'agentic-coding' || task === 'tool-calling';
-    let relaxed = filterApiModels(models, fallbackParams);
-    if (requiresTools) {
-      const toolVerified = relaxed.filter((m) => m.supports_tools === true);
-      relaxed =
-        toolVerified.length > 0
-          ? toolVerified
-          : relaxed.filter((m) => m.supports_tools !== false);
-    }
-    candidates = relaxed.sort((a, b) => {
-      const scoreDiff = (b.freebench_score ?? -1) - (a.freebench_score ?? -1);
-      if (scoreDiff !== 0) return scoreDiff;
-      return (b.context_window ?? 0) - (a.context_window ?? 0);
-    });
-  }
-  if (candidates.length === 0) {
+  const minUptimeParam = Number(params.get('min_uptime') ?? '');
+  const reliability = new ReliabilityEngine(
+    Number.isFinite(minUptimeParam) && minUptimeParam > 0
+      ? { minUptime7dPct: minUptimeParam }
+      : {}
+  );
+
+  const syntheticAnalysis: PromptAnalysis = {
+    task,
+    secondaryTask: null,
+    complexity: task === 'reasoning' || task === 'math' || task === 'agentic-coding' ? 'complex' : 'standard',
+    confidence: 0.85,
+    estimatedInputTokens: 512,
+    estimatedOutputTokens: 1024,
+    requiredContextWindow: Math.max(Number(params.get('min_context') ?? '0') || 0, 2048),
+    requiresVision: isTruthyParam(params.get('vision')) || task === 'vision',
+    requiresTools: isTruthyParam(params.get('tools')) || task === 'tool-calling',
+    requiresJsonMode: false,
+    isMultiTurn: false,
+    turnCount: 1,
+    signals: [`query_task:${task}`],
+  };
+
+  const plan = planCascade(
+    models,
+    syntheticAnalysis,
+    {
+      requestedModel: `freebench/${task}`,
+      defaultTask: task,
+      strategy: strategyParam ?? 'adaptive',
+      configuredProviders,
+      alwaysFreeOnly: isTruthyParam(params.get('always_free')),
+      zeroTrainingOnly: isTruthyParam(params.get('zero_training')),
+      toolsOnly: isTruthyParam(params.get('tools')),
+      minContext: Number(params.get('min_context') ?? '0') || undefined,
+      maxCandidates: 5,
+      directApiOnly: isTruthyParam(params.get('direct_api')),
+    },
+    reliability
+  );
+
+  if (plan.candidates.length === 0) {
     return {
+      router_version: 2,
       task,
+      strategy: plan.strategy,
       recommended: null,
       fallbacks: [],
+      pruned_dead_count: plan.prunedCount,
+      pruned_sample: plan.prunedReasons.slice(0, 10),
       count: 0,
       generated_at: new Date().toISOString(),
     };
   }
 
-  const topModel = candidates[0]!;
-  const primaryOffering = topModel.providers[0]!;
-  const recommended = buildRoutedEndpoint(topModel, primaryOffering, task);
-
-  const fallbacks: RoutedEndpoint[] = [];
-  const usedProviders = new Set<ProviderSlug>([recommended.provider_slug]);
-  const usedPairs = new Set<string>([
-    `${recommended.provider_slug}:${recommended.provider_model_id}`,
-  ]);
-
-  for (const model of candidates) {
-    for (const offering of model.providers) {
-      if (fallbacks.length >= 4) break;
-      const pairKey = `${offering.provider_slug}:${offering.provider_model_id}`;
-      if (usedProviders.has(offering.provider_slug) || usedPairs.has(pairKey)) continue;
-      fallbacks.push(buildRoutedEndpoint(model, offering, task));
-      usedProviders.add(offering.provider_slug);
-      usedPairs.add(pairKey);
-    }
-    if (fallbacks.length >= 4) break;
-  }
-
-  if (fallbacks.length < 4) {
-    for (const model of candidates) {
-      for (const offering of model.providers) {
-        if (fallbacks.length >= 4) break;
-        const pairKey = `${offering.provider_slug}:${offering.provider_model_id}`;
-        if (usedPairs.has(pairKey)) continue;
-        fallbacks.push(buildRoutedEndpoint(model, offering, task));
-        usedPairs.add(pairKey);
-      }
-      if (fallbacks.length >= 4) break;
-    }
-  }
+  const [primary, ...rest] = plan.candidates;
+  const recommended = buildRoutedEndpoint(primary!.model, primary!.offering, task, primary);
+  const fallbacks = rest.map((c) => buildRoutedEndpoint(c.model, c.offering, task, c));
 
   return {
+    router_version: 2,
     task,
+    strategy: plan.strategy,
     recommended,
     fallbacks,
+    verify_pair: plan.verifyPair
+      ? {
+          drafter: buildRoutedEndpoint(
+            plan.verifyPair.drafter.model,
+            plan.verifyPair.drafter.offering,
+            task,
+            plan.verifyPair.drafter
+          ),
+          verifier: buildRoutedEndpoint(
+            plan.verifyPair.verifier.model,
+            plan.verifyPair.verifier.offering,
+            task,
+            plan.verifyPair.verifier
+          ),
+        }
+      : undefined,
+    hedge_delay_ms: plan.hedgeDelayMs,
+    pruned_dead_count: plan.prunedCount,
+    pruned_sample: plan.prunedReasons.slice(0, 10),
+    count: 1 + fallbacks.length,
+    generated_at: new Date().toISOString(),
+  };
+}
+
+/**
+ * Gen 2 Dynamic Prompt-Aware Route Selector for `POST /api/v1/route`.
+ * Inspects the actual prompt/messages/tools payload, removes dead/<1% endpoints,
+ * and returns a scored, provider- and family-diverse cascade plan.
+ */
+export function selectDynamicRoute(
+  models: LeaderboardModel[],
+  body: DynamicRouteRequestBody
+): RouteSelectionResponse {
+  const analysis = analyzePrompt(body as unknown as Record<string, unknown>);
+  const providersConfig = getProvidersConfig();
+  const validProviders = Object.keys(providersConfig) as ProviderSlug[];
+  const configuredProviders =
+    Array.isArray(body.providers) && body.providers.length > 0
+      ? body.providers.filter((p) => validProviders.includes(p))
+      : validProviders;
+
+  const reliability = new ReliabilityEngine(
+    typeof body.min_uptime_7d === 'number' && Number.isFinite(body.min_uptime_7d)
+      ? { minUptime7dPct: body.min_uptime_7d }
+      : {}
+  );
+
+  const plan = planCascade(
+    models,
+    analysis,
+    {
+      requestedModel: body.model ?? 'freebench/auto',
+      defaultTask: analysis.task,
+      strategy: body.strategy ?? 'adaptive',
+      configuredProviders,
+      alwaysFreeOnly: body.always_free,
+      zeroTrainingOnly: body.zero_training,
+      toolsOnly: body.tools_only,
+      minContext: body.min_context,
+      maxCandidates: Math.min(10, Math.max(1, body.max_candidates ?? 5)),
+      directApiOnly: body.direct_api ?? true,
+    },
+    reliability
+  );
+
+  if (plan.candidates.length === 0) {
+    return {
+      router_version: 2,
+      task: plan.analysis.task,
+      strategy: plan.strategy,
+      analysis: plan.analysis,
+      recommended: null,
+      fallbacks: [],
+      pruned_dead_count: plan.prunedCount,
+      pruned_sample: plan.prunedReasons.slice(0, 10),
+      count: 0,
+      generated_at: new Date().toISOString(),
+    };
+  }
+
+  const [primary, ...rest] = plan.candidates;
+  const recommended = buildRoutedEndpoint(
+    primary!.model,
+    primary!.offering,
+    plan.analysis.task,
+    primary
+  );
+  const fallbacks = rest.map((c) =>
+    buildRoutedEndpoint(c.model, c.offering, plan.analysis.task, c)
+  );
+
+  return {
+    router_version: 2,
+    task: plan.analysis.task,
+    strategy: plan.strategy,
+    analysis: plan.analysis,
+    recommended,
+    fallbacks,
+    verify_pair: plan.verifyPair
+      ? {
+          drafter: buildRoutedEndpoint(
+            plan.verifyPair.drafter.model,
+            plan.verifyPair.drafter.offering,
+            plan.analysis.task,
+            plan.verifyPair.drafter
+          ),
+          verifier: buildRoutedEndpoint(
+            plan.verifyPair.verifier.model,
+            plan.verifyPair.verifier.offering,
+            plan.analysis.task,
+            plan.verifyPair.verifier
+          ),
+        }
+      : undefined,
+    hedge_delay_ms: plan.hedgeDelayMs,
+    pruned_dead_count: plan.prunedCount,
+    pruned_sample: plan.prunedReasons.slice(0, 10),
     count: 1 + fallbacks.length,
     generated_at: new Date().toISOString(),
   };

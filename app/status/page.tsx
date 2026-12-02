@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/seo';
 import Link from 'next/link';
 import { AlertTriangle, CheckCircle2, Clock } from 'lucide-react';
 import { UnmappedQueue } from '@/components/status/UnmappedQueue';
@@ -10,11 +11,11 @@ import type { ProviderSlug } from '@/lib/supabase/types';
 
 export const revalidate = 21600;
 
-export const metadata: Metadata = {
-  title: 'Sync Health & Unmapped Entities Queue',
-  description:
-    'Live operational status of FreeBench 6-hour provider pollers, benchmark ingestors, sync run history, and unmapped model ID queue.',
-};
+export const metadata: Metadata = pageMetadata(
+  '/status',
+  'Sync Health & Unmapped Entities Queue',
+  'Live operational status of FreeBench hourly provider pollers, benchmark ingestors, sync run history, and unmapped model ID queue.',
+);
 
 export default async function StatusPage() {
   const { syncRuns, unmappedEntities, providerModelCounts, isDemoData } =
@@ -31,7 +32,7 @@ export default async function StatusPage() {
             Sync Health & Ingestion Pipeline
           </h1>
           <p className="text-sm text-zinc-400">
-            Non-destructive 6-hour sync runs: failed providers retain last-known-good availability
+            Scheduled hourly sync runs: failed providers retain last-known-good availability
             and log diagnostics below.
           </p>
         </div>

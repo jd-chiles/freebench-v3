@@ -4,14 +4,37 @@ import { recordJourney } from '@/lib/analytics/journey';
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { Download, Globe, Infinity as InfinityIcon, Layers, ShieldCheck } from 'lucide-react';
+import {
+  AlertTriangle,
+  ChevronDown,
+  ChevronUp,
+  Download,
+  Globe,
+  Infinity as InfinityIcon,
+  Layers,
+  ShieldAlert,
+  ShieldCheck,
+  Sparkles,
+} from 'lucide-react';
 import { CopyButton } from '@/components/CopyButton';
 import { ProviderBadge } from '@/components/ProviderBadge';
 import { SessionViabilityBadge } from '@/components/SessionViabilityBadge';
 import type { SortCategory } from '@/lib/leaderboard/url-state';
-import { formatCompactNumber, resolveEffectiveLimits } from '@/lib/providers/limits';
+import {
+  computeSessionViability,
+  formatCompactNumber,
+  resolveEffectiveLimits,
+} from '@/lib/providers/limits';
 import { KEYLESS_PROVIDERS, loadMyKeys, saveMyKeys } from '@/lib/providers/my-keys';
 import { getProvidersConfig } from '@/lib/providers/types';
+import {
+  DEFAULT_RELIABILITY_POLICY,
+  ReliabilityEngine,
+  planCascade,
+  type CascadeStrategy,
+  type DetectedTask,
+  type PromptAnalysis,
+} from '@/lib/router';
 import { buildFallbackStack, type GeneratedStackConfig } from '@/lib/snippets/stack-generator';
 import type { LeaderboardModel, ProviderSlug } from '@/lib/supabase/types';
 
@@ -19,13 +42,57 @@ interface StackBuilderClientProps {
   models: LeaderboardModel[];
 }
 
-const TASK_OPTIONS: ReadonlyArray<{ id: SortCategory; label: string }> = [
-  { id: 'agentic', label: 'Agentic Coding' },
-  { id: 'overall', label: 'General / Overall' },
-  { id: 'coding', label: 'Coding' },
-  { id: 'reasoning', label: 'Reasoning' },
-  { id: 'math', label: 'Math' },
-  { id: 'tools', label: 'Tool Use (BFCL)' },
+const TASK_OPTIONS: ReadonlyArray<{ id: SortCategory; label: string; detectedTask: DetectedTask }> = [
+  { id: 'agentic', label: 'Agentic Coding', detectedTask: 'agentic-coding' },
+  { id: 'overall', label: 'General / Overall', detectedTask: 'general-chat' },
+  { id: 'coding', label: 'Coding', detectedTask: 'coding' },
+  { id: 'reasoning', label: 'Reasoning', detectedTask: 'reasoning' },
+  { id: 'math', label: 'Math', detectedTask: 'math' },
+  { id: 'tools', label: 'Tool Use (BFCL)', detectedTask: 'tool-calling' },
+];
+
+const STRATEGY_OPTIONS: ReadonlyArray<{
+  id: CascadeStrategy;
+  label: string;
+  alias: string;
+  desc: string;
+}> = [
+  {
+    id: 'adaptive',
+    label: 'Adaptive (Auto)',
+    alias: 'freebench/auto',
+    desc: 'Classifies every prompt live and picks the optimal cascade strategy automatically.',
+  },
+  {
+    id: 'frontier-escalation',
+    label: 'Frontier Escalation',
+    alias: 'freebench/agentic-coding',
+    desc: 'Frontier primary + cross-family frontier backup + high-viability workhorse safety net.',
+  },
+  {
+    id: 'diverse-failover',
+    label: 'Diverse Failover',
+    alias: 'freebench/coding',
+    desc: 'Strict cross-provider and cross-family interleaving to avoid correlated failures.',
+  },
+  {
+    id: 'speed-quota-saver',
+    label: 'Speed & Quota Saver',
+    alias: 'freebench/quota-saver',
+    desc: 'Routes to fast, high-RPD endpoints to protect scarce frontier free-tier quotas.',
+  },
+  {
+    id: 'hedged-fast',
+    label: 'Hedged Fast (2.5s Race)',
+    alias: 'freebench/fast',
+    desc: 'Starts hop #1 and races hop #2 on a different provider if TTFT exceeds 2.5s.',
+  },
+  {
+    id: 'verify-cascade',
+    label: 'Verify Cascade (2-Stage)',
+    alias: 'freebench/verified',
+    desc: 'Fast cross-family drafter refined by a frontier verifier model (non-streaming).',
+  },
 ];
 
 const CONTEXT_OPTIONS = [
@@ -37,8 +104,27 @@ const CONTEXT_OPTIONS = [
 
 const KEYLESS_SET = new Set<ProviderSlug>(KEYLESS_PROVIDERS);
 
+function formatRoleLabel(role: string, idx: number): string {
+  switch (role) {
+    case 'primary':
+      return 'Primary';
+    case 'secondary_diverse':
+      return 'Diverse #2';
+    case 'workhorse_safety':
+      return 'Workhorse Safety';
+    case 'drafter':
+      return 'Stage 1 Drafter';
+    case 'verifier':
+      return 'Stage 2 Verifier';
+    default:
+      return idx === 0 ? 'Primary' : `Fallback #${idx}`;
+  }
+}
+
 /**
- * Interactive multi-provider free failover stack builder sharing "My Free Keys" state.
+ * Interactive multi-provider free failover stack builder powered by the Gen 2 Auto Router:
+ * supports cascade strategy selection, hard dead-model (<1% uptime) pruning, and
+ * quarantined-endpoint inspection alongside exportable configs.
  */
 export function StackBuilderClient({ models }: StackBuilderClientProps) {
   const providersConfig = getProvidersConfig();
@@ -48,6 +134,9 @@ export function StackBuilderClient({ models }: StackBuilderClientProps) {
     KEYLESS_PROVIDERS.filter((slug) => providersConfig[slug]?.access_mode !== 'harness_only')
   );
   const [task, setTask] = useState<SortCategory>('agentic');
+  const [strategy, setStrategy] = useState<CascadeStrategy>('adaptive');
+  const [pruneDeadModels, setPruneDeadModels] = useState(true);
+  const [showQuarantined, setShowQuarantined] = useState(false);
   const [alwaysFreeOnly, setAlwaysFreeOnly] = useState(true);
   const [directApiOnly, setDirectApiOnly] = useState(true);
   const [zeroTrainingOnly, setZeroTrainingOnly] = useState(false);
@@ -75,22 +164,111 @@ export function StackBuilderClient({ models }: StackBuilderClientProps) {
     updateOwnedProviders(next);
   }
 
-  const stack = useMemo(
-    () =>
-      buildFallbackStack(models, {
-        ownedProviders,
-        task,
+  const detectedTask =
+    TASK_OPTIONS.find((opt) => opt.id === task)?.detectedTask ?? 'agentic-coding';
+
+  const gen2Plan = useMemo(() => {
+    const reliability = new ReliabilityEngine(
+      pruneDeadModels
+        ? DEFAULT_RELIABILITY_POLICY
+        : { minUptime7dPct: 0, maxRateLimitReports24h: Number.MAX_SAFE_INTEGER }
+    );
+
+    const syntheticAnalysis: PromptAnalysis = {
+      task: detectedTask,
+      secondaryTask: null,
+      complexity:
+        detectedTask === 'agentic-coding' ||
+        detectedTask === 'reasoning' ||
+        detectedTask === 'math'
+          ? 'frontier'
+          : 'standard',
+      confidence: 0.9,
+      estimatedInputTokens: 1024,
+      estimatedOutputTokens: 2048,
+      requiredContextWindow: Math.max(minContext, 4096),
+      requiresVision: false,
+      requiresTools: detectedTask === 'tool-calling',
+      requiresJsonMode: false,
+      isMultiTurn: false,
+      turnCount: 1,
+      signals: [`ui_task:${detectedTask}`],
+    };
+
+    return planCascade(
+      models,
+      syntheticAnalysis,
+      {
+        requestedModel:
+          STRATEGY_OPTIONS.find((s) => s.id === strategy)?.alias ?? 'freebench/auto',
+        defaultTask: detectedTask,
+        strategy,
+        configuredProviders: ownedProviders,
         alwaysFreeOnly,
-        directApiOnly,
         zeroTrainingOnly,
+        toolsOnly: detectedTask === 'tool-calling',
         minContext,
-        maxRoutes: 5,
-      }),
-    [models, ownedProviders, task, alwaysFreeOnly, directApiOnly, zeroTrainingOnly, minContext]
-  );
+        maxCandidates: 5,
+        directApiOnly,
+      },
+      reliability
+    );
+  }, [
+    models,
+    detectedTask,
+    strategy,
+    pruneDeadModels,
+    ownedProviders,
+    alwaysFreeOnly,
+    zeroTrainingOnly,
+    minContext,
+    directApiOnly,
+  ]);
+
+  const stack = useMemo(() => {
+    const base = buildFallbackStack(models, {
+      ownedProviders,
+      task,
+      alwaysFreeOnly,
+      directApiOnly,
+      zeroTrainingOnly,
+      minContext,
+      maxRoutes: 5,
+    });
+
+    const selectedStrategyMeta =
+      STRATEGY_OPTIONS.find((s) => s.id === strategy) ?? STRATEGY_OPTIONS[0]!;
+
+    const enhancedConfigs = base.configs.map((cfg) => {
+      if (cfg.id !== 'freebench-proxy') return cfg;
+      const gen2Header =
+        `# FreeBench Gen 2 Dynamic Auto-Router (${selectedStrategyMeta.label})\n` +
+        `# Virtual model alias: ${selectedStrategyMeta.alias} | Strategy header: X-FreeBench-Strategy: ${strategy}\n` +
+        `# Dead/<1% uptime pruning: ${pruneDeadModels ? `ON (min ${DEFAULT_RELIABILITY_POLICY.minUptime7dPct}% 7d uptime)` : 'OFF'}\n\n`;
+      return {
+        ...cfg,
+        code: gen2Header + cfg.code,
+      };
+    });
+
+    return { ...base, configs: enhancedConfigs };
+  }, [
+    models,
+    ownedProviders,
+    task,
+    strategy,
+    pruneDeadModels,
+    alwaysFreeOnly,
+    directApiOnly,
+    zeroTrainingOnly,
+    minContext,
+  ]);
 
   const activeConfig =
     stack.configs.find((c) => c.id === activeConfigId) ?? stack.configs[0] ?? null;
+
+  const activeStrategyMeta =
+    STRATEGY_OPTIONS.find((s) => s.id === strategy) ?? STRATEGY_OPTIONS[0]!;
 
   function handleDownload(cfg: GeneratedStackConfig) {
     const blob = new Blob([cfg.code], { type: 'text/plain;charset=utf-8' });
@@ -100,7 +278,11 @@ export function StackBuilderClient({ models }: StackBuilderClientProps) {
     link.download = cfg.filename;
     document.body.appendChild(link);
     link.click();
-    recordJourney({ action: 'stack_download_requested', format: cfg.id, count: stack.routes.length });
+    recordJourney({
+      action: 'stack_download_requested',
+      format: cfg.id,
+      count: gen2Plan.candidates.length,
+    });
     link.remove();
     URL.revokeObjectURL(url);
   }
@@ -132,9 +314,9 @@ export function StackBuilderClient({ models }: StackBuilderClientProps) {
   ];
 
   return (
-    <div className="grid gap-6 lg:grid-cols-12">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
       {/* Left column: Keys & Constraints */}
-      <section className="space-y-4 rounded-xl border border-zinc-800 bg-zinc-900/50 p-5 lg:col-span-5">
+      <section className="min-w-0 space-y-4 rounded-xl border border-zinc-800 bg-zinc-900/50 p-5 lg:col-span-5">
         <div className="flex items-center justify-between gap-2 border-b border-zinc-800 pb-3">
           <div className="flex items-center gap-2">
             <Layers className="h-4 w-4 text-emerald-400" />
@@ -208,9 +390,16 @@ export function StackBuilderClient({ models }: StackBuilderClientProps) {
           ))}
         </div>
 
-        {/* Task & Guardrails */}
+        {/* Task, Gen 2 Strategy & Guardrails */}
         <div className="space-y-3 border-t border-zinc-800 pt-4">
-          <h2 className="text-sm font-semibold text-zinc-100">2. Workload & Guardrails</h2>
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-zinc-100">2. Workload &amp; Gen 2 Cascade</h2>
+            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-300">
+              <Sparkles className="h-3 w-3" />
+              Gen 2 Router
+            </span>
+          </div>
+
           <div className="grid grid-cols-2 gap-2">
             <label className="space-y-1 text-xs text-zinc-400">
               <span className="block font-mono text-[11px]">Primary Task</span>
@@ -243,7 +432,37 @@ export function StackBuilderClient({ models }: StackBuilderClientProps) {
             </label>
           </div>
 
+          <label className="block space-y-1 text-xs text-zinc-400">
+            <span className="block font-mono text-[11px]">Gen 2 Cascade Strategy</span>
+            <select
+              value={strategy}
+              onChange={(e) => setStrategy(e.target.value as CascadeStrategy)}
+              className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100"
+            >
+              {STRATEGY_OPTIONS.map((opt) => (
+                <option key={opt.id} value={opt.id}>
+                  {opt.label} ({opt.alias})
+                </option>
+              ))}
+            </select>
+            <span className="block text-[11px] text-zinc-400">{activeStrategyMeta.desc}</span>
+          </label>
+
           <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setPruneDeadModels((prev) => !prev)}
+              aria-pressed={pruneDeadModels}
+              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                pruneDeadModels
+                  ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
+                  : 'border-amber-500/50 bg-amber-500/10 text-amber-300'
+              }`}
+            >
+              <ShieldAlert className="h-3.5 w-3.5" />
+              <span>Prune Dead/&lt;1% Models</span>
+            </button>
+
             <button
               type="button"
               onClick={() => setAlwaysFreeOnly((prev) => !prev)}
@@ -289,55 +508,108 @@ export function StackBuilderClient({ models }: StackBuilderClientProps) {
         </div>
       </section>
 
-      {/* Right column: Failover Chain + Exportable Configs */}
-      <section className="space-y-4 lg:col-span-7">
+      {/* Right column: Gen 2 Cascade Chain + Quarantined Models + Exportable Configs */}
+      <section className="min-w-0 space-y-4 lg:col-span-7">
         <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-5">
-          <div className="flex items-center justify-between gap-2 border-b border-zinc-800 pb-3">
-            <h2 className="text-sm font-semibold text-zinc-100">
-              Recommended Failover Chain ({stack.routes.length} routes)
-            </h2>
-            {stack.smallRoute ? (
-              <span className="font-mono text-[11px] text-zinc-400">
-                Small/fast route:{' '}
-                <strong className="text-zinc-200">{stack.smallRoute.displayName}</strong>
-              </span>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-3">
+            <div>
+              <h2 className="text-sm font-semibold text-zinc-100">
+                Gen 2 Dynamic Cascade ({gen2Plan.candidates.length} healthy routes)
+              </h2>
+              <p className="font-mono text-[11px] text-zinc-400">
+                Strategy: <span className="text-cyan-300">{gen2Plan.strategy}</span>
+                {gen2Plan.hedgeDelayMs ? ` · Hedge race @ ${gen2Plan.hedgeDelayMs}ms` : ''}
+                {gen2Plan.verifyPair
+                  ? ` · Verify pair: ${gen2Plan.verifyPair.drafter.displayName} → ${gen2Plan.verifyPair.verifier.displayName}`
+                  : ''}
+              </p>
+            </div>
+            {gen2Plan.prunedCount > 0 ? (
+              <button
+                type="button"
+                onClick={() => setShowQuarantined((prev) => !prev)}
+                className="inline-flex items-center gap-1.5 rounded-md border border-red-500/35 bg-red-500/10 px-2.5 py-1 font-mono text-[11px] text-red-300 hover:bg-red-500/15"
+              >
+                <AlertTriangle className="h-3.5 w-3.5" />
+                <span>{gen2Plan.prunedCount} Dead/Flaky Pruned</span>
+                {showQuarantined ? (
+                  <ChevronUp className="h-3.5 w-3.5" />
+                ) : (
+                  <ChevronDown className="h-3.5 w-3.5" />
+                )}
+              </button>
             ) : null}
           </div>
 
-          {stack.routes.length === 0 ? (
+          {showQuarantined && gen2Plan.prunedReasons.length > 0 ? (
+            <div className="mt-3 rounded-lg border border-red-500/25 bg-red-950/20 p-3">
+              <div className="mb-2 font-mono text-[10px] uppercase tracking-wider text-red-300">
+                Quarantined Endpoints (Excluded from Cascade)
+              </div>
+              <div className="max-h-40 space-y-1 overflow-auto font-mono text-[11px]">
+                {gen2Plan.prunedReasons.slice(0, 20).map((q) => (
+                  <div
+                    key={`${q.key}-${q.reason}`}
+                    className="flex flex-wrap items-center justify-between gap-2 border-b border-red-500/15 pb-1 last:border-b-0"
+                  >
+                    <span className="text-zinc-200">{q.key}</span>
+                    <span className="text-red-300">
+                      {q.uptime7d != null ? `${q.uptime7d.toFixed(1)}% 7d · ` : ''}
+                      {q.reason}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          {gen2Plan.candidates.length === 0 ? (
             <div className="py-8 text-center text-xs text-zinc-400">
-              No models satisfy all current constraints. Try selecting more providers, disabling Zero
-              Data Training, or lowering minimum context.
+              No healthy models satisfy all current constraints. Try selecting more providers,
+              disabling Zero Data Training, or lowering minimum context.
             </div>
           ) : (
             <div className="mt-3 space-y-2">
-              {stack.routes.map((route, idx) => {
-                const limits = resolveEffectiveLimits(route.offering);
+              {gen2Plan.candidates.map((candidate, idx) => {
+                const limits = resolveEffectiveLimits(candidate.offering);
+                const viability = computeSessionViability(candidate.offering);
                 return (
                   <div
-                    key={`${route.offering.provider_slug}-${route.offering.provider_model_id}-${idx}`}
+                    key={`${candidate.offering.provider_slug}-${candidate.offering.provider_model_id}-${idx}`}
                     className="flex flex-col justify-between gap-2 rounded-lg border border-zinc-800 bg-zinc-950/70 p-3 sm:flex-row sm:items-center"
                   >
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-300">
-                          {idx === 0 ? 'Primary' : `Fallback #${idx}`}
+                        <span
+                          className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
+                            idx === 0
+                              ? 'bg-emerald-500/15 text-emerald-300'
+                              : candidate.role === 'secondary_diverse' ||
+                                  candidate.role === 'workhorse_safety'
+                                ? 'bg-cyan-500/15 text-cyan-300'
+                                : 'bg-zinc-800 text-zinc-300'
+                          }`}
+                        >
+                          {formatRoleLabel(candidate.role, idx)}
                         </span>
                         <Link
-                          href={`/models/${encodeURIComponent(route.canonicalId)}`}
+                          href={`/models/${encodeURIComponent(candidate.canonicalId)}`}
                           className="text-sm font-semibold text-zinc-100 hover:text-emerald-400"
                         >
-                          {route.displayName}
+                          {candidate.displayName}
                         </Link>
-                        {route.score !== null ? (
-                          <span className="font-mono text-xs text-zinc-300">
-                            ({route.score.toFixed(1)})
+                        <span className="font-mono text-xs text-cyan-300">
+                          Gen2 {candidate.scores.total.toFixed(1)}
+                        </span>
+                        {candidate.offering.uptime_7d != null ? (
+                          <span className="font-mono text-[11px] text-emerald-400">
+                            {candidate.offering.uptime_7d.toFixed(1)}% 7d
                           </span>
                         ) : null}
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <ProviderBadge offering={route.offering} compact />
-                        <SessionViabilityBadge viability={route.viability} compact />
+                        <ProviderBadge offering={candidate.offering} compact />
+                        <SessionViabilityBadge viability={viability} compact />
                         <span className="font-mono text-[11px] text-zinc-400">
                           {limits.rpmLabel} · {limits.rpdLabel}
                           {limits.tpmInt !== null
@@ -347,8 +619,8 @@ export function StackBuilderClient({ models }: StackBuilderClientProps) {
                       </div>
                     </div>
 
-                    <code className="shrink-0 font-mono text-[11px] text-zinc-300">
-                      {route.offering.provider_model_id}
+                    <code className="min-w-0 break-all font-mono text-[11px] text-zinc-300">
+                      {candidate.offering.provider_model_id}
                     </code>
                   </div>
                 );
@@ -378,11 +650,15 @@ export function StackBuilderClient({ models }: StackBuilderClientProps) {
               </div>
 
               <div className="flex items-center gap-2">
-                <CopyButton journeyFormat={activeConfig.id} text={activeConfig.code} label={`Copy ${activeConfig.filename}`} />
+                <CopyButton
+                  journeyFormat={activeConfig.id}
+                  text={activeConfig.code}
+                  label={`Copy ${activeConfig.filename}`}
+                />
                 <button
                   type="button"
                   onClick={() => handleDownload(activeConfig)}
-                  className="inline-flex items-center gap-1 rounded border border-zinc-700 bg-zinc-950 px-2 py-1 font-mono text-[11px] text-zinc-200 hover:border-emerald-500/50 hover:text-emerald-300"
+                  className="inline-flex items-center gap-1 rounded border border-zinc-700 bg-zinc-950 px-2 py-1 font-mono text-[11px] text-zinc-200 hover:border-emerald-500/60 hover:text-emerald-300"
                 >
                   <Download className="h-3 w-3" />
                   <span>{activeConfig.filename}</span>
@@ -394,8 +670,8 @@ export function StackBuilderClient({ models }: StackBuilderClientProps) {
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-500/25 bg-emerald-500/5 px-3 py-2 text-xs text-zinc-300">
                 <span>
                   100% local on <code className="font-mono text-emerald-300">127.0.0.1:4141</code>{' '}
-                  · Keys never leave your machine · Auto-rotates on 429 using live FreeBench
-                  rankings &amp; canary health.
+                  · Gen 2 prompt-aware routing · Automatically quarantines &lt;1% / flaky endpoints
+                  and rotates on 429s.
                 </span>
                 <Link
                   href="/proxy"

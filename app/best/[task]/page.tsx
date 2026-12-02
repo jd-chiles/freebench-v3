@@ -1,5 +1,6 @@
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/seo';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowLeft, ExternalLink, Terminal } from 'lucide-react';
@@ -17,7 +18,6 @@ import {
 import { formatContextWindow, formatRelativeTime, formatScore } from '@/lib/format';
 import type { LeaderboardFilterState, SortCategory } from '@/lib/leaderboard/url-state';
 import { sortProviderOfferings } from '@/lib/providers/limits';
-import { getProvidersConfig } from '@/lib/providers/types';
 import { getSiteUrl } from '@/lib/site';
 import type { LeaderboardModel } from '@/lib/supabase/types';
 
@@ -125,14 +125,7 @@ export async function generateMetadata({
   const def = TASK_DEFINITIONS.find((t) => t.slug === task);
   if (!def) return {};
 
-  return {
-    title: def.title,
-    description: def.description,
-    openGraph: {
-      title: def.title,
-      description: def.description,
-    },
-  };
+  return pageMetadata(`/best/${def.slug}`, def.title, def.description);
 }
 
 export default async function BestTaskPage({
@@ -144,7 +137,7 @@ export default async function BestTaskPage({
   const def = TASK_DEFINITIONS.find((t) => t.slug === task);
   if (!def) notFound();
 
-  const { models, latestSync } = await getLeaderboardData();
+  const { models, latestSync, isDemoData } = await getLeaderboardData();
   const ranked = filterModelsForTask(models, def.slug);
   const topPick = ranked[0];
   const taskView = getTaskViewConfig(def.slug);
@@ -163,37 +156,9 @@ export default async function BestTaskPage({
     })),
   };
 
-  const faqJsonLd = {
-    '@context': 'https://schema.org',
-    '@type': 'FAQPage',
-    mainEntity: [
-      {
-        '@type': 'Question',
-        name: def.heroQuestion,
-        acceptedAnswer: {
-          '@type': 'Answer',
-          text: topPick
-            ? `${def.faqAnswerPrefix} Currently #1 is ${topPick.display_name} (available free on ${topPick.providers
-                .map((p) => p.provider_slug)
-                .join(', ')}).`
-            : def.faqAnswerPrefix,
-        },
-      },
-      {
-        '@type': 'Question',
-        name: 'How often are free-tier LLM availability and limits verified?',
-        acceptedAnswer: {
-          '@type': 'Answer',
-          text: `FreeBench polls all ${Object.keys(getProvidersConfig()).length} free API provider catalogs every 6 hours and automatically soft-deactivates models that drop off free tiers.`,
-        },
-      },
-    ],
-  };
-
   return (
     <div className="space-y-6">
       <JsonLd data={itemListJsonLd} />
-      <JsonLd data={faqJsonLd} />
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Link
@@ -205,7 +170,7 @@ export default async function BestTaskPage({
         </Link>
 
         <span className="font-mono text-[11px] text-zinc-400">
-          Verified {formatRelativeTime(latestSync?.completed_at ?? latestSync?.started_at)}
+          {isDemoData ? 'Seed snapshot' : 'Latest catalog run'} · {formatRelativeTime(latestSync?.completed_at ?? latestSync?.started_at)}
         </span>
       </div>
 
@@ -215,12 +180,17 @@ export default async function BestTaskPage({
           {def.title}
         </h1>
         <p className="max-w-3xl text-sm text-zinc-400">{def.description}</p>
+        <p className="flex flex-wrap gap-4 text-xs text-emerald-300">
+          <Link className="hover:underline" href="/benchmarks">Benchmark methods and coverage</Link>
+          <Link className="hover:underline" href="/guides">Coding agent setup guides</Link>
+          <Link className="hover:underline" href="/providers">Compare API providers</Link>
+        </p>
 
         {topPick ? (
-          <div className="grid gap-4 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 lg:grid-cols-2 lg:items-center">
+          <div className="grid grid-cols-1 gap-4 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 lg:grid-cols-2 lg:items-center">
             <div className="space-y-2">
               <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
-                Current #1 Free Pick — {def.shortLabel}
+                Top Listed Pick — {def.shortLabel}
               </div>
               <div className="text-xl font-bold text-zinc-50">
                 <Link
@@ -359,7 +329,7 @@ export default async function BestTaskPage({
         <p className="mt-2 text-xs leading-relaxed text-zinc-400">
           {def.faqAnswerPrefix}{' '}
           {topPick
-            ? `Based on our latest 6-hour sync, ${topPick.display_name} ranks #1 for ${def.shortLabel}.`
+            ? `Based on our catalog and available benchmark data, ${topPick.display_name} ranks #1 for ${def.shortLabel}.`
             : ''}
         </p>
       </section>

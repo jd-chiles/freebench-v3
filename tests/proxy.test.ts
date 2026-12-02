@@ -25,6 +25,8 @@ function makeOffering(overrides: Partial<ProviderOffering>): ProviderOffering {
     rpd_limit: '1K RPD',
     rpm_int: 30,
     rpd_int: 1000,
+    tpm_int: 100_000,
+    tpd_int: 1_000_000,
     tier_type: 'always_free',
     trains_on_data: false,
     requires_credit_card: false,
@@ -174,7 +176,21 @@ describe('local failover proxy', () => {
       },
       tracker
     );
-    expect(afterCooldown.map((r) => r.offering.provider_slug)).toEqual(['groq', 'cerebras']);
+    expect(afterCooldown.every((r) => r.remainingCooldownMs === 0)).toBe(true);
+    expect(afterCooldown.map((r) => r.offering.provider_slug).sort()).toEqual(['cerebras', 'groq']);
+
+    // Once the half-open probe succeeds, groq regains #1 priority
+    tracker.markSuccess('groq', 'groq-a', 120);
+    const afterRecovery = buildProxyRouteChain(
+      models,
+      {
+        requestedModel: 'freebench/auto',
+        defaultTask: 'agentic-coding',
+        configuredProviders: ['groq', 'cerebras'],
+      },
+      tracker
+    );
+    expect(afterRecovery.map((r) => r.offering.provider_slug)).toEqual(['groq', 'cerebras']);
   });
 
   it('fails over on 429, streams SSE, and validates payloads end-to-end', async () => {
@@ -183,6 +199,7 @@ describe('local failover proxy', () => {
       models: [
         makeModel({
           canonical_id: 'top-model',
+          freebench_score: 85,
           agentic_coding_score: 85,
           providers: [makeOffering({ provider_slug: 'groq', provider_model_id: 'groq-top' })],
         }),

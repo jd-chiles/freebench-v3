@@ -36,8 +36,10 @@ import {
 import { getProvidersConfig } from '@/lib/providers/types';
 import { classifyEvalRunStatus } from '@/lib/evals/status';
 import { getSiteUrl } from '@/lib/site';
+import { pageMetadata } from '@/lib/seo';
+import { isProviderObservationStale } from '@/lib/seo-providers';
 
-export const revalidate = 21600;
+export const revalidate = 3600;
 
 export async function generateMetadata({
   params,
@@ -53,12 +55,11 @@ export async function generateMetadata({
 
   const sortedProviders = sortProviderOfferings(model.providers);
   const providerNames = sortedProviders.map((p) => p.provider_slug).join(', ');
-  return {
-    title: `${model.display_name} — Free API Providers, Limits & Benchmarks`,
-    description: `Use ${model.display_name} free via ${providerNames}. FreeBench Score ${formatScore(
-      model.freebench_score
-    )}, context ${formatContextWindow(model.context_window)}, live RPM/RPD limits & code snippets.`,
-  };
+  return pageMetadata(
+    `/models/${encodeURIComponent(model.canonical_id)}`,
+    `${model.display_name} Free API Providers and Benchmarks`,
+    `Compare listed ${model.display_name} access on ${providerNames}, including model IDs, usage limits, context and available benchmark scores.`,
+  );
 }
 
 export default async function ModelDetailPage({
@@ -67,7 +68,7 @@ export default async function ModelDetailPage({
   params: Promise<{ canonicalId: string }>;
 }) {
   const { canonicalId } = await params;
-  const { model, latestSync } = await getModelById(canonicalId);
+  const { model, latestSync, isDemoData } = await getModelById(canonicalId);
   if (!model) notFound();
 
   const latestEvalRun = await getLatestEvalRunForModel(model.canonical_id);
@@ -76,31 +77,26 @@ export default async function ModelDetailPage({
   const bestProvider = sortedProviders[0];
   const siteUrl = getSiteUrl();
 
-  const appJsonLd = {
+  const breadcrumbs = {
     '@context': 'https://schema.org',
-    '@type': 'SoftwareApplication',
-    name: model.display_name,
-    applicationCategory: 'DeveloperApplication',
-    operatingSystem: 'Cloud API',
-    offers: {
-      '@type': 'Offer',
-      price: '0',
-      priceCurrency: 'USD',
-    },
-    url: `${siteUrl}/models/${encodeURIComponent(model.canonical_id)}`,
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Model catalog', item: `${siteUrl}/models` },
+      { '@type': 'ListItem', position: 2, name: model.display_name },
+    ],
   };
 
   return (
     <div className="space-y-6">
-      <JsonLd data={appJsonLd} />
+      <JsonLd data={breadcrumbs} />
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Link
-          href="/"
+          href="/models"
           className="inline-flex items-center gap-1.5 text-xs text-zinc-400 hover:text-zinc-100"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          <span>Back to Leaderboard</span>
+          <span>Model catalog</span>
         </Link>
 
         <Link
@@ -374,8 +370,15 @@ export default async function ModelDetailPage({
       {/* Free Providers Table */}
       <section className="space-y-3">
         <h2 className="text-base font-semibold text-zinc-100">
-          Where to Run {model.display_name} for Free ({sortedProviders.length})
+          Listed Free-Tier Options for {model.display_name} ({sortedProviders.length})
         </h2>
+        <p className="text-sm text-zinc-400">
+          {isDemoData ? 'This seed snapshot contains historical catalog listings. ' : ''}
+          Tool support is provider-declared. A successful probe shows that one basic
+          request passed at the time shown. Agent setup and tool reliability require
+          separate checks. See the <Link className="text-emerald-300 underline" href="/guides">setup guides</Link> and{' '}
+          <Link className="text-emerald-300 underline" href="/research/free-llm-availability">probe methodology</Link>.
+        </p>
         <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-900/40">
           <table className="w-full min-w-[780px] border-collapse text-left">
             <thead>
@@ -394,6 +397,7 @@ export default async function ModelDetailPage({
                 const cfg = providersConfig[offering.provider_slug];
                 const limits = resolveEffectiveLimits(offering);
                 const viability = computeSessionViability(offering);
+                const privacyVaries = ['openrouter', 'opencode', 'kilo'].includes(offering.provider_slug);
                 return (
                   <tr key={`${offering.provider_slug}-${offering.provider_model_id}`}>
                     <td className="px-4 py-3 text-xs font-semibold text-zinc-100">
@@ -437,6 +441,9 @@ export default async function ModelDetailPage({
                         <span>{offering.provider_model_id}</span>
                         <CopyButton text={offering.provider_model_id} />
                       </div>
+                      <div className="mt-1 text-[11px] text-zinc-400">
+                        Tools {offering.supports_tools === null ? 'unspecified' : offering.supports_tools ? 'declared' : 'listed as unsupported'}
+                      </div>
                     </td>
                     <td className="px-4 py-3 font-mono text-xs text-zinc-300">
                       <div className="space-y-1">
@@ -453,10 +460,24 @@ export default async function ModelDetailPage({
                           {limits.tpdInt !== null ? ` · ${formatCompactNumber(limits.tpdInt)} TPD` : ''}
                         </div>
                         <EndpointHealthBadge offering={offering} />
+                        <div className="text-[11px] text-zinc-400">
+                          Catalog seen <time dateTime={offering.last_checked_at}>{offering.last_checked_at.slice(0, 10)} UTC</time>
+                          {isProviderObservationStale(offering.last_checked_at) ? ' · stale' : ''}
+                        </div>
+                        {!isDemoData && offering.last_probe_at && typeof offering.last_probe_ok === 'boolean' ? (
+                          <div className="text-[11px] text-zinc-400">
+                            Probe {offering.last_probe_ok ? 'passed' : 'failed'}{' '}
+                            <time dateTime={offering.last_probe_at}>{offering.last_probe_at.slice(0, 16).replace('T', ' ')} UTC</time>
+                          </div>
+                        ) : <div className="text-[11px] text-zinc-400">No current probe evidence</div>}
                       </div>
                     </td>
                     <td className="px-4 py-3">
-                      {offering.trains_on_data ? (
+                      {privacyVaries ? (
+                        <Link className="text-xs text-emerald-300 underline" href={`/providers/${offering.provider_slug}`}>
+                          Check model and routing terms
+                        </Link>
+                      ) : offering.trains_on_data ? (
                         <span className="inline-flex items-center gap-1 rounded bg-rose-500/15 px-2 py-0.5 font-mono text-[11px] text-rose-300">
                           <ShieldAlert className="h-3 w-3" /> Trains on data
                         </span>

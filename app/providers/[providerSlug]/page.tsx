@@ -1,17 +1,28 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, ExternalLink, ShieldAlert, ShieldCheck } from 'lucide-react';
-import { CopyButton } from '@/components/CopyButton';
-import { ScoreBar } from '@/components/ScoreBar';
+import { ArrowLeft, ExternalLink, ShieldAlert } from 'lucide-react';
+import { JsonLd } from '@/components/JsonLd';
 import { SnippetPanel } from '@/components/SnippetPanel';
 import { getProviderPageData } from '@/lib/data/queries';
-import { formatContextWindow } from '@/lib/format';
 import { sortProviderOfferings } from '@/lib/providers/limits';
 import { getProvidersConfig } from '@/lib/providers/types';
+import { pageMetadata } from '@/lib/seo';
+import { getProviderObservations } from '@/lib/seo-providers';
+import { getSiteUrl } from '@/lib/site';
 import type { ProviderSlug } from '@/lib/supabase/types';
+import { CatalogObservation } from '../ObservationTime';
+import { GroqNotes, KiloNotes, OpenCodeNotes, OpenRouterNotes } from './ProviderAccessNotes';
+import { ProviderModelTable } from './ProviderModelTable';
 
-export const revalidate = 21600;
+export const revalidate = 3600;
+
+const notes: Partial<Record<ProviderSlug, () => React.JSX.Element>> = {
+  groq: GroqNotes,
+  kilo: KiloNotes,
+  opencode: OpenCodeNotes,
+  openrouter: OpenRouterNotes,
+};
 
 export function generateStaticParams() {
   const slugs = Object.keys(getProvidersConfig()) as ProviderSlug[];
@@ -25,13 +36,11 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { providerSlug } = await params;
   const configMap = getProvidersConfig();
-  if (!(providerSlug in configMap)) return {};
+  if (!Object.hasOwn(configMap, providerSlug)) return {};
   const cfg = configMap[providerSlug as ProviderSlug];
-
-  return {
-    title: `${cfg.display_name} Free Models, Rate Limits & Benchmarks`,
-    description: `All live free-tier LLMs on ${cfg.display_name} (${cfg.rpm_limit}, ${cfg.rpd_limit}), ranked by Epoch AI, LiveBench, and BFCL.`,
-  };
+  const title = `${cfg.display_name} Free Models, Rate Limits & Benchmarks`;
+  const description = `Find ${cfg.display_name} free model IDs, access and rate-limit details, coding benchmarks and dated FreeBench observations.`;
+  return pageMetadata(`/providers/${providerSlug}`, title, description);
 }
 
 export default async function ProviderPage({
@@ -41,33 +50,44 @@ export default async function ProviderPage({
 }) {
   const { providerSlug } = await params;
   const configMap = getProvidersConfig();
-  if (!(providerSlug in configMap)) notFound();
+  if (!Object.hasOwn(configMap, providerSlug)) notFound();
 
   const slug = providerSlug as ProviderSlug;
   const cfg = configMap[slug];
-  const { models } = await getProviderPageData(slug);
+  const { models, isDemoData } = await getProviderPageData(slug);
+  const observation = getProviderObservations(models).get(slug);
+  const AccessNotes = notes[slug];
+  const providerDirectory = `${getSiteUrl()}/providers`;
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
+      <JsonLd data={{
+        '@context': 'https://schema.org',
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Free API providers', item: providerDirectory },
+          { '@type': 'ListItem', position: 2, name: cfg.display_name, item: `${providerDirectory}/${slug}` },
+        ],
+      }} />
       <Link
-        href="/"
+        href="/providers"
         className="inline-flex items-center gap-1.5 text-xs text-zinc-400 hover:text-zinc-100"
       >
         <ArrowLeft className="h-3.5 w-3.5" />
-        <span>Back to Leaderboard</span>
+        <span>Free API providers</span>
       </Link>
 
       <section className="flex flex-col justify-between gap-4 rounded-xl border border-zinc-800 bg-zinc-900/50 p-6 sm:flex-row sm:items-center">
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 data-journey-entity={slug} className="text-2xl font-bold text-zinc-50">{cfg.display_name} Free Tier</h1>
+            <h1 data-journey-entity={slug} className="text-2xl font-bold text-zinc-50">{cfg.display_name} Free Models and Rate Limits</h1>
             {cfg.tier_type === 'trial_credit' ? (
               <span className="rounded border border-dashed border-amber-500/50 bg-amber-500/15 px-2 py-0.5 font-mono text-xs text-amber-200">
                 One-Time Credit
               </span>
             ) : (
               <span className="rounded bg-emerald-500/15 px-2 py-0.5 font-mono text-xs text-emerald-300">
-                Always Free
+                {slug === 'opencode' ? 'Limited-Time Free Listings' : 'Recurring Free Tier'}
               </span>
             )}
             {cfg.access_mode === 'harness_only' ? (
@@ -79,26 +99,26 @@ export default async function ProviderPage({
                 Direct API Endpoint
               </span>
             )}
-            {cfg.trains_on_data ? (
+            {!AccessNotes && cfg.trains_on_data ? (
               <span className="inline-flex items-center gap-1 rounded bg-rose-500/15 px-2 py-0.5 font-mono text-xs text-rose-300">
                 <ShieldAlert className="h-3.5 w-3.5" /> May train on free prompts
               </span>
-            ) : (
-              <span className="inline-flex items-center gap-1 rounded bg-emerald-500/15 px-2 py-0.5 font-mono text-xs text-emerald-300">
-                <ShieldCheck className="h-3.5 w-3.5" /> Zero data training
-              </span>
-            )}
+            ) : null}
           </div>
-          <p className="font-mono text-xs text-zinc-400">
-            Limits: <span className="text-zinc-200">{cfg.rpm_limit}</span> ·{' '}
-            <span className="text-zinc-200">{cfg.rpd_limit}</span> · No credit card required
-          </p>
-          {cfg.tier_note ? (
+          {!AccessNotes ? <p className="font-mono text-xs text-zinc-400">
+            Reference limits <span className="text-zinc-200">{cfg.rpm_limit}</span> ·{' '}
+            <span className="text-zinc-200">{cfg.rpd_limit}</span> · {cfg.requires_credit_card ? 'Credit card required' : 'No credit card required'}
+          </p> : null}
+          {!AccessNotes && cfg.tier_note ? (
             <p className="text-xs text-zinc-300">{cfg.tier_note}</p>
           ) : null}
-          {cfg.privacy_note ? (
+          {!AccessNotes && cfg.privacy_note ? (
             <p className="text-xs text-zinc-400">{cfg.privacy_note}</p>
           ) : null}
+          <p className="text-xs text-zinc-300">
+            {isDemoData ? 'Historical snapshot · ' : ''}Latest catalog sighting{' '}
+            <CatalogObservation timestamp={observation?.lastObservedAt} isDemoData={isDemoData} />
+          </p>
         </div>
 
         <div className="flex shrink-0 flex-wrap gap-2">
@@ -108,7 +128,7 @@ export default async function ProviderPage({
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1.5 rounded-md bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-zinc-950 hover:bg-emerald-400"
           >
-            <span>Get Free API Key</span>
+            <span>{cfg.access_mode === 'harness_only' ? 'Open Provider' : 'Provider Access'}</span>
             <ExternalLink className="h-3.5 w-3.5" />
           </a>
           {cfg.upgrade_url ? (
@@ -125,59 +145,11 @@ export default async function ProviderPage({
         </div>
       </section>
 
-      <section className="overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-900/40">
-        <table className="w-full min-w-[740px] border-collapse text-left">
-          <thead>
-            <tr className="border-b border-zinc-800 bg-zinc-950/70 font-mono text-[11px] uppercase tracking-wider text-zinc-400">
-              <th className="px-4 py-3">#</th>
-              <th className="px-4 py-3">Canonical Model</th>
-              <th className="px-4 py-3">Provider Model ID</th>
-              <th className="px-4 py-3">Composite</th>
-              <th className="px-4 py-3">Agentic</th>
-              <th className="px-4 py-3">Context</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-zinc-800/70">
-            {models.map((model, idx) => {
-              const offering = model.providers.find((p) => p.provider_slug === slug);
-              return (
-                <tr key={model.canonical_id} className="hover:bg-zinc-900/80">
-                  <td className="px-4 py-3 font-mono text-xs text-zinc-500">{idx + 1}</td>
-                  <td className="px-4 py-3">
-                    <Link
-                      href={`/models/${encodeURIComponent(model.canonical_id)}`}
-                      className="text-sm font-semibold text-zinc-100 hover:text-emerald-400"
-                    >
-                      {model.display_name}
-                    </Link>
-                  </td>
-                  <td className="px-4 py-3 font-mono text-xs text-zinc-300">
-                    {offering ? (
-                      <div className="flex items-center gap-2">
-                        <span>{offering.provider_model_id}</span>
-                        <CopyButton text={offering.provider_model_id} />
-                      </div>
-                    ) : (
-                      '—'
-                    )}
-                  </td>
-                  <td className="px-4 py-3">
-                    <ScoreBar value={model.freebench_score} accent="emerald" />
-                  </td>
-                  <td className="px-4 py-3">
-                    <ScoreBar value={model.agentic_coding_score} accent="cyan" />
-                  </td>
-                  <td className="px-4 py-3 font-mono text-xs text-zinc-300">
-                    {formatContextWindow(offering?.context_window ?? model.context_window)}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </section>
+      {AccessNotes ? <AccessNotes /> : null}
 
-      {models[0] ? (
+      <ProviderModelTable models={models} slug={slug} isDemoData={isDemoData} />
+
+      {models[0] && slug !== 'opencode' && slug !== 'kilo' ? (
         <section className="space-y-2">
           <h2 className="text-base font-semibold text-zinc-100">
             Quick-Start Snippet ({models[0].display_name})
@@ -188,6 +160,12 @@ export default async function ProviderPage({
           />
         </section>
       ) : null}
+      <nav aria-label="Related API resources" className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
+        <Link href="/best/coding" className="text-emerald-300 hover:underline">Free coding model rankings</Link>
+        <Link href="/guides/opencode" className="text-emerald-300 hover:underline">OpenCode setup</Link>
+        <Link href="/guides/hermes" className="text-emerald-300 hover:underline">Hermes Agent setup</Link>
+        <Link href="/guides/kilo" className="text-emerald-300 hover:underline">Kilo setup</Link>
+      </nav>
     </div>
   );
 }

@@ -1,21 +1,23 @@
 import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/seo';
 import Link from 'next/link';
 import { Rss } from 'lucide-react';
 import { ChangelogClient } from '@/components/changelog/ChangelogClient';
-import { getChangelogEvents } from '@/lib/data/queries';
+import { getChangelogEvents, getLeaderboardData } from '@/lib/data/queries';
 import { getProvidersConfig } from '@/lib/providers/types';
 
 export const revalidate = 21600;
 
 const providerCount = Object.keys(getProvidersConfig()).length;
 
-export const metadata: Metadata = {
-  title: 'Free LLM Changelog — Newly Added, Quota Changes & Dropped Free Models',
-  description: `Automated changelog tracking every model added to, quota-updated, or dropped from ${providerCount} free-tier LLM API providers, plus #1 leaderboard takeovers.`,
-};
+export const metadata: Metadata = pageMetadata(
+  '/changelog',
+  'Free LLM Changelog — Newly Added, Quota Changes & Dropped Free Models',
+  `Automated changelog tracking every model added to, quota-updated, or dropped from ${providerCount} free-tier LLM API providers, plus #1 leaderboard takeovers.`,
+);
 
 export default async function ChangelogPage() {
-  const { events } = await getChangelogEvents();
+  const [{ events }, { models }] = await Promise.all([getChangelogEvents(), getLeaderboardData()]);
 
   return (
     <div className="space-y-6">
@@ -39,7 +41,7 @@ export default async function ChangelogPage() {
         </Link>
       </section>
 
-      <ChangelogClient events={events} />
+      <ChangelogClient events={events} modelIds={models.map((model) => model.canonical_id)} />
     </div>
   );
 }

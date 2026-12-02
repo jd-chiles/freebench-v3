@@ -3,6 +3,7 @@ import { getProvidersConfig } from '@/lib/providers/types';
 import { endEvalGeneration, initLangfuseTracing, startEvalGeneration } from './langfuse';
 import type { ProviderSlug } from '@/lib/supabase/types';
 import {
+  EVAL_DEADLINE_MESSAGE,
   EVAL_PILLAR_WEIGHTS,
   FB_EVAL_SUITE_VERSION,
   type AnchorPoint,
@@ -276,6 +277,16 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+class EvalDeadlineError extends Error {
+  constructor() {
+    super(EVAL_DEADLINE_MESSAGE);
+  }
+}
+
+function remainingEvalMs(deadlineAt?: number): number {
+  return deadlineAt === undefined ? Infinity : Math.max(0, deadlineAt - Date.now());
+}
+
 /**
  * Computes wait duration before retrying an HTTP 429/503 response, preferring
  * `Retry-After` or `"try again in"` hints and falling back to exponential backoff.
@@ -313,7 +324,8 @@ export async function callModelMessages(
   maxTokens: number,
   env: Record<string, string | undefined> = process.env,
   timeoutMs: number = 120_000,
-  traceMetadata: Record<string, string | number> = {}
+  traceMetadata: Record<string, string | number> = {},
+  deadlineAt?: number,
 ): Promise<{ text: string; latencyMs: number }> {
   const req = buildCompletionRequest(target, messages, maxTokens, env);
   initLangfuseTracing(env);
@@ -325,17 +337,18 @@ export async function callModelMessages(
 
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const timer = setTimeout(() => controller.abort(), Math.min(timeoutMs, remainingEvalMs(deadlineAt)));
     const startedAt = Date.now();
 
     try {
+      if (remainingEvalMs(deadlineAt) === 0) throw new EvalDeadlineError();
       const res = await fetch(req.url, { ...req.init, signal: controller.signal });
       const latencyMs = Date.now() - startedAt;
 
       if ((res.status === 429 || res.status === 503) && attempt < 4) {
         const bodyText = await res.text().catch(() => '');
         const waitMs = parseRetryAfterMs(res.headers, bodyText, attempt);
-        await sleep(waitMs);
+        await sleep(Math.min(waitMs, remainingEvalMs(deadlineAt)));
         continue;
       }
 
@@ -345,6 +358,7 @@ export async function callModelMessages(
       }
 
       const json = (await res.json()) as unknown;
+      if (remainingEvalMs(deadlineAt) === 0) throw new EvalDeadlineError();
       const text = req.extractText(json);
       const data = json as {
         usage?: { prompt_tokens?: number; completion_tokens?: number };
@@ -357,12 +371,13 @@ export async function callModelMessages(
       });
       return { text, latencyMs };
     } catch (error) {
-      const message = error instanceof Error ? error.message : '';
+      const failure = remainingEvalMs(deadlineAt) === 0 ? new EvalDeadlineError() : error;
+      const message = failure instanceof Error ? failure.message : '';
       const status = message.match(/\bHTTP\s+(\d{3})\b/i)?.[1];
       endEvalGeneration(generation, {
         error: status ? `Provider request failed (HTTP ${status})` : 'Provider request failed',
       });
-      throw error;
+      throw failure;
     } finally {
       clearTimeout(timer);
     }
@@ -382,7 +397,8 @@ export async function callModelForEval(
   maxTokens: number,
   env: Record<string, string | undefined> = process.env,
   timeoutMs: number = 120_000,
-  traceMetadata: Record<string, string | number> = {}
+  traceMetadata: Record<string, string | number> = {},
+  deadlineAt?: number,
 ): Promise<{ text: string; latencyMs: number }> {
   return callModelMessages(
     target,
@@ -393,7 +409,8 @@ export async function callModelForEval(
     maxTokens,
     env,
     timeoutMs,
-    traceMetadata
+    traceMetadata,
+    deadlineAt,
   );
 }
 
@@ -436,6 +453,7 @@ export async function evaluateModel(
   const timeoutMs = options.timeoutMs ?? 120_000;
   const evalStartedAt = Date.now();
   const maxDurationMs = options.maxDurationMs;
+  const deadlineAt = maxDurationMs && maxDurationMs > 0 ? evalStartedAt + maxDurationMs : undefined;
   const promptResults: PromptRunResult[] = [];
   const latencies: number[] = [];
   let consecutiveErrors = 0;
@@ -443,15 +461,15 @@ export async function evaluateModel(
   let abortReason: string | undefined;
 
   for (let i = 0; i < suite.length; i += 1) {
-    if (maxDurationMs && maxDurationMs > 0 && Date.now() - evalStartedAt >= maxDurationMs) {
+    if (i > 0 && delayMs > 0 && remainingEvalMs(deadlineAt) > 0) {
+      await sleep(Math.min(delayMs, remainingEvalMs(deadlineAt)));
+    }
+    if (remainingEvalMs(deadlineAt) === 0) {
       aborted = true;
-      abortReason = 'Per-model time budget exceeded';
+      abortReason = EVAL_DEADLINE_MESSAGE;
       break;
     }
     const prompt = suite[i]!;
-    if (i > 0 && delayMs > 0) {
-      await sleep(delayMs);
-    }
 
     try {
       let graded;
@@ -459,8 +477,8 @@ export async function evaluateModel(
       if (prompt.runMultiTurn) {
         let turnIndex = 0;
         const callTurn: EvalTurnCaller = async (messages, maxTokens) => {
-          if (turnIndex > 0 && delayMs > 0) {
-            await sleep(delayMs);
+          if (turnIndex > 0 && delayMs > 0 && remainingEvalMs(deadlineAt) > 0) {
+            await sleep(Math.min(delayMs, remainingEvalMs(deadlineAt)));
           }
           const currentTurn = turnIndex + 1;
           turnIndex += 1;
@@ -471,7 +489,7 @@ export async function evaluateModel(
             promptId: prompt.id,
             pillar: prompt.pillar,
             turn: currentTurn,
-          });
+          }, deadlineAt);
         };
         const multiRes = await prompt.runMultiTurn(callTurn);
         graded = multiRes.grade;
@@ -490,7 +508,8 @@ export async function evaluateModel(
             seedTag: options.seedTag,
             promptId: prompt.id,
             pillar: prompt.pillar,
-          }
+          },
+          deadlineAt,
         );
         latencyMs = res.latencyMs;
         graded = await prompt.grade(res.text);
@@ -534,7 +553,7 @@ export async function evaluateModel(
       });
 
       const isFatalHttp = /\bHTTP\s+(401|402|403|404)\b/i.test(errMsg);
-      if (isFatalHttp || consecutiveErrors >= 2) {
+      if (error instanceof EvalDeadlineError || isFatalHttp || consecutiveErrors >= 2) {
         aborted = true;
         abortReason = errMsg;
         break;

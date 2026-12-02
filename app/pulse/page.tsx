@@ -1,22 +1,26 @@
 import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/seo';
 import Link from 'next/link';
 import { Rss } from 'lucide-react';
 import { PulseClient } from '@/components/pulse/PulseClient';
-import { getPulsePageData, getXWatchlist } from '@/lib/data/queries';
+import { getLeaderboardData, getPulsePageData, getXWatchlist } from '@/lib/data/queries';
+import { pulseDestination } from '@/lib/site';
 
 export const revalidate = 21600;
 
-export const metadata: Metadata = {
-  title: 'Model Pulse & KOL Radar — Live Free LLM & Agent Updates',
-  description:
-    'Zero-cost live radar combining FreeBench model availability events, OpenCode/Hermes/Freebuff releases, Bluesky KOL posts, and Hugging Face trending drops.',
-};
+export const metadata: Metadata = pageMetadata(
+  '/pulse',
+  'Model Pulse & KOL Radar — Live Free LLM & Agent Updates',
+  'Zero-cost live radar combining FreeBench model availability events, OpenCode/Hermes/Freebuff releases, Bluesky KOL posts, and Hugging Face trending drops.',
+);
 
 export default async function PulsePage() {
-  const [{ items }, { watchlist, xListUrl }] = await Promise.all([
+  const [{ items }, { watchlist, xListUrl }, { models }] = await Promise.all([
     getPulsePageData(),
     Promise.resolve(getXWatchlist()),
+    getLeaderboardData(),
   ]);
+  const modelIds = new Set(models.map((model) => model.canonical_id));
 
   return (
     <div className="space-y-6">
@@ -40,7 +44,7 @@ export default async function PulsePage() {
         </Link>
       </section>
 
-      <PulseClient items={items} watchlist={watchlist} xListUrl={xListUrl} />
+      <PulseClient items={items.map((item) => ({ ...item, destination: pulseDestination(item.url, modelIds) }))} watchlist={watchlist} xListUrl={xListUrl} />
     </div>
   );
 }

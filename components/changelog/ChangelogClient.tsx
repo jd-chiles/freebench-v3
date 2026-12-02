@@ -16,6 +16,7 @@ import type { AvailabilityEventRecord } from '@/lib/supabase/types';
 
 interface ChangelogClientProps {
   events: AvailabilityEventRecord[];
+  modelIds: string[];
 }
 
 type EventFilterTab = 'all' | 'drops_quota' | 'model_added' | 'new_leader';
@@ -31,10 +32,11 @@ const TABS: ReadonlyArray<{ id: EventFilterTab; label: string }> = [
  * Interactive changelog viewer supporting Drops/Quota filtering, Pinned Stack filtering,
  * and tailored RSS alert feed generation.
  */
-export function ChangelogClient({ events }: ChangelogClientProps) {
+export function ChangelogClient({ events, modelIds }: ChangelogClientProps) {
   const [tab, setTab] = useState<EventFilterTab>('all');
   const [pinnedOnly, setPinnedOnly] = useState(false);
   const [pinnedStack, setPinnedStack] = useState<PinnedStackItem[]>([]);
+  const availableModelIds = useMemo(() => new Set(modelIds), [modelIds]);
 
   useEffect(() => {
     setPinnedStack(loadMyStack());
@@ -156,6 +158,7 @@ export function ChangelogClient({ events }: ChangelogClientProps) {
             return (
               <article
                 key={evt.id}
+                id={`event-${evt.id}`}
                 className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-4"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -181,12 +184,12 @@ export function ChangelogClient({ events }: ChangelogClientProps) {
                 </div>
 
                 <h2 className="mt-2 text-sm font-semibold text-zinc-100">
-                  <Link
+                  {availableModelIds.has(evt.canonical_id) ? <Link
                     href={`/models/${encodeURIComponent(evt.canonical_id)}`}
                     className="hover:text-emerald-400"
                   >
                     {evt.headline}
-                  </Link>
+                  </Link> : evt.headline}
                 </h2>
 
                 <p className="mt-1 text-xs text-zinc-400">{evt.summary_md.replace(/[*`]/g, '')}</p>

@@ -9,16 +9,23 @@ export const revalidate = 21600;
 
 export async function GET() {
   const siteUrl = getSiteUrl();
-  const { models, latestSync } = await getLeaderboardData();
+  const { models, latestSync, isDemoData } = await getLeaderboardData();
   const providersConfig = getProvidersConfig();
   const providerCount = Object.keys(providersConfig).length;
 
   const lines: string[] = [
     `# FreeBench ${APP_VERSION_TAG}`,
-    `> Live leaderboard pairing verified free-tier LLM API availability across ${providerCount} providers with Epoch AI ECI, LiveBench, BFCL, Aider Polyglot, and SWE-bench Verified benchmarks.`,
+    '> Free-tier AI model listings, documented quotas, independent benchmarks, and separately labeled endpoint observations.',
     '',
-    `Last synced: ${latestSync?.completed_at ?? latestSync?.started_at ?? 'snapshot'}`,
+    `Catalog source: ${isDemoData ? 'bundled seed snapshot' : 'provider sync'}`,
+    `Last sync record: ${latestSync?.completed_at ?? latestSync?.started_at ?? 'unavailable'} (${latestSync?.status ?? 'unknown'})`,
     `Full Leaderboard: ${siteUrl}/`,
+    `Model catalog: ${siteUrl}/models`,
+    `Compare AI API providers: ${siteUrl}/providers`,
+    `Developer setup guides: ${siteUrl}/guides`,
+    `Benchmark evidence and methodology: ${siteUrl}/benchmarks`,
+    `Availability research: ${siteUrl}/research/free-llm-availability`,
+    `Availability dataset (JSON): ${siteUrl}/api/v1/research/availability`,
     `Fallback Stack Builder: ${siteUrl}/stack`,
     `JSON Models API (filterable): ${siteUrl}/api/v1/models?task=agentic-coding&always_free=1&zero_training=1`,
     `Agent Router API: ${siteUrl}/api/v1/route?task=agentic-coding&always_free=1&zero_training=1`,
@@ -28,7 +35,7 @@ export async function GET() {
     '- CLI route check: `npx freebench route agentic-coding --always-free --json`',
     '- Local stdio MCP server: `npx freebench-mcp` (tools: `get_best_free_model`, `get_free_fallback_stack`)',
     '',
-    '## Current #1 Free LLMs By Task',
+    '## Top Listed Free-Tier Models By Task',
   ];
 
   for (const task of TASK_DEFINITIONS) {

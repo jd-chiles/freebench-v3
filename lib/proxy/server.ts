@@ -5,6 +5,7 @@ import {
   pipeOpenAiStreamAsAnthropicSse,
 } from '@/lib/proxy/anthropic';
 import {
+  buildGen2CascadePlan,
   buildProxyRouteChain,
   CooldownTracker,
   VIRTUAL_MODEL_TASKS,
@@ -12,6 +13,12 @@ import {
 } from '@/lib/proxy/cooldown';
 import { renderProxyDashboardHtml } from '@/lib/proxy/dashboard';
 import { buildUpstreamChatRequest } from '@/lib/proxy/upstream';
+import type {
+  CascadePlan,
+  CascadeStrategy,
+  ReliabilityPolicy,
+  ScoredCandidate,
+} from '@/lib/router';
 import type { LeaderboardModel, ProviderSlug } from '@/lib/supabase/types';
 import { APP_VERSION } from '@/lib/version';
 
@@ -20,6 +27,8 @@ export interface ProxyServerOptions {
   catalogSource: string;
   configuredProviders: ProviderSlug[];
   defaultTask?: string;
+  defaultStrategy?: CascadeStrategy;
+  reliabilityPolicy?: Partial<ReliabilityPolicy>;
   alwaysFreeOnly?: boolean;
   zeroTrainingOnly?: boolean;
   toolsOnly?: boolean;
@@ -42,21 +51,31 @@ export interface ProxyRequestEvent {
   timestamp: string;
   protocol: 'openai' | 'anthropic';
   requestedModel: string;
+  detectedTask: string;
+  complexity: string;
+  strategy: string;
   provider: string | null;
   model: string | null;
+  score: number | null;
+  prunedCount: number;
   status: number;
   failovers: number;
   latencyMs: number;
 }
 
 export interface ProxyServerStats {
+  routerVersion: 2;
   totalRequests: number;
   succeededRequests: number;
   failedRequests: number;
   failovers: number;
+  hedgedWins: number;
+  verifyCascades: number;
+  totalPrunedCandidates: number;
   promptTokens: number;
   completionTokens: number;
   estimatedSavedUsd: number;
+  taskDistribution: Record<string, number>;
   recentEvents: ProxyRequestEvent[];
   startedAt: string;
 }
@@ -76,7 +95,8 @@ const DEFAULT_REPORT_429_URL = 'https://www.freebench.org/api/v1/report-429';
 const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-api-key, anthropic-version',
+  'Access-Control-Allow-Headers':
+    'Content-Type, Authorization, x-api-key, anthropic-version, x-freebench-strategy',
 };
 
 function sendJson(
@@ -117,9 +137,46 @@ async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknow
   return parsed as Record<string, unknown>;
 }
 
+function parseHeaderStrategy(req: IncomingMessage): CascadeStrategy | undefined {
+  const raw = req.headers['x-freebench-strategy'];
+  const val = Array.isArray(raw) ? raw[0] : raw;
+  if (!val) return undefined;
+  const trimmed = val.trim();
+  if (
+    trimmed === 'adaptive' ||
+    trimmed === 'speed-quota-saver' ||
+    trimmed === 'diverse-failover' ||
+    trimmed === 'frontier-escalation' ||
+    trimmed === 'hedged-fast' ||
+    trimmed === 'verify-cascade'
+  ) {
+    return trimmed;
+  }
+  return undefined;
+}
+
+interface UpstreamAttemptSuccess {
+  ok: true;
+  candidate: ScoredCandidate;
+  response: Response;
+  ttftMs: number;
+  hopIndex: number;
+}
+
+interface UpstreamAttemptError {
+  ok: false;
+  provider: string;
+  model: string;
+  status: number;
+  detail: string;
+}
+
 /**
- * Creates an OpenAI-compatible local HTTP failover proxy server backed by FreeBench rankings
- * and automatic HTTP 429/5xx cooldown rotation.
+ * Creates the FreeBench Gen 2 Dynamic Auto Router Proxy Server:
+ *  - Zero-latency prompt & capability analysis on every request
+ *  - Hard dead-model pruning (<1% working models are quarantined and never called)
+ *  - Multi-factor real-time scoring (quality, reliability, speed, quota headroom, context fit)
+ *  - Rebuilt provider- and family-diverse cascades (adaptive, hedged-fast, verify-cascade)
  */
 export function createFreeBenchProxyServer(
   options: ProxyServerOptions
@@ -130,27 +187,33 @@ export function createFreeBenchProxyServer(
   const port = options.port ?? 4141;
   const defaultTask = options.defaultTask ?? 'agentic-coding';
   const maxFailovers = Math.max(1, options.maxFailovers ?? 6);
-  const requestTimeoutMs = Math.max(1000, options.requestTimeoutMs ?? 45_000);
+  const maxRequestTimeoutMs = Math.max(2_000, options.requestTimeoutMs ?? 45_000);
   const refreshIntervalMs = options.refreshIntervalMs ?? 15 * 60_000;
   const env = options.env ?? process.env;
   const fetchFn = options.fetchFn ?? fetch;
-  const cooldowns = new CooldownTracker(options.now);
+  const nowFn = options.now ?? Date.now;
+  const cooldowns = new CooldownTracker(nowFn, options.reliabilityPolicy);
 
   const stats: ProxyServerStats = {
+    routerVersion: 2,
     totalRequests: 0,
     succeededRequests: 0,
     failedRequests: 0,
     failovers: 0,
+    hedgedWins: 0,
+    verifyCascades: 0,
+    totalPrunedCandidates: 0,
     promptTokens: 0,
     completionTokens: 0,
     estimatedSavedUsd: 0,
+    taskDistribution: {},
     recentEvents: [],
     startedAt: new Date().toISOString(),
   };
 
   const lastReported429 = new Map<string, number>();
   const report429Url = options.report429Url ?? DEFAULT_REPORT_429_URL;
-  const nowFn = options.now ?? Date.now;
+  let refreshTimer: NodeJS.Timeout | null = null;
 
   function recordUsage(promptTokens: number, completionTokens: number): void {
     const safePrompt = Number.isFinite(promptTokens) && promptTokens > 0 ? promptTokens : 0;
@@ -158,7 +221,6 @@ export function createFreeBenchProxyServer(
       Number.isFinite(completionTokens) && completionTokens > 0 ? completionTokens : 0;
     stats.promptTokens += safePrompt;
     stats.completionTokens += safeCompletion;
-    // Baseline reference pricing: $2.50 / 1M input tokens + $10.00 / 1M output tokens
     stats.estimatedSavedUsd +=
       (safePrompt / 1_000_000) * 2.5 + (safeCompletion / 1_000_000) * 10.0;
   }
@@ -193,6 +255,7 @@ export function createFreeBenchProxyServer(
       {
         requestedModel,
         defaultTask,
+        strategy: options.defaultStrategy,
         configuredProviders: options.configuredProviders,
         alwaysFreeOnly: options.alwaysFreeOnly,
         zeroTrainingOnly: options.zeroTrainingOnly,
@@ -203,216 +266,502 @@ export function createFreeBenchProxyServer(
     );
   }
 
-  async function executeFailover(
+  async function callCandidate(
+    candidate: ScoredCandidate,
+    openAiBody: Record<string, unknown>,
+    hopIndex: number,
+    externalAbort?: AbortSignal
+  ): Promise<UpstreamAttemptSuccess | UpstreamAttemptError> {
+    const hopTimeout = Math.min(maxRequestTimeoutMs, candidate.hopTimeoutMs);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), hopTimeout);
+    const onExternalAbort = () => controller.abort();
+    externalAbort?.addEventListener('abort', onExternalAbort, { once: true });
+
+    const callStartedMs = nowFn();
+    try {
+      const upstream = buildUpstreamChatRequest(candidate.offering, openAiBody, env);
+      const upstreamRes = await fetchFn(upstream.url, {
+        method: 'POST',
+        headers: upstream.headers,
+        body: upstream.body,
+        signal: controller.signal,
+      });
+
+      const ttftMs = Math.max(1, nowFn() - callStartedMs);
+
+      if (!upstreamRes.ok) {
+        const errText = (await upstreamRes.text().catch(() => ''))
+          .slice(0, 240)
+          .replace(/\s+/g, ' ')
+          .trim();
+        const failure = cooldowns.engine.recordFailure(
+          candidate.offering.provider_slug,
+          candidate.offering.provider_model_id,
+          upstreamRes.status,
+          upstreamRes.headers.get('retry-after'),
+          errText
+        );
+        if (upstreamRes.status === 429) {
+          maybeReport429(
+            candidate.offering.provider_slug,
+            candidate.offering.provider_model_id
+          );
+        }
+        options.onLog?.(
+          `[gen2:failover] ${candidate.offering.provider_slug}:${candidate.offering.provider_model_id} -> HTTP ${upstreamRes.status} [${failure.kind}] (cooldown ${Math.round(failure.cooldownMs / 1000)}s${failure.circuitOpened ? ', circuit OPEN' : ''})`
+        );
+        return {
+          ok: false,
+          provider: candidate.offering.provider_slug,
+          model: candidate.offering.provider_model_id,
+          status: upstreamRes.status,
+          detail: errText || upstreamRes.statusText,
+        };
+      }
+
+      cooldowns.markSuccess(
+        candidate.offering.provider_slug,
+        candidate.offering.provider_model_id,
+        ttftMs
+      );
+
+      return {
+        ok: true,
+        candidate,
+        response: upstreamRes,
+        ttftMs,
+        hopIndex,
+      };
+    } catch (error) {
+      const isAbort = error instanceof Error && error.name === 'AbortError';
+      if (externalAbort?.aborted) {
+        return {
+          ok: false,
+          provider: candidate.offering.provider_slug,
+          model: candidate.offering.provider_model_id,
+          status: 499,
+          detail: 'Cancelled by hedge winner',
+        };
+      }
+      const status = isAbort ? 504 : 503;
+      const message = isAbort
+        ? `Upstream timeout after ${hopTimeout}ms`
+        : error instanceof Error
+          ? error.message
+          : String(error);
+      cooldowns.engine.recordFailure(
+        candidate.offering.provider_slug,
+        candidate.offering.provider_model_id,
+        status,
+        null,
+        message
+      );
+      options.onLog?.(
+        `[gen2:failover] ${candidate.offering.provider_slug}:${candidate.offering.provider_model_id} -> ${message}`
+      );
+      return {
+        ok: false,
+        provider: candidate.offering.provider_slug,
+        model: candidate.offering.provider_model_id,
+        status,
+        detail: message,
+      };
+    } finally {
+      clearTimeout(timer);
+      externalAbort?.removeEventListener('abort', onExternalAbort);
+    }
+  }
+
+  /**
+   * Staggered dual-provider hedged race: starts hop 0 immediately; if it hasn't produced
+   * headers within `hedgeDelayMs`, starts hop 1 in parallel and returns the first 200 OK.
+   */
+  async function executeHedgedPair(
+    primary: ScoredCandidate,
+    secondary: ScoredCandidate,
+    openAiBody: Record<string, unknown>,
+    hedgeDelayMs: number
+  ): Promise<{
+    winner: UpstreamAttemptSuccess | null;
+    attempts: UpstreamAttemptError[];
+    hedgedWin: boolean;
+  }> {
+    const attempts: UpstreamAttemptError[] = [];
+    const primaryAbort = new AbortController();
+    const secondaryAbort = new AbortController();
+
+    const p0 = callCandidate(primary, openAiBody, 0, primaryAbort.signal);
+
+    const earlyResult = await Promise.race([
+      p0.then((r) => ({ tag: 'p0' as const, r })),
+      new Promise<{ tag: 'timer' }>((resolve) =>
+        setTimeout(() => resolve({ tag: 'timer' }), hedgeDelayMs)
+      ),
+    ]);
+
+    if (earlyResult.tag === 'p0') {
+      if (earlyResult.r.ok) {
+        return { winner: earlyResult.r, attempts, hedgedWin: false };
+      }
+      attempts.push(earlyResult.r);
+      const r1 = await callCandidate(secondary, openAiBody, 1);
+      if (r1.ok) {
+        return { winner: r1, attempts, hedgedWin: false };
+      }
+      attempts.push(r1);
+      return { winner: null, attempts, hedgedWin: false };
+    }
+
+    // Primary didn't answer within hedgeDelayMs — launch secondary in parallel
+    const p1 = callCandidate(secondary, openAiBody, 1, secondaryAbort.signal);
+
+    return new Promise((resolve) => {
+      let settled = false;
+      let failures = 0;
+
+      const onResult = (res: UpstreamAttemptSuccess | UpstreamAttemptError, isSecondary: boolean) => {
+        if (settled) {
+          if (res.ok) {
+            void res.response.body?.cancel().catch(() => {});
+          }
+          return;
+        }
+        if (res.ok) {
+          settled = true;
+          if (isSecondary) {
+            primaryAbort.abort();
+          } else {
+            secondaryAbort.abort();
+          }
+          resolve({ winner: res, attempts, hedgedWin: isSecondary });
+          return;
+        }
+        attempts.push(res);
+        failures += 1;
+        if (failures >= 2) {
+          settled = true;
+          resolve({ winner: null, attempts, hedgedWin: false });
+        }
+      };
+
+      void p0.then((r) => onResult(r, false));
+      void p1.then((r) => onResult(r, true));
+    });
+  }
+
+  /**
+   * 2-stage verify-cascade for high-stakes non-streaming requests:
+   * Stage 1 generates an initial draft with a fast cross-family model; Stage 2 asks a
+   * frontier verifier model to critique, fix any errors, and emit the final verified answer.
+   */
+  async function tryVerifyCascade(
+    plan: CascadePlan,
+    openAiBody: Record<string, unknown>
+  ): Promise<UpstreamAttemptSuccess | null> {
+    if (!plan.verifyPair || openAiBody.stream === true) return null;
+
+    const { drafter, verifier } = plan.verifyPair;
+    const draftAttempt = await callCandidate(drafter, { ...openAiBody, stream: false }, 0);
+    if (!draftAttempt.ok) return null;
+
+    let draftText = '';
+    try {
+      const draftJson = (await draftAttempt.response.json()) as {
+        choices?: Array<{ message?: { content?: string } }>;
+      };
+      draftText = draftJson.choices?.[0]?.message?.content?.trim() ?? '';
+    } catch {
+      return null;
+    }
+
+    if (!draftText) return null;
+
+    const origMessages = Array.isArray(openAiBody.messages) ? openAiBody.messages : [];
+    const verifyBody: Record<string, unknown> = {
+      ...openAiBody,
+      stream: false,
+      messages: [
+        ...origMessages,
+        {
+          role: 'assistant',
+          content: draftText,
+        },
+        {
+          role: 'user',
+          content:
+            'Carefully verify the answer above for factual, logical, mathematical, or code bugs. If it is already optimal and bug-free, output a clean final version; otherwise fix every flaw and return the corrected complete answer directly without meta-commentary.',
+        },
+      ],
+    };
+
+    const verifyAttempt = await callCandidate(verifier, verifyBody, 1);
+    if (!verifyAttempt.ok) return null;
+
+    stats.verifyCascades += 1;
+    return verifyAttempt;
+  }
+
+  async function writeSuccessResponse(
     req: IncomingMessage,
     res: ServerResponse,
     params: {
       protocol: 'openai' | 'anthropic';
       requestedModel: string;
       openAiBody: Record<string, unknown>;
+      plan: CascadePlan;
+      winner: UpstreamAttemptSuccess;
+      startedMs: number;
+      failoverCount: number;
     }
   ): Promise<void> {
-    const startedMs = Date.now();
-    const chain = getRoutes(params.requestedModel);
-    if (chain.length === 0) {
+    const { winner, plan, failoverCount } = params;
+    const upstreamRes = winner.response;
+    const contentType =
+      upstreamRes.headers.get('content-type') ??
+      (params.openAiBody.stream === true
+        ? 'text/event-stream; charset=utf-8'
+        : 'application/json');
+
+    const isStreaming =
+      params.openAiBody.stream === true ||
+      contentType.toLowerCase().includes('text/event-stream');
+
+    const routeHeaders: Record<string, string> = {
+      ...CORS_HEADERS,
+      'X-FreeBench-Router-Version': '2',
+      'X-FreeBench-Detected-Task': plan.analysis.task,
+      'X-FreeBench-Complexity': plan.analysis.complexity,
+      'X-FreeBench-Cascade-Strategy': plan.strategy,
+      'X-FreeBench-Score': String(winner.candidate.scores.total),
+      'X-FreeBench-Pruned-Count': String(plan.prunedCount),
+      'X-FreeBench-Provider': winner.candidate.offering.provider_slug,
+      'X-FreeBench-Model': winner.candidate.offering.provider_model_id,
+      'X-FreeBench-Canonical-Id': winner.candidate.canonicalId,
+      'X-FreeBench-Failovers': String(failoverCount),
+    };
+
+    if (params.protocol === 'anthropic') {
+      if (isStreaming && upstreamRes.body) {
+        res.writeHead(200, {
+          'Content-Type': 'text/event-stream; charset=utf-8',
+          'Cache-Control': 'no-cache',
+          ...routeHeaders,
+        });
+        await pipeOpenAiStreamAsAnthropicSse(
+          upstreamRes.body,
+          res,
+          params.requestedModel,
+          (u) => recordUsage(u.promptTokens, u.completionTokens)
+        );
+        res.end();
+      } else {
+        const rawText = await upstreamRes.text();
+        const openAiJson = JSON.parse(rawText) as Record<string, unknown>;
+        const anthropicPayload = openAiToAnthropicResponse(
+          openAiJson,
+          params.requestedModel
+        );
+        const usageObj = openAiJson.usage as
+          | { prompt_tokens?: number; completion_tokens?: number }
+          | undefined;
+        if (usageObj) {
+          recordUsage(usageObj.prompt_tokens ?? 0, usageObj.completion_tokens ?? 0);
+        }
+        sendJson(res, 200, anthropicPayload, routeHeaders);
+      }
+    } else {
+      res.writeHead(200, {
+        'Content-Type': contentType,
+        ...routeHeaders,
+      });
+
+      if (isStreaming && upstreamRes.body) {
+        const reader = upstreamRes.body.getReader();
+        const abortOnClose = () => {
+          void reader.cancel().catch(() => {});
+        };
+        req.on('close', abortOnClose);
+        try {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (value) {
+              res.write(Buffer.from(value));
+            }
+          }
+        } finally {
+          req.off('close', abortOnClose);
+          res.end();
+        }
+      } else {
+        const buf = Buffer.from(await upstreamRes.arrayBuffer());
+        try {
+          const parsed = JSON.parse(buf.toString('utf8')) as {
+            usage?: { prompt_tokens?: number; completion_tokens?: number };
+          };
+          if (parsed.usage) {
+            recordUsage(
+              parsed.usage.prompt_tokens ?? 0,
+              parsed.usage.completion_tokens ?? 0
+            );
+          }
+        } catch {
+          // Non-JSON upstream responses still pass through unmodified.
+        }
+        res.end(buf);
+      }
+    }
+
+    stats.succeededRequests += 1;
+    recordEvent({
+      timestamp: new Date().toISOString(),
+      protocol: params.protocol,
+      requestedModel: params.requestedModel,
+      detectedTask: plan.analysis.task,
+      complexity: plan.analysis.complexity,
+      strategy: plan.strategy,
+      provider: winner.candidate.offering.provider_slug,
+      model: winner.candidate.offering.provider_model_id,
+      score: winner.candidate.scores.total,
+      prunedCount: plan.prunedCount,
+      status: 200,
+      failovers: failoverCount,
+      latencyMs: nowFn() - params.startedMs,
+    });
+    options.onLog?.(
+      `[gen2:200] ${params.requestedModel} (${plan.analysis.task}/${plan.analysis.complexity}/${plan.strategy}) -> ${winner.candidate.offering.provider_slug}:${winner.candidate.offering.provider_model_id} [score=${winner.candidate.scores.total}, pruned=${plan.prunedCount}${failoverCount > 0 ? `, failovers=${failoverCount}` : ''}]`
+    );
+  }
+
+  async function executeGen2Cascade(
+    req: IncomingMessage,
+    res: ServerResponse,
+    params: {
+      protocol: 'openai' | 'anthropic';
+      requestedModel: string;
+      openAiBody: Record<string, unknown>;
+      strategyOverride?: CascadeStrategy;
+    }
+  ): Promise<void> {
+    const startedMs = nowFn();
+    const plan = buildGen2CascadePlan(
+      activeModels,
+      {
+        requestedModel: params.requestedModel,
+        defaultTask,
+        strategy: params.strategyOverride ?? options.defaultStrategy,
+        configuredProviders: options.configuredProviders,
+        alwaysFreeOnly: options.alwaysFreeOnly,
+        zeroTrainingOnly: options.zeroTrainingOnly,
+        toolsOnly: options.toolsOnly,
+        minContext: options.minContext,
+        openAiBody: params.openAiBody,
+        maxCandidates: maxFailovers,
+      },
+      cooldowns
+    );
+
+    stats.totalPrunedCandidates += plan.prunedCount;
+    stats.taskDistribution[plan.analysis.task] =
+      (stats.taskDistribution[plan.analysis.task] ?? 0) + 1;
+
+    if (plan.candidates.length === 0) {
       stats.failedRequests += 1;
       recordEvent({
         timestamp: new Date().toISOString(),
         protocol: params.protocol,
         requestedModel: params.requestedModel,
+        detectedTask: plan.analysis.task,
+        complexity: plan.analysis.complexity,
+        strategy: plan.strategy,
         provider: null,
         model: null,
+        score: null,
+        prunedCount: plan.prunedCount,
         status: 503,
         failovers: 0,
-        latencyMs: Date.now() - startedMs,
+        latencyMs: nowFn() - startedMs,
       });
       sendJson(res, 503, {
         error: {
           message:
-            'No free-tier direct API routes match your configured providers and constraints.',
-          type: 'freebench_no_routes',
+            'No healthy free-tier direct API routes match your prompt requirements and reliability floor.',
+          type: 'freebench_no_healthy_routes',
+          detected_task: plan.analysis.task,
+          required_context: plan.analysis.requiredContextWindow,
+          pruned_dead_or_cooling: plan.prunedCount,
         },
       });
       return;
     }
 
-    const candidates = chain.slice(0, maxFailovers);
-    const attempts: Array<{ provider: string; model: string; status: number; detail: string }> =
-      [];
+    // Strategy A: 2-stage verify-cascade (non-streaming high-stakes requests)
+    if (plan.strategy === 'verify-cascade' && plan.verifyPair && params.openAiBody.stream !== true) {
+      const verified = await tryVerifyCascade(plan, params.openAiBody);
+      if (verified) {
+        await writeSuccessResponse(req, res, {
+          protocol: params.protocol,
+          requestedModel: params.requestedModel,
+          openAiBody: params.openAiBody,
+          plan,
+          winner: verified,
+          startedMs,
+          failoverCount: 0,
+        });
+        return;
+      }
+    }
 
-    for (let idx = 0; idx < candidates.length; idx += 1) {
+    const attempts: UpstreamAttemptError[] = [];
+    let startIdx = 0;
+
+    // Strategy B: Staggered dual-provider hedged race on top 2 diverse candidates
+    if (plan.strategy === 'hedged-fast' && plan.candidates.length >= 2 && plan.hedgeDelayMs) {
+      const hedged = await executeHedgedPair(
+        plan.candidates[0]!,
+        plan.candidates[1]!,
+        params.openAiBody,
+        plan.hedgeDelayMs
+      );
+      attempts.push(...hedged.attempts);
+      if (hedged.winner) {
+        if (hedged.hedgedWin) stats.hedgedWins += 1;
+        await writeSuccessResponse(req, res, {
+          protocol: params.protocol,
+          requestedModel: params.requestedModel,
+          openAiBody: params.openAiBody,
+          plan,
+          winner: hedged.winner,
+          startedMs,
+          failoverCount: hedged.attempts.length,
+        });
+        return;
+      }
+      startIdx = 2;
+      stats.failovers += hedged.attempts.length;
+    }
+
+    // Sequential diverse cascade failover across remaining healthy candidates
+    const candidates = plan.candidates.slice(0, maxFailovers);
+    for (let idx = startIdx; idx < candidates.length; idx += 1) {
       const candidate = candidates[idx]!;
       if (idx > 0) stats.failovers += 1;
 
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), requestTimeoutMs);
-
-      try {
-        const upstream = buildUpstreamChatRequest(candidate.offering, params.openAiBody, env);
-        const upstreamRes = await fetchFn(upstream.url, {
-          method: 'POST',
-          headers: upstream.headers,
-          body: upstream.body,
-          signal: controller.signal,
-        });
-
-        if (!upstreamRes.ok) {
-          const errText = (await upstreamRes.text().catch(() => ''))
-            .slice(0, 240)
-            .replace(/\s+/g, ' ')
-            .trim();
-          const cooldownMs = cooldowns.markFailure(
-            candidate.offering.provider_slug,
-            candidate.offering.provider_model_id,
-            upstreamRes.status,
-            upstreamRes.headers.get('retry-after'),
-            errText
-          );
-          if (upstreamRes.status === 429) {
-            maybeReport429(
-              candidate.offering.provider_slug,
-              candidate.offering.provider_model_id
-            );
-          }
-          attempts.push({
-            provider: candidate.offering.provider_slug,
-            model: candidate.offering.provider_model_id,
-            status: upstreamRes.status,
-            detail: errText || upstreamRes.statusText,
-          });
-          options.onLog?.(
-            `[failover] ${candidate.offering.provider_slug}:${candidate.offering.provider_model_id} -> HTTP ${upstreamRes.status} (cooldown ${Math.round(cooldownMs / 1000)}s)`
-          );
-          continue;
-        }
-
-        const contentType =
-          upstreamRes.headers.get('content-type') ??
-          (params.openAiBody.stream === true
-            ? 'text/event-stream; charset=utf-8'
-            : 'application/json');
-
-        const isStreaming =
-          params.openAiBody.stream === true ||
-          contentType.toLowerCase().includes('text/event-stream');
-
-        const routeHeaders: Record<string, string> = {
-          ...CORS_HEADERS,
-          'X-FreeBench-Provider': candidate.offering.provider_slug,
-          'X-FreeBench-Model': candidate.offering.provider_model_id,
-          'X-FreeBench-Canonical-Id': candidate.canonicalId,
-          'X-FreeBench-Failovers': String(idx),
-        };
-
-        if (params.protocol === 'anthropic') {
-          if (isStreaming && upstreamRes.body) {
-            res.writeHead(200, {
-              'Content-Type': 'text/event-stream; charset=utf-8',
-              'Cache-Control': 'no-cache',
-              ...routeHeaders,
-            });
-            await pipeOpenAiStreamAsAnthropicSse(
-              upstreamRes.body,
-              res,
-              params.requestedModel,
-              (u) => recordUsage(u.promptTokens, u.completionTokens)
-            );
-            res.end();
-          } else {
-            const rawText = await upstreamRes.text();
-            const openAiJson = JSON.parse(rawText) as Record<string, unknown>;
-            const anthropicPayload = openAiToAnthropicResponse(
-              openAiJson,
-              params.requestedModel
-            );
-            const usageObj = openAiJson.usage as
-              | { prompt_tokens?: number; completion_tokens?: number }
-              | undefined;
-            if (usageObj) {
-              recordUsage(usageObj.prompt_tokens ?? 0, usageObj.completion_tokens ?? 0);
-            }
-            sendJson(res, 200, anthropicPayload, routeHeaders);
-          }
-        } else {
-          res.writeHead(200, {
-            'Content-Type': contentType,
-            ...routeHeaders,
-          });
-
-          if (isStreaming && upstreamRes.body) {
-            const reader = upstreamRes.body.getReader();
-            const abortOnClose = () => {
-              void reader.cancel().catch(() => {});
-            };
-            req.on('close', abortOnClose);
-            try {
-              while (true) {
-                const { done, value } = await reader.read();
-                if (done) break;
-                if (value) {
-                  res.write(Buffer.from(value));
-                }
-              }
-            } finally {
-              req.off('close', abortOnClose);
-              res.end();
-            }
-          } else {
-            const buf = Buffer.from(await upstreamRes.arrayBuffer());
-            try {
-              const parsed = JSON.parse(buf.toString('utf8')) as {
-                usage?: { prompt_tokens?: number; completion_tokens?: number };
-              };
-              if (parsed.usage) {
-                recordUsage(
-                  parsed.usage.prompt_tokens ?? 0,
-                  parsed.usage.completion_tokens ?? 0
-                );
-              }
-            } catch {
-              // Non-JSON upstream responses still pass through unmodified.
-            }
-            res.end(buf);
-          }
-        }
-
-        stats.succeededRequests += 1;
-        recordEvent({
-          timestamp: new Date().toISOString(),
+      const result = await callCandidate(candidate, params.openAiBody, idx);
+      if (result.ok) {
+        await writeSuccessResponse(req, res, {
           protocol: params.protocol,
           requestedModel: params.requestedModel,
-          provider: candidate.offering.provider_slug,
-          model: candidate.offering.provider_model_id,
-          status: 200,
-          failovers: idx,
-          latencyMs: Date.now() - startedMs,
+          openAiBody: params.openAiBody,
+          plan,
+          winner: result,
+          startedMs,
+          failoverCount: attempts.length,
         });
-        options.onLog?.(
-          `[200] ${params.requestedModel} -> ${candidate.offering.provider_slug}:${candidate.offering.provider_model_id}${idx > 0 ? ` (after ${idx} failover${idx === 1 ? '' : 's'})` : ''}`
-        );
         return;
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        cooldowns.markFailure(
-          candidate.offering.provider_slug,
-          candidate.offering.provider_model_id,
-          503,
-          null,
-          message,
-          message
-        );
-        attempts.push({
-          provider: candidate.offering.provider_slug,
-          model: candidate.offering.provider_model_id,
-          status: 503,
-          detail: message,
-        });
-        options.onLog?.(
-          `[failover] ${candidate.offering.provider_slug}:${candidate.offering.provider_model_id} -> ${message}`
-        );
-      } finally {
-        clearTimeout(timer);
       }
+      attempts.push(result);
     }
 
     stats.failedRequests += 1;
@@ -422,16 +771,24 @@ export function createFreeBenchProxyServer(
       timestamp: new Date().toISOString(),
       protocol: params.protocol,
       requestedModel: params.requestedModel,
+      detectedTask: plan.analysis.task,
+      complexity: plan.analysis.complexity,
+      strategy: plan.strategy,
       provider: attempts[attempts.length - 1]?.provider ?? null,
       model: attempts[attempts.length - 1]?.model ?? null,
+      score: null,
+      prunedCount: plan.prunedCount,
       status: finalStatus,
       failovers: Math.max(0, attempts.length - 1),
-      latencyMs: Date.now() - startedMs,
+      latencyMs: nowFn() - startedMs,
     });
     sendJson(res, finalStatus, {
       error: {
-        message: 'All configured free-tier upstream routes failed or are rate-limited.',
+        message: 'All healthy free-tier upstream routes failed or are rate-limited.',
         type: 'freebench_proxy_error',
+        detected_task: plan.analysis.task,
+        strategy: plan.strategy,
+        pruned_count: plan.prunedCount,
         attempts,
       },
     });
@@ -469,10 +826,11 @@ export function createFreeBenchProxyServer(
     }
 
     const requestedModel = typeof body.model === 'string' ? body.model : 'freebench/auto';
-    await executeFailover(req, res, {
+    await executeGen2Cascade(req, res, {
       protocol: 'openai',
       requestedModel,
       openAiBody: body,
+      strategyOverride: parseHeaderStrategy(req),
     });
   }
 
@@ -511,10 +869,11 @@ export function createFreeBenchProxyServer(
 
     const requestedModel = typeof body.model === 'string' ? body.model : 'freebench/auto';
     const openAiBody = anthropicToOpenAiRequest(body);
-    await executeFailover(req, res, {
+    await executeGen2Cascade(req, res, {
       protocol: 'anthropic',
       requestedModel,
       openAiBody,
+      strategyOverride: parseHeaderStrategy(req),
     });
   }
 
@@ -537,29 +896,51 @@ export function createFreeBenchProxyServer(
     }
 
     if (req.method === 'GET' && urlPath === '/health') {
-      const topRoutes = getRoutes('freebench/auto')
-        .slice(0, 8)
-        .map((r) => ({
-          canonical_id: r.canonicalId,
-          display_name: r.displayName,
-          provider_slug: r.offering.provider_slug,
-          provider_model_id: r.offering.provider_model_id,
-          remaining_cooldown_ms: r.remainingCooldownMs,
-          uptime_7d: r.offering.uptime_7d ?? null,
-          ttft_ms: r.offering.ttft_ms ?? null,
-          rate_limit_reports_24h: r.offering.rate_limit_reports_24h ?? 0,
-        }));
+      const samplePlan = buildGen2CascadePlan(
+        activeModels,
+        {
+          requestedModel: 'freebench/auto',
+          defaultTask,
+          strategy: options.defaultStrategy,
+          configuredProviders: options.configuredProviders,
+          alwaysFreeOnly: options.alwaysFreeOnly,
+          zeroTrainingOnly: options.zeroTrainingOnly,
+          toolsOnly: options.toolsOnly,
+          minContext: options.minContext,
+        },
+        cooldowns
+      );
+
+      const topRoutes = samplePlan.candidates.slice(0, 8).map((c) => ({
+        canonical_id: c.canonicalId,
+        display_name: c.displayName,
+        provider_slug: c.offering.provider_slug,
+        provider_model_id: c.offering.provider_model_id,
+        role: c.role,
+        gen2_score: c.scores.total,
+        score_breakdown: c.scores,
+        remaining_cooldown_ms: c.remainingCooldownMs,
+        uptime_7d: c.offering.uptime_7d ?? null,
+        ttft_ms: c.offering.ttft_ms ?? null,
+        rate_limit_reports_24h: c.offering.rate_limit_reports_24h ?? 0,
+      }));
+
       sendJson(res, 200, {
         status: 'ok',
+        router_version: 2,
         version: APP_VERSION,
         catalog_source: catalogSource,
         default_task: defaultTask,
+        reliability_policy: cooldowns.engine.getPolicy(),
         active_providers: options.configuredProviders,
         active_cooldowns: cooldowns.getActiveCooldowns(),
+        pruned_dead_endpoints: samplePlan.prunedReasons.slice(0, 25),
+        endpoint_telemetry: cooldowns.engine.getTelemetrySnapshots().slice(0, 30),
         top_routes: topRoutes,
         report_429_enabled: Boolean(options.report429),
         stats: {
           ...stats,
+          taskDistribution: { ...stats.taskDistribution },
           recentEvents: [...stats.recentEvents],
         },
       });
@@ -613,52 +994,64 @@ export function createFreeBenchProxyServer(
     sendJson(res, 404, {
       error: {
         message: `Unsupported endpoint: ${req.method} ${urlPath}`,
-        type: 'invalid_request_error',
+        type: 'not_found_error',
       },
     });
   });
 
-  let refreshTimer: ReturnType<typeof setInterval> | null = null;
+  async function start(): Promise<{ host: string; port: number; baseUrl: string }> {
+    if (options.refreshCatalog && refreshIntervalMs > 0) {
+      refreshTimer = setInterval(() => {
+        void options
+          .refreshCatalog?.()
+          .then((fresh) => {
+            if (fresh && fresh.models.length > 0) {
+              activeModels = fresh.models;
+              catalogSource = fresh.source;
+              options.onLog?.(
+                `[gen2:catalog] refreshed ${fresh.models.length} models from ${fresh.source}`
+              );
+            }
+          })
+          .catch(() => {});
+      }, refreshIntervalMs);
+      refreshTimer.unref?.();
+    }
+
+    return new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(port, host, () => {
+        server.off('error', reject);
+        const addr = server.address();
+        const resolvedPort = typeof addr === 'object' && addr ? addr.port : port;
+        resolve({
+          host,
+          port: resolvedPort,
+          baseUrl: `http://${host}:${resolvedPort}`,
+        });
+      });
+    });
+  }
+
+  async function stop(): Promise<void> {
+    if (refreshTimer) {
+      clearInterval(refreshTimer);
+      refreshTimer = null;
+    }
+    return new Promise((resolve, reject) => {
+      server.close((err) => (err ? reject(err) : resolve()));
+    });
+  }
 
   return {
     server,
-    start: () =>
-      new Promise((resolve, reject) => {
-        server.once('error', reject);
-        server.listen(port, host, () => {
-          server.off('error', reject);
-          const addr = server.address();
-          const boundPort = typeof addr === 'object' && addr ? addr.port : port;
-          if (options.refreshCatalog && refreshIntervalMs > 0) {
-            refreshTimer = setInterval(() => {
-              void options.refreshCatalog?.().then((next) => {
-                if (next && next.models.length > 0) {
-                  activeModels = next.models;
-                  catalogSource = next.source;
-                }
-              }).catch(() => {});
-            }, refreshIntervalMs);
-            refreshTimer.unref();
-          }
-          resolve({
-            host,
-            port: boundPort,
-            baseUrl: `http://${host}:${boundPort}/v1`,
-          });
-        });
-      }),
-    stop: () =>
-      new Promise((resolve, reject) => {
-        if (refreshTimer) {
-          clearInterval(refreshTimer);
-          refreshTimer = null;
-        }
-        server.close((err) => {
-          if (err) reject(err);
-          else resolve();
-        });
-      }),
-    getStats: () => ({ ...stats }),
+    start,
+    stop,
+    getStats: () => ({
+      ...stats,
+      taskDistribution: { ...stats.taskDistribution },
+      recentEvents: [...stats.recentEvents],
+    }),
     getRoutes,
   };
 }

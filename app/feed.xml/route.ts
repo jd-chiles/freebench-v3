@@ -1,5 +1,5 @@
-import { getChangelogEvents, getPulsePageData } from '@/lib/data/queries';
-import { getSiteUrl } from '@/lib/site';
+import { getChangelogEvents, getLeaderboardData, getPulsePageData } from '@/lib/data/queries';
+import { getSiteUrl, pulseDestination } from '@/lib/site';
 
 function escapeXml(value: string): string {
   return value
@@ -25,7 +25,10 @@ export async function GET(request: Request) {
     .filter(Boolean);
   const typeFilter = params.get('type')?.trim().toLowerCase() ?? 'all';
 
-  const [{ events }, { items }] = await Promise.all([getChangelogEvents(), getPulsePageData()]);
+  const [{ events }, { items }, { models }] = await Promise.all([
+    getChangelogEvents(), getPulsePageData(), getLeaderboardData(),
+  ]);
+  const modelIds = new Set(models.map((model) => model.canonical_id));
 
   const filteredEvents = events.filter((evt) => {
     if (typeFilter === 'drops' && evt.event_type !== 'model_dropped' && evt.event_type !== 'quota_changed') {
@@ -53,7 +56,9 @@ export async function GET(request: Request) {
   const feedEntries = [
     ...filteredEvents.slice(0, 30).map((evt) => ({
       title: evt.headline,
-      link: `${siteUrl}/models/${encodeURIComponent(evt.canonical_id)}`,
+      link: modelIds.has(evt.canonical_id)
+        ? `${siteUrl}/models/${encodeURIComponent(evt.canonical_id)}`
+        : `${siteUrl}/changelog#event-${evt.id}`,
       guid: `event-${evt.id}-${evt.canonical_id}`,
       description: evt.summary_md.replace(/[*`]/g, ''),
       pubDate: new Date(evt.detected_at).toUTCString(),
@@ -61,7 +66,7 @@ export async function GET(request: Request) {
     ...(includePulse
       ? items.slice(0, 20).map((item) => ({
           title: `[${item.source_name}] ${item.title}`,
-          link: item.url,
+          link: pulseDestination(item.url, modelIds),
           guid: `pulse-${item.url}`,
           description: item.summary ?? item.title,
           pubDate: new Date(item.published_at).toUTCString(),

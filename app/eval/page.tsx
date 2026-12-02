@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/seo';
 import Link from 'next/link';
 import { ArrowLeft, Code2, Cpu, FlaskConical, ListChecks, Wrench } from 'lucide-react';
 import { EvalExplorerClient } from '@/components/eval/EvalExplorerClient';
@@ -8,11 +9,11 @@ import { FB_EVAL_SUITE_VERSION } from '@/lib/evals/types';
 
 export const revalidate = 21600;
 
-export const metadata: Metadata = {
-  title: 'FB-Eval v2 Explorer — Deterministic Stealth Model Benchmarks',
-  description:
-    'Inspect live deterministic FB-Eval v2 scores across Coding, Tool Calling, IFEval, and Reasoning with sandboxed grading and full 20-prompt pass/fail breakdowns.',
-};
+export const metadata: Metadata = pageMetadata(
+  '/eval',
+  'FB-Eval v2 Explorer — Deterministic Stealth Model Benchmarks',
+  'Inspect live deterministic FB-Eval v2 scores across Coding, Tool Calling, IFEval, and Reasoning with sandboxed grading and full 20-prompt pass/fail breakdowns.',
+);
 
 const PILLARS = [
   {

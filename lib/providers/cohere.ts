@@ -13,6 +13,7 @@ const CohereModelSchema = z.object({
 
 const CohereResponseSchema = z.object({
   models: z.array(CohereModelSchema),
+  next_page_token: z.string().nullable().optional(),
 });
 
 /**
@@ -28,16 +29,28 @@ export async function pollCohere(): Promise<ProviderPollResult> {
   const config = getProvidersConfig().cohere;
 
   try {
-    const raw = await fetchJsonWithTimeout<unknown>(
-      'https://api.cohere.com/v1/models?endpoint=chat&page_size=100',
-      {
-        headers: { Authorization: `Bearer ${apiKey}` },
+    const url = new URL('https://api.cohere.com/v1/models?endpoint=chat&page_size=100');
+    const seenPageTokens = new Set<string>();
+    const items = new Map<string, z.infer<typeof CohereModelSchema>>();
+    let pageToken: string | null | undefined;
+    let pageCount = 0;
+
+    do {
+      if (pageToken) {
+        seenPageTokens.add(pageToken);
+        url.searchParams.set('page_token', pageToken);
       }
-    );
-    const parsed = CohereResponseSchema.parse(raw);
+      const raw = await fetchJsonWithTimeout<unknown>(url.toString(), {
+        headers: { Authorization: `Bearer ${apiKey}` },
+      });
+      const parsed = CohereResponseSchema.parse(raw);
+      for (const model of parsed.models) items.set(model.name, model);
+      pageToken = parsed.next_page_token;
+      pageCount += 1;
+    } while (pageToken && !seenPageTokens.has(pageToken) && pageCount < 20);
 
     const models: DiscoveredFreeModel[] = [];
-    for (const item of parsed.models) {
+    for (const item of items.values()) {
       if (COHERE_NON_CHAT_REGEX.test(item.name)) {
         continue;
       }
@@ -64,6 +77,7 @@ export async function pollCohere(): Promise<ProviderPollResult> {
     return {
       provider_slug: 'cohere',
       ok: true,
+      catalog_complete: !pageToken,
       models,
       duration_ms: Date.now() - startedAt,
     };

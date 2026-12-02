@@ -62,7 +62,7 @@ export function Navbar({ isDemoData, latestSyncAt, latestStatus }: NavbarProps) 
             </span>
           </Link>
 
-          <nav className="hidden items-center gap-1 md:flex" aria-label="Primary">
+          <nav className="hidden items-center gap-1 lg:flex" aria-label="Primary">
             {NAV_LINKS.map((item) => {
               const Icon = item.icon;
               const isActive =
@@ -102,7 +102,7 @@ export function Navbar({ isDemoData, latestSyncAt, latestStatus }: NavbarProps) 
 
       {/* Compact mobile nav */}
       <nav
-        className="flex items-center gap-1 overflow-x-auto border-t border-zinc-900 px-4 py-1.5 md:hidden"
+        className="flex items-center gap-1 overflow-x-auto border-t border-zinc-900 px-4 py-1.5 lg:hidden"
         aria-label="Mobile"
       >
         {NAV_LINKS.map((item) => {

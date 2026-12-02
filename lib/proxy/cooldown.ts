@@ -1,9 +1,28 @@
-import { filterApiModels } from '@/lib/api/router';
-import { sortProviderOfferings } from '@/lib/providers/limits';
+import {
+  GEN2_VIRTUAL_MODELS,
+  ReliabilityEngine,
+  analyzePrompt,
+  classifyFailure,
+  computeCooldownMs,
+  planCascade,
+  type CascadePlan,
+  type CascadeStrategy,
+  type DetectedTask,
+  type PromptAnalysis,
+  type ReliabilityPolicy,
+  type ScoredCandidate,
+} from '@/lib/router';
 import type { LeaderboardModel, ProviderOffering, ProviderSlug } from '@/lib/supabase/types';
 
+/**
+ * Virtual model aliases exposed on `/v1/models` and accepted by `/v1/chat/completions`
+ * and `/v1/messages`. Includes all Gen 1 aliases plus Gen 2 cascade strategy aliases.
+ */
 export const VIRTUAL_MODEL_TASKS: Readonly<Record<string, string>> = {
   'freebench/auto': 'auto',
+  'freebench/fast': 'auto',
+  'freebench/verified': 'auto',
+  'freebench/quota-saver': 'auto',
   'freebench/agentic-coding': 'agentic-coding',
   'freebench/coding': 'coding',
   'freebench/reasoning': 'reasoning',
@@ -21,6 +40,9 @@ export interface ProxyRouteOptions {
   zeroTrainingOnly?: boolean;
   toolsOnly?: boolean;
   minContext?: number;
+  strategy?: CascadeStrategy;
+  openAiBody?: Record<string, unknown>;
+  maxCandidates?: number;
 }
 
 export interface ProxyRouteCandidate {
@@ -28,65 +50,44 @@ export interface ProxyRouteCandidate {
   displayName: string;
   offering: ProviderOffering;
   remainingCooldownMs: number;
-}
-
-interface CooldownEntry {
-  until: number;
-  reason: string;
+  score?: number;
+  role?: ScoredCandidate['role'];
+  hopTimeoutMs?: number;
 }
 
 /**
- * Computes the cooldown duration (ms) for an upstream HTTP failure status and headers.
+ * Legacy helper retained for backwards compatibility. Computes cooldown ms using Gen 2
+ * failure classification + Retry-After parsing.
  */
 export function parseCooldownMs(
   status: number,
   retryAfterHeader: string | null,
   bodyText: string = ''
 ): number {
-  if (retryAfterHeader) {
-    const secs = Number(retryAfterHeader);
-    if (Number.isFinite(secs) && secs > 0) {
-      return Math.min(300_000, Math.max(5_000, Math.round(secs * 1000)));
-    }
-  }
-
-  const bodyMatch = bodyText.match(/try again in\s+(\d+(?:\.\d+)?)\s*(ms|s)\b/i);
-  if (bodyMatch?.[1] && bodyMatch?.[2]) {
-    const val = Number(bodyMatch[1]);
-    if (Number.isFinite(val) && val > 0) {
-      const ms = bodyMatch[2].toLowerCase() === 'ms' ? Math.round(val) : Math.round(val * 1000);
-      return Math.min(300_000, Math.max(5_000, ms));
-    }
-  }
-
-  if (status === 429) return 60_000;
-  if (status === 401 || status === 403) return 300_000;
-  if (status === 404) return 120_000;
-  return 20_000;
+  const kind = classifyFailure('openrouter', status, bodyText);
+  return computeCooldownMs(kind, 1, retryAfterHeader, bodyText);
 }
 
 /**
- * Tracks per-endpoint and per-provider cooldown windows after rate limits or upstream errors.
+ * Gen 2 CooldownTracker backed by `ReliabilityEngine`.
+ * Preserves Gen 1 method signatures (`markFailure`, `getRemainingCooldownMs`, `isAvailable`,
+ * `getActiveCooldowns`) while adding live success/TTFT tracking, rolling success-rate
+ * quarantine (<1% elimination), and circuit breaker state.
  */
 export class CooldownTracker {
-  private readonly entries = new Map<string, CooldownEntry>();
-  private readonly now: () => number;
+  public readonly engine: ReliabilityEngine;
 
-  constructor(now: () => number = Date.now) {
-    this.now = now;
+  constructor(
+    now: () => number = Date.now,
+    policy: Partial<ReliabilityPolicy> = {}
+  ) {
+    this.engine = new ReliabilityEngine(policy, now);
   }
 
-  private pruneExpired(currentMs: number): void {
-    for (const [key, entry] of this.entries.entries()) {
-      if (entry.until <= currentMs) {
-        this.entries.delete(key);
-      }
-    }
+  markSuccess(providerSlug: ProviderSlug, modelId: string, ttftMs: number): void {
+    this.engine.recordSuccess(providerSlug, modelId, ttftMs);
   }
 
-  /**
-   * Marks an endpoint (and, for 429/401/403, its provider) as temporarily cooled down.
-   */
   markFailure(
     providerSlug: ProviderSlug,
     modelId: string,
@@ -95,88 +96,86 @@ export class CooldownTracker {
     bodyText: string = '',
     reason?: string
   ): number {
-    const currentMs = this.now();
-    const durationMs = parseCooldownMs(status, retryAfterHeader, bodyText);
-    const until = currentMs + durationMs;
-    const label = reason ?? `HTTP ${status}`;
-
-    this.entries.set(`${providerSlug}:${modelId}`, { until, reason: label });
-    if (status === 429 || status === 401 || status === 403) {
-      this.entries.set(`provider:${providerSlug}`, { until, reason: label });
-    }
-    return durationMs;
+    const res = this.engine.recordFailure(
+      providerSlug,
+      modelId,
+      status,
+      retryAfterHeader,
+      bodyText,
+      reason
+    );
+    return res.cooldownMs;
   }
 
-  /**
-   * Returns remaining cooldown milliseconds for `(providerSlug, modelId)`, or `0` if ready.
-   */
   getRemainingCooldownMs(providerSlug: ProviderSlug, modelId: string): number {
-    const currentMs = this.now();
-    this.pruneExpired(currentMs);
-    const modelEntry = this.entries.get(`${providerSlug}:${modelId}`);
-    const providerEntry = this.entries.get(`provider:${providerSlug}`);
-    const maxUntil = Math.max(modelEntry?.until ?? 0, providerEntry?.until ?? 0);
-    return maxUntil > currentMs ? maxUntil - currentMs : 0;
+    return this.engine.getEndpointStatus(providerSlug, modelId).remainingCooldownMs;
   }
 
-  /**
-   * Returns `true` if neither the endpoint nor its provider is currently in cooldown.
-   */
   isAvailable(providerSlug: ProviderSlug, modelId: string): boolean {
-    return this.getRemainingCooldownMs(providerSlug, modelId) === 0;
+    const st = this.engine.getEndpointStatus(providerSlug, modelId);
+    return st.state !== 'OPEN';
   }
 
-  /**
-   * Lists all currently active cooldown windows.
-   */
   getActiveCooldowns(): Array<{ key: string; remainingMs: number; reason: string }> {
-    const currentMs = this.now();
-    this.pruneExpired(currentMs);
-    return Array.from(this.entries.entries()).map(([key, entry]) => ({
-      key,
-      remainingMs: Math.max(0, entry.until - currentMs),
-      reason: entry.reason,
-    }));
+    return this.engine.getActiveCooldowns();
   }
-}
-
-const SLOW_TTFT_THRESHOLD_MS = 15_000;
-
-function sortOfferingsByHealth(offerings: ProviderOffering[]): ProviderOffering[] {
-  const baseSorted = sortProviderOfferings(offerings);
-  return [...baseSorted].sort((a, b) => {
-    const aUnhealthy = a.last_probe_ok === false ? 1 : 0;
-    const bUnhealthy = b.last_probe_ok === false ? 1 : 0;
-    if (aUnhealthy !== bUnhealthy) return aUnhealthy - bUnhealthy;
-
-    const aSlow = a.ttft_ms != null && a.ttft_ms >= SLOW_TTFT_THRESHOLD_MS ? 1 : 0;
-    const bSlow = b.ttft_ms != null && b.ttft_ms >= SLOW_TTFT_THRESHOLD_MS ? 1 : 0;
-    if (aSlow !== bSlow) return aSlow - bSlow;
-
-    const aReports = a.rate_limit_reports_24h ?? 0;
-    const bReports = b.rate_limit_reports_24h ?? 0;
-    const aElevated429 = aReports >= 3 ? 1 : 0;
-    const bElevated429 = bReports >= 3 ? 1 : 0;
-    if (aElevated429 !== bElevated429) return aElevated429 - bElevated429;
-
-    const aUptime = a.uptime_7d ?? 100;
-    const bUptime = b.uptime_7d ?? 100;
-    if (aUptime !== bUptime) return bUptime - aUptime;
-
-    if (aReports !== bReports) return aReports - bReports;
-
-    const aTtft = a.ttft_ms ?? Number.MAX_SAFE_INTEGER;
-    const bTtft = b.ttft_ms ?? Number.MAX_SAFE_INTEGER;
-    if (aTtft !== bTtft) return aTtft - bTtft;
-
-    return 0;
-  });
 }
 
 /**
- * Builds an ordered list of direct-API failover routes for a requested virtual alias
- * (`freebench/auto`, `freebench/coding`, ...) or canonical model ID, placing active
- * non-cooled-down endpoints ahead of cooled-down fallbacks.
+ * Plans a full Gen 2 CascadePlan for a live request body (or default synthetic analysis
+ * when invoked without a prompt body, e.g. for `/health` or `/v1/models`).
+ */
+export function buildGen2CascadePlan(
+  models: LeaderboardModel[],
+  options: ProxyRouteOptions,
+  cooldowns: CooldownTracker
+): CascadePlan {
+  const virtualTask = GEN2_VIRTUAL_MODELS[options.requestedModel ?? 'freebench/auto']?.task;
+  const fallbackTask: DetectedTask =
+    virtualTask && virtualTask !== 'auto'
+      ? virtualTask
+      : ((options.defaultTask as DetectedTask | undefined) ?? 'agentic-coding');
+
+  const analysis: PromptAnalysis = options.openAiBody
+    ? analyzePrompt(options.openAiBody)
+    : {
+        task: fallbackTask,
+        secondaryTask: null,
+        complexity: 'standard',
+        confidence: 0.7,
+        estimatedInputTokens: 512,
+        estimatedOutputTokens: 1024,
+        requiredContextWindow: Math.max(options.minContext ?? 0, 2048),
+        requiresVision: false,
+        requiresTools: Boolean(options.toolsOnly),
+        requiresJsonMode: false,
+        isMultiTurn: false,
+        turnCount: 1,
+        signals: ['static_inspection'],
+      };
+
+  return planCascade(
+    models,
+    analysis,
+    {
+      requestedModel: options.requestedModel,
+      defaultTask: options.defaultTask,
+      strategy: options.strategy,
+      configuredProviders: options.configuredProviders,
+      alwaysFreeOnly: options.alwaysFreeOnly,
+      zeroTrainingOnly: options.zeroTrainingOnly,
+      toolsOnly: options.toolsOnly,
+      minContext: options.minContext,
+      maxCandidates: options.maxCandidates ?? 8,
+      directApiOnly: true,
+    },
+    cooldowns.engine
+  );
+}
+
+/**
+ * Backwards-compatible wrapper returning `ProxyRouteCandidate[]` powered by the Gen 2
+ * dead-model quarantine, multi-factor scorer, and provider/family-diverse cascade planner.
  */
 export function buildProxyRouteChain(
   models: LeaderboardModel[],
@@ -184,60 +183,51 @@ export function buildProxyRouteChain(
   cooldowns: CooldownTracker
 ): ProxyRouteCandidate[] {
   if (options.configuredProviders.length === 0) return [];
+  const plan = buildGen2CascadePlan(models, options, cooldowns);
+  const healthy: ProxyRouteCandidate[] = plan.candidates.map((c) => ({
+    canonicalId: c.canonicalId,
+    displayName: c.displayName,
+    offering: c.offering,
+    remainingCooldownMs: c.remainingCooldownMs,
+    score: c.scores.total,
+    role: c.role,
+    hopTimeoutMs: c.hopTimeoutMs,
+  }));
 
-  const requested = (options.requestedModel ?? 'freebench/auto').trim();
-  const mappedVirtual = VIRTUAL_MODEL_TASKS[requested];
-  const params = new URLSearchParams();
-  params.set('direct_api', '1');
-  params.set('provider', options.configuredProviders.join(','));
-  if (options.alwaysFreeOnly) params.set('always_free', '1');
-  if (options.zeroTrainingOnly) params.set('zero_training', '1');
-  if (options.toolsOnly) params.set('tools', '1');
-  if (options.minContext && options.minContext > 0) {
-    params.set('min_context', String(options.minContext));
-  }
+  // Preserve backwards-compatible fallback ordering: temporarily cooled endpoints
+  // (never catalog-dead <1% models) are appended at the back sorted by shortest remaining cooldown.
+  const cooledReasons = plan.prunedReasons
+    .filter((r) => (r.source === 'runtime_circuit' || r.source === 'provider_cooldown') && (r.remainingMs ?? 0) > 0)
+    .sort((a, b) => (a.remainingMs ?? 0) - (b.remainingMs ?? 0));
 
-  let matchedModels: LeaderboardModel[];
-  if (mappedVirtual) {
-    const resolvedTask = mappedVirtual === 'auto' ? options.defaultTask : mappedVirtual;
-    params.set('task', resolvedTask);
-    matchedModels = filterApiModels(models, params);
-  } else {
-    const normalizedId = requested.replace(/^freebench\//, '');
-    const directCandidates = filterApiModels(models, params).filter(
-      (m) => m.canonical_id === normalizedId
-    );
-    if (directCandidates.length > 0) {
-      matchedModels = directCandidates;
-    } else {
-      params.set('task', options.defaultTask);
-      matchedModels = filterApiModels(models, params);
-    }
-  }
+  if (cooledReasons.length === 0) return healthy;
 
-  const ready: ProxyRouteCandidate[] = [];
-  const cooling: ProxyRouteCandidate[] = [];
+  const seenKeys = new Set(healthy.map((c) => `${c.offering.provider_slug}:${c.offering.provider_model_id}`));
+  const cooledCandidates: ProxyRouteCandidate[] = [];
 
-  for (const model of matchedModels) {
-    for (const offering of sortOfferingsByHealth(model.providers)) {
-      const remainingCooldownMs = cooldowns.getRemainingCooldownMs(
-        offering.provider_slug,
-        offering.provider_model_id
+  for (const reason of cooledReasons) {
+    if (seenKeys.has(reason.key)) continue;
+    for (const model of models) {
+      const offering = model.providers.find(
+        (o) =>
+          o.provider_slug === reason.providerSlug &&
+          o.provider_model_id === reason.providerModelId
       );
-      const candidate: ProxyRouteCandidate = {
-        canonicalId: model.canonical_id,
-        displayName: model.display_name,
-        offering,
-        remainingCooldownMs,
-      };
-      if (remainingCooldownMs === 0) {
-        ready.push(candidate);
-      } else {
-        cooling.push(candidate);
+      if (offering) {
+        seenKeys.add(reason.key);
+        cooledCandidates.push({
+          canonicalId: model.canonical_id,
+          displayName: model.display_name,
+          offering,
+          remainingCooldownMs: reason.remainingMs ?? 0,
+          score: 0,
+          role: 'fallback',
+          hopTimeoutMs: 25_000,
+        });
+        break;
       }
     }
   }
 
-  cooling.sort((a, b) => a.remainingCooldownMs - b.remainingCooldownMs);
-  return [...ready, ...cooling];
+  return [...healthy, ...cooledCandidates];
 }

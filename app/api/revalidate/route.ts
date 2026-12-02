@@ -42,6 +42,13 @@ export async function POST(request: Request) {
 
   const staticPaths = [
     '/',
+    '/models',
+    '/providers',
+    '/benchmarks',
+    '/research',
+    '/research/free-llm-availability',
+    '/research/monthly-inference-report',
+    '/api/v1/research/availability',
     '/stack',
     '/pulse',
     '/changelog',

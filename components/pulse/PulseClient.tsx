@@ -16,7 +16,7 @@ interface WatchlistAccount {
 }
 
 interface PulseClientProps {
-  items: PulseItemRecord[];
+  items: Array<PulseItemRecord & { destination: string }>;
   watchlist: WatchlistAccount[];
   xListUrl: string | null;
 }
@@ -171,7 +171,7 @@ export function PulseClient({ items, watchlist, xListUrl }: PulseClientProps) {
 
                 <h2 className="mt-2 text-sm font-semibold text-zinc-100">
                   <a
-                    href={item.url}
+                    href={item.destination}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1.5 hover:text-emerald-400"

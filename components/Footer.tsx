@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { TASK_DEFINITIONS } from '@/lib/data/queries';
 import { getProvidersConfig } from '@/lib/providers/types';
 import type { ProviderSlug } from '@/lib/supabase/types';
 import { APP_VERSION_TAG } from '@/lib/version';
@@ -19,8 +20,8 @@ export function Footer() {
             <span>FreeBench {APP_VERSION_TAG}</span>
           </div>
           <p className="text-xs leading-relaxed text-zinc-400">
-            Live availability across {providerSlugs.length} free-tier LLM APIs paired with
-            independent Epoch AI, LiveBench, and BFCL evaluations.
+            Free-tier API listings across {providerSlugs.length} providers, with independent
+            Epoch AI, LiveBench, and BFCL benchmark evidence.
           </p>
           <div className="flex flex-wrap gap-3 pt-1 font-mono text-[11px] text-zinc-500">
             <Link href="/proxy" className="hover:text-zinc-300">
@@ -55,36 +56,13 @@ export function Footer() {
             Best Free By Task
           </h3>
           <ul className="space-y-1.5 text-xs text-zinc-400">
-            <li>
-              <Link href="/best/agentic-coding" className="hover:text-emerald-400">
-                Agentic Coding (OpenCode / Kilo / Hermes)
-              </Link>
-            </li>
-            <li>
-              <Link href="/best/coding" className="hover:text-emerald-400">
-                Coding & Engineering
-              </Link>
-            </li>
-            <li>
-              <Link href="/best/reasoning" className="hover:text-emerald-400">
-                Reasoning
-              </Link>
-            </li>
-            <li>
-              <Link href="/best/tool-calling" className="hover:text-emerald-400">
-                Tool Calling (BFCL)
-              </Link>
-            </li>
-            <li>
-              <Link href="/best/always-free" className="hover:text-emerald-400">
-                Always Free Only
-              </Link>
-            </li>
-            <li>
-              <Link href="/best/privacy" className="hover:text-emerald-400">
-                Zero Data Training
-              </Link>
-            </li>
+            {TASK_DEFINITIONS.map(({ slug, shortLabel }) => (
+              <li key={slug}>
+                <Link href={`/best/${slug}`} className="hover:text-emerald-400">
+                  {shortLabel}
+                </Link>
+              </li>
+            ))}
           </ul>
         </div>
 

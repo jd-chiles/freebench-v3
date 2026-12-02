@@ -11,7 +11,7 @@ const GoogleModelSchema = z.object({
 });
 
 const GoogleModelsResponseSchema = z.object({
-  models: z.array(GoogleModelSchema).default([]),
+  models: z.array(GoogleModelSchema).optional(),
   nextPageToken: z.string().optional(),
 });
 
@@ -31,20 +31,27 @@ export async function pollGoogle(): Promise<ProviderPollResult> {
   const blocklist = config.blocklist_substrings ?? [];
 
   try {
-    const models: DiscoveredFreeModel[] = [];
+    const models = new Map<string, DiscoveredFreeModel>();
+    const seenPageTokens = new Set<string>();
     let pageToken: string | undefined;
     let pageCount = 0;
+    let hasCompletePages = true;
 
     do {
       const url = new URL('https://generativelanguage.googleapis.com/v1beta/models');
       url.searchParams.set('pageSize', '100');
       url.searchParams.set('key', apiKey);
       if (pageToken) {
+        seenPageTokens.add(pageToken);
         url.searchParams.set('pageToken', pageToken);
       }
 
       const raw = await fetchJsonWithTimeout<unknown>(url.toString());
       const parsed = GoogleModelsResponseSchema.parse(raw);
+      if (!parsed.models?.length) {
+        hasCompletePages = false;
+        break;
+      }
 
       for (const item of parsed.models) {
         if (!item.supportedGenerationMethods?.includes('generateContent')) {
@@ -68,7 +75,7 @@ export async function pollGoogle(): Promise<ProviderPollResult> {
         const supportsVision =
           lowerId.includes('gemini-') || /gemma-3-(4|12|27)b/i.test(lowerId) ? true : null;
 
-        models.push({
+        models.set(strippedId, {
           provider_slug: 'google',
           provider_model_id: strippedId,
           raw_display_name: item.displayName ?? strippedId,
@@ -86,18 +93,18 @@ export async function pollGoogle(): Promise<ProviderPollResult> {
 
       pageToken = parsed.nextPageToken;
       pageCount += 1;
-    } while (pageToken && pageCount < 20);
+    } while (pageToken && !seenPageTokens.has(pageToken) && pageCount < 20);
 
-    const stableIds = new Set(models.map((m) => m.provider_model_id));
-    const dedupedModels = models.filter(
+    const dedupedModels = [...models.values()].filter(
       (m) =>
         !m.provider_model_id.endsWith('-preview') ||
-        !stableIds.has(m.provider_model_id.replace(/-preview$/i, ''))
+        !models.has(m.provider_model_id.replace(/-preview$/i, ''))
     );
 
     return {
       provider_slug: 'google',
       ok: true,
+      catalog_complete: hasCompletePages && !pageToken,
       models: dedupedModels,
       duration_ms: Date.now() - startedAt,
     };

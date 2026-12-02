@@ -24,6 +24,8 @@ export interface ProviderPollResult {
   provider_slug: ProviderSlug;
   ok: boolean;
   skipped?: boolean;
+  /** False when observed entries are useful but missing entries cannot establish retirement. */
+  catalog_complete?: boolean;
   models: DiscoveredFreeModel[];
   error?: string;
   duration_ms: number;

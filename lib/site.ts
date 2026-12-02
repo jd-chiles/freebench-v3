@@ -52,3 +52,19 @@ export function normalizePublicUrl(rawUrl: string): string {
   }
   return rawUrl;
 }
+
+export function pulseDestination(rawUrl: string, modelIds: ReadonlySet<string>): string {
+  const siteUrl = getSiteUrl();
+  const url = normalizePublicUrl(rawUrl);
+  const match = url.match(/^(?:https?:\/\/[^/]+)?\/models\/([^/?#]+)\/?(?:[?#].*)?$/);
+  const modelId = match?.[1];
+  if (!modelId || (!url.startsWith('/') && !url.startsWith(`${siteUrl}/`) && !url.startsWith(`${DEFAULT_SITE_URL}/`))) {
+    return url;
+  }
+  try {
+    return modelIds.has(decodeURIComponent(modelId)) ? url : `${siteUrl}/changelog`;
+  } catch (error) {
+    if (!(error instanceof URIError)) throw error;
+    return `${siteUrl}/changelog`;
+  }
+}

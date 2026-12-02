@@ -25,13 +25,13 @@ const CloudflareModelSchema = z.object({
 
 const CloudflareResponseSchema = z.object({
   success: z.boolean(),
-  result: z.array(CloudflareModelSchema).default([]),
+  result: z.array(CloudflareModelSchema),
   result_info: z
     .object({
-      page: z.number().optional(),
-      per_page: z.number().optional(),
-      total_count: z.number().optional(),
-      total_pages: z.number().optional(),
+      page: z.number().int().positive().optional(),
+      per_page: z.number().int().positive().optional(),
+      total_count: z.number().int().nonnegative().optional(),
+      total_pages: z.number().int().nonnegative().optional(),
     })
     .optional(),
 });
@@ -162,6 +162,7 @@ export async function pollCloudflare(): Promise<ProviderPollResult> {
       return {
         provider_slug: 'cloudflare',
         ok: true,
+        catalog_complete: false,
         models,
         duration_ms: Date.now() - startedAt,
       };
@@ -171,6 +172,7 @@ export async function pollCloudflare(): Promise<ProviderPollResult> {
     const nowMs = Date.now();
     let page = 1;
     let totalPages = 1;
+    let hasCompletePages = true;
 
     do {
       const url = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(
@@ -213,13 +215,24 @@ export async function pollCloudflare(): Promise<ProviderPollResult> {
         });
       }
 
-      totalPages = parsed.result_info?.total_pages ?? 1;
+      const pageInfo = parsed.result_info;
+      const expectedPages = pageInfo?.total_count === undefined
+        ? 1 : Math.ceil(pageInfo.total_count / (pageInfo.per_page ?? 100));
+      totalPages = Math.max(totalPages, pageInfo?.total_pages ?? 1, expectedPages);
+      if (pageInfo?.page !== undefined && pageInfo.page !== page || parsed.result.length === 0) {
+        hasCompletePages = false;
+        break;
+      }
+      if (pageInfo?.total_count === undefined && pageInfo?.total_pages === undefined && parsed.result.length >= 100) {
+        hasCompletePages = false;
+      }
       page += 1;
     } while (page <= totalPages && page <= 20);
 
     return {
       provider_slug: 'cloudflare',
       ok: true,
+      catalog_complete: hasCompletePages && page > totalPages,
       models,
       duration_ms: Date.now() - startedAt,
     };

@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/seo';
 import Link from 'next/link';
 import {
   Activity,
@@ -23,11 +24,11 @@ import { VIRTUAL_MODEL_TASKS } from '@/lib/proxy/cooldown';
 
 export const revalidate = 21600;
 
-export const metadata: Metadata = {
-  title: 'FreeBench Auto-Router — Use Free AI Models Without Rate Limits',
-  description:
-    'Run one local command on your computer with 0 API keys required. Connect Cursor, Claude Code, Cline, or Aider and automatically switch free AI providers when one hits a rate limit.',
-};
+export const metadata: Metadata = pageMetadata(
+  '/proxy',
+  'Free AI API Failover Proxy',
+  'Run a local router for tools like Cursor, Claude Code, Cline, and Aider. Switch between configured free AI providers when an endpoint returns a rate limit.',
+);
 
 const ALIAS_DESCRIPTIONS: Readonly<Record<string, string>> = {
   'freebench/auto': 'Uses your --task default (defaults to agentic-coding)',

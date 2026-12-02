@@ -124,8 +124,8 @@ export function tagProviderError(errorMessage: string): string {
 }
 
 /**
- * Mandatory safety predicate: never wipe/deactivate existing models on a failed or empty poll.
+ * Only a nonempty, complete catalog can establish that an offer has disappeared.
  */
 export function shouldApplyDeactivation(result: ProviderPollResult): boolean {
-  return result.ok === true && result.models.length > 0;
+  return result.ok && !result.skipped && result.models.length > 0 && result.catalog_complete !== false;
 }

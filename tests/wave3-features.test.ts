@@ -219,8 +219,7 @@ describe('Wave 3 Canary Probes, Router API, MCP, Stack Pins & Escape Hatch', () 
       );
       expect(res.ok).toBe(false);
       expect(res.http_status).toBe(402);
-      expect(res.error_message).toContain('402');
-      expect(res.error_message).toContain('prepayment credits are depleted');
+      expect(res.error_message).toBe('HTTP 402');
     } finally {
       spy.mockRestore();
     }
