@@ -33,8 +33,10 @@ import { getSiteUrl } from '@/lib/site';
 import {
   dispatchAvailabilityEvents,
   dispatchKeyExpiredAlerts,
+  dispatchProviderDegradationAlerts,
   type KeyExpiredAlert,
   type PendingAvailabilityEvent,
+  type ProviderDegradationAlert,
 } from '@/lib/publishing/dispatch';
 import { dedupePulseItemsByUrl, pollAllPulseSources } from '@/lib/pulse';
 import {
@@ -869,6 +871,10 @@ async function main(): Promise<void> {
 
         const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
         const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+        const probedStatsByProvider = new Map<
+          ProviderSlug,
+          { uptimes: number[]; reports: number }
+        >();
 
         for (const probe of validProbeResults) {
           const key = `${probe.provider_slug}:${probe.provider_model_id}`;
@@ -917,6 +923,38 @@ async function main(): Promise<void> {
             `Failed updating probe telemetry for ${probe.provider_slug}:${probe.provider_model_id}`
           );
           for (const row of updatedProbeRows ?? []) touchedCanonicalIds.add(row.canonical_id);
+          if (uptime7d !== null) {
+            const bucket = probedStatsByProvider.get(probe.provider_slug) ?? {
+              uptimes: [],
+              reports: 0,
+            };
+            bucket.uptimes.push(uptime7d);
+            bucket.reports += reports.count ?? 0;
+            probedStatsByProvider.set(probe.provider_slug, bucket);
+          }
+        }
+
+        const providersCfg = getProvidersConfig();
+        const degradationAlerts: ProviderDegradationAlert[] = [];
+        for (const [slug, stat] of probedStatsByProvider.entries()) {
+          if (stat.uptimes.length < 2) continue;
+          const avg =
+            Math.round((stat.uptimes.reduce((a, b) => a + b, 0) / stat.uptimes.length) * 10) / 10;
+          if (avg < 80) {
+            degradationAlerts.push({
+              provider: slug,
+              displayName: providersCfg[slug]?.display_name ?? slug,
+              avgUptime7d: avg,
+              probedCount: stat.uptimes.length,
+              rateLimitReports24h: stat.reports,
+            });
+          }
+        }
+        if (degradationAlerts.length > 0 && !flags.dryRun) {
+          const channels = await dispatchProviderDegradationAlerts(degradationAlerts);
+          logLine(
+            `[Probe] Dispatched ${degradationAlerts.length} provider degradation alert(s) to [${channels.join(', ') || 'none'}]`
+          );
         }
 
         const { error: pruneProbesErr } = await supabase

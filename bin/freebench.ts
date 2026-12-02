@@ -93,6 +93,7 @@ Options:
   --min-context=<n>      Minimum context window (e.g. 128000)
   --provider=<a,b>       Comma-separated provider slugs to allow
   --report-429           Opt-in: anonymously report upstream HTTP 429s to FreeBench
+  --report-health        Opt-in: anonymously share endpoint ok/fail & TTFT telemetry
   --no-state             Disable persisting reliability state to ~/.freebench/
   --dry-run              Preview detected providers, keys & Gen 2 cascade without binding a port
   --offline              Use bundled seed snapshot instead of fetching freebench.org
@@ -136,6 +137,7 @@ async function runProxyCommand(args: string[]): Promise<void> {
   let offline = false;
   let dryRun = false;
   let report429 = process.env.FREEBENCH_REPORT_429 === '1';
+  let reportHealth = process.env.FREEBENCH_REPORT_HEALTH === '1';
   let providerFilter: ProviderSlug[] | null = null;
 
   for (const arg of args) {
@@ -147,6 +149,7 @@ async function runProxyCommand(args: string[]): Promise<void> {
     else if (arg === '--dry-run') dryRun = true;
     else if (arg === '--no-state') continue;
     else if (arg === '--report-429') report429 = true;
+    else if (arg === '--report-health') reportHealth = true;
     else if (arg.startsWith('--port=')) {
       const n = Number(arg.slice('--port='.length));
       if (!Number.isFinite(n) || n <= 0 || n >= 65536) {
@@ -255,6 +258,7 @@ async function runProxyCommand(args: string[]): Promise<void> {
     host,
     port,
     report429,
+    reportHealth,
     onLog: (line) => process.stdout.write(`${line}\n`),
     refreshCatalog: offline ? undefined : fetchRemoteModels,
   });

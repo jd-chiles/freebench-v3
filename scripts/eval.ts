@@ -34,19 +34,19 @@ interface EvalCliFlags {
 
 const PREFERRED_EVAL_PROVIDERS: ReadonlyArray<ProviderSlug> = [
   'groq',
-  'mistral',
   'google',
   'openrouter',
-  'cloudflare',
+  'kilo',
   'nvidia',
-  'sambanova',
+  'mistral',
   'cerebras',
+  'cloudflare',
+  'sambanova',
   'cohere',
   'chutes',
   'siliconflow',
   'zai',
   'pollinations',
-  'kilo',
   'ovhcloud',
 ];
 
@@ -155,6 +155,7 @@ function rankEligibleOfferings(
   const eligible = offerings.filter((o) => {
     if (providerFilter && o.provider_slug !== providerFilter) return false;
     if (excludedProviders?.has(o.provider_slug)) return false;
+    if (typeof o.uptime_7d === 'number' && o.uptime_7d < 15) return false;
     return hasEvalCredentials(o.provider_slug);
   });
 

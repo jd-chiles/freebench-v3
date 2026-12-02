@@ -11,6 +11,14 @@ export interface KeyExpiredAlert {
   error: string;
 }
 
+export interface ProviderDegradationAlert {
+  provider: ProviderSlug;
+  displayName: string;
+  avgUptime7d: number;
+  probedCount: number;
+  rateLimitReports24h: number;
+}
+
 const BlueskySessionSchema = z.object({
   did: z.string(),
   accessJwt: z.string(),
@@ -167,6 +175,39 @@ export async function dispatchKeyExpiredAlerts(alerts: KeyExpiredAlert[]): Promi
     (item) => `- [KEY EXPIRED] **${item.provider}** (\`${item.envVar}\`): ${item.error}`
   );
   const message = `FreeBench Ops Alert (Key Rotation Needed):\n${lines.join('\n')}\n\nStatus: ${siteUrl}/status`;
+
+  const deliveredChannels: string[] = [];
+  const discordUrl = process.env.DISCORD_WEBHOOK_URL?.trim();
+  const slackUrl = process.env.SLACK_WEBHOOK_URL?.trim();
+
+  if (discordUrl) {
+    const ok = await postWebhookJson(discordUrl, { content: message });
+    if (ok) deliveredChannels.push('discord');
+  }
+
+  if (slackUrl) {
+    const ok = await postWebhookJson(slackUrl, { text: message });
+    if (ok) deliveredChannels.push('slack');
+  }
+
+  return deliveredChannels;
+}
+
+/**
+ * Sends ops alerts to configured Discord/Slack webhooks when a provider's probed
+ * 7-day uptime drops below the health threshold (default 80%).
+ */
+export async function dispatchProviderDegradationAlerts(
+  alerts: ProviderDegradationAlert[]
+): Promise<string[]> {
+  if (alerts.length === 0) return [];
+
+  const siteUrl = getSiteUrl();
+  const lines = alerts.map(
+    (item) =>
+      `- [DEGRADED] **${item.displayName}** (\`${item.provider}\`): ${item.avgUptime7d.toFixed(1)}% 7d uptime across ${item.probedCount} probed endpoint(s) (${item.rateLimitReports24h}× 429 in 24h)`
+  );
+  const message = `FreeBench Ops Alert (Provider Health Degraded):\n${lines.join('\n')}\n\nStatus: ${siteUrl}/status`;
 
   const deliveredChannels: string[] = [];
   const discordUrl = process.env.DISCORD_WEBHOOK_URL?.trim();

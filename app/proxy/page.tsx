@@ -62,6 +62,7 @@ const CLI_FLAGS: ReadonlyArray<{ flag: string; desc: string }> = [
   { flag: '--min-context=128000', desc: 'Minimum context window in tokens' },
   { flag: '--provider=groq,google', desc: 'Limit routing to specific provider slugs' },
   { flag: '--report-429', desc: 'Opt-in: anonymously share 429 rate-limit alerts' },
+  { flag: '--report-health', desc: 'Opt-in: anonymously share endpoint ok/fail & TTFT telemetry' },
   { flag: '--no-state', desc: 'Disable persisting reliability state to ~/.freebench/' },
   { flag: '--offline', desc: 'Use bundled model snapshot without internet lookup' },
 ];

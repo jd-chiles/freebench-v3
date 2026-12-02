@@ -12,7 +12,7 @@ on:
       limit:
         description: 'Max models to evaluate per run'
         required: false
-        default: '3'
+        default: '5'
       model:
         description: 'Optional canonical_id to target directly'
         required: false
@@ -59,8 +59,8 @@ jobs:
           elif [ "${{ github.event.inputs.mode }}" = "frontier" ]; then
             npx tsx scripts/eval.ts --frontier --limit=${{ github.event.inputs.limit || '6' }} --delay=1500 --max-minutes=24 --write
           elif [ "${{ github.event.inputs.mode }}" = "unscored" ]; then
-            npx tsx scripts/eval.ts --unscored --limit=${{ github.event.inputs.limit || '3' }} --delay=1500 --max-minutes=24 --write
+            npx tsx scripts/eval.ts --unscored --limit=${{ github.event.inputs.limit || '5' }} --delay=1500 --max-minutes=24 --write
           else
             npx tsx scripts/eval.ts --frontier --limit=2 --delay=1500 --max-minutes=12 --write
-            npx tsx scripts/eval.ts --unscored --limit=2 --delay=1500 --max-minutes=12 --write
+            npx tsx scripts/eval.ts --unscored --limit=4 --delay=1500 --max-minutes=12 --write
           fi

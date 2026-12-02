@@ -47,6 +47,8 @@ export interface ProxyServerOptions {
   refreshIntervalMs?: number;
   report429?: boolean;
   report429Url?: string;
+  reportHealth?: boolean;
+  reportHealthUrl?: string;
   env?: Record<string, string | undefined>;
   fetchFn?: typeof fetch;
   now?: () => number;
@@ -100,6 +102,7 @@ const MAX_BODY_BYTES = 10 * 1024 * 1024;
 const MAX_RECENT_EVENTS = 25;
 const REPORT_429_DEDUP_MS = 60_000;
 const DEFAULT_REPORT_429_URL = 'https://www.freebench.org/api/v1/report-429';
+const DEFAULT_REPORT_HEALTH_URL = 'https://www.freebench.org/api/v1/report-health';
 const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
@@ -240,6 +243,16 @@ export function createFreeBenchProxyServer(
 
   const lastReported429 = new Map<string, number>();
   const report429Url = options.report429Url ?? DEFAULT_REPORT_429_URL;
+  const reportHealthUrl = options.reportHealthUrl ?? DEFAULT_REPORT_HEALTH_URL;
+  const lastReportedHealth = new Map<string, number>();
+  const pendingHealthReports: Array<{
+    provider_slug: ProviderSlug;
+    provider_model_id: string;
+    ok: boolean;
+    ttft_ms: number | null;
+    http_status: number | null;
+  }> = [];
+  let healthFlushTimer: NodeJS.Timeout | null = null;
   let refreshTimer: NodeJS.Timeout | null = null;
 
   function recordUsage(promptTokens: number, completionTokens: number): void {
@@ -284,6 +297,60 @@ export function createFreeBenchProxyServer(
         provider_model_id: modelId,
       }),
     }).catch(() => {});
+  }
+
+  async function flushHealthReports(): Promise<void> {
+    if (healthFlushTimer) {
+      clearTimeout(healthFlushTimer);
+      healthFlushTimer = null;
+    }
+    if (!options.reportHealth || pendingHealthReports.length === 0) return;
+    const batch = pendingHealthReports.splice(0, 20);
+    const signal =
+      typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+        ? AbortSignal.timeout(5_000)
+        : undefined;
+    await fetchFn(reportHealthUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal,
+      body: JSON.stringify({ reports: batch }),
+    }).catch(() => {});
+  }
+
+  function enqueueHealthReport(
+    providerSlug: ProviderSlug,
+    modelId: string,
+    ok: boolean,
+    ttftMs: number | null,
+    httpStatus: number | null
+  ): void {
+    if (!options.reportHealth) return;
+    const key = `${providerSlug}:${modelId}`;
+    const currentMs = nowFn();
+    const lastMs = lastReportedHealth.get(key);
+    if (lastMs !== undefined && currentMs - lastMs < REPORT_429_DEDUP_MS) return;
+    lastReportedHealth.set(key, currentMs);
+    if (lastReportedHealth.size > 200) {
+      for (const [k, ts] of lastReportedHealth.entries()) {
+        if (currentMs - ts >= REPORT_429_DEDUP_MS) lastReportedHealth.delete(k);
+      }
+    }
+    pendingHealthReports.push({
+      provider_slug: providerSlug,
+      provider_model_id: modelId,
+      ok,
+      ttft_ms: ttftMs !== null && Number.isFinite(ttftMs) ? Math.max(1, Math.round(ttftMs)) : null,
+      http_status: httpStatus,
+    });
+    if (pendingHealthReports.length >= 10) {
+      void flushHealthReports();
+    } else if (!healthFlushTimer) {
+      healthFlushTimer = setTimeout(() => {
+        void flushHealthReports();
+      }, 30_000);
+      healthFlushTimer.unref?.();
+    }
   }
 
   function getRoutes(requestedModel?: string): ProxyRouteCandidate[] {
@@ -403,6 +470,13 @@ export function createFreeBenchProxyServer(
           if (upstreamRes.status === 429) {
             maybeReport429(slug, candidate.offering.provider_model_id);
           }
+          enqueueHealthReport(
+            slug,
+            candidate.offering.provider_model_id,
+            false,
+            null,
+            upstreamRes.status
+          );
           options.onLog?.(
             `[gen2:failover] ${slug}:${candidate.offering.provider_model_id} -> HTTP ${upstreamRes.status} [${failure.kind}] (cooldown ${Math.round(failure.cooldownMs / 1000)}s${failure.circuitOpened ? ', circuit OPEN' : ''})`
           );
@@ -416,6 +490,7 @@ export function createFreeBenchProxyServer(
         }
 
         cooldowns.markSuccess(slug, candidate.offering.provider_model_id, ttftMs);
+        enqueueHealthReport(slug, candidate.offering.provider_model_id, true, ttftMs, 200);
         reliabilitySaver?.schedule();
 
         return {
@@ -1110,6 +1185,7 @@ export function createFreeBenchProxyServer(
         endpoint_telemetry: cooldowns.engine.getTelemetrySnapshots().slice(0, 30),
         top_routes: topRoutes,
         report_429_enabled: Boolean(options.report429),
+        report_health_enabled: Boolean(options.reportHealth),
         stats: {
           ...stats,
           taskDistribution: { ...stats.taskDistribution },
@@ -1287,6 +1363,7 @@ export function createFreeBenchProxyServer(
       clearInterval(refreshTimer);
       refreshTimer = null;
     }
+    await flushHealthReports();
     reliabilitySaver?.flush();
     reliabilitySaver?.dispose();
     return new Promise((resolve, reject) => {

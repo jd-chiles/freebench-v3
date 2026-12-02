@@ -1,12 +1,14 @@
 name: FreeBench FB-Eval v2 Max Sweep (Parallel)
 
 on:
+  schedule:
+    - cron: '0 8 * * 0'
   workflow_dispatch:
     inputs:
       limit:
         description: 'Max models to evaluate per provider'
         required: false
-        default: '25'
+        default: '15'
 
 jobs:
   sweep:
@@ -55,4 +57,4 @@ jobs:
           LANGFUSE_PUBLIC_KEY: ${{ secrets.LANGFUSE_PUBLIC_KEY }}
           LANGFUSE_SECRET_KEY: ${{ secrets.LANGFUSE_SECRET_KEY }}
           LANGFUSE_BASE_URL: ${{ secrets.LANGFUSE_BASE_URL }}
-        run: npx tsx scripts/eval.ts --sweep --provider=${{ matrix.provider }} --limit=${{ github.event.inputs.limit || '25' }} --delay=1500 --max-minutes=25 --write
+        run: npx tsx scripts/eval.ts --sweep --provider=${{ matrix.provider }} --limit=${{ github.event.inputs.limit || '15' }} --delay=1500 --max-minutes=25 --write

@@ -19,6 +19,7 @@ import {
 import { CopyButton } from '@/components/CopyButton';
 import { ProviderBadge } from '@/components/ProviderBadge';
 import { SessionViabilityBadge } from '@/components/SessionViabilityBadge';
+import type { RouteSelectionResponse } from '@/lib/api/router';
 import type { SortCategory } from '@/lib/leaderboard/url-state';
 import {
   computeSessionViability,
@@ -138,6 +139,12 @@ export function StackBuilderClient({ models }: StackBuilderClientProps) {
   const [pruneDeadModels, setPruneDeadModels] = useState(true);
   const [showQuarantined, setShowQuarantined] = useState(false);
   const [alwaysFreeOnly, setAlwaysFreeOnly] = useState(true);
+  const [testPrompt, setTestPrompt] = useState(
+    'Refactor lib/auth.ts to fix the TypeError and add unit tests'
+  );
+  const [testLoading, setTestLoading] = useState(false);
+  const [testError, setTestError] = useState<string | null>(null);
+  const [testResult, setTestResult] = useState<RouteSelectionResponse | null>(null);
   const [directApiOnly, setDirectApiOnly] = useState(true);
   const [zeroTrainingOnly, setZeroTrainingOnly] = useState(false);
   const [minContext, setMinContext] = useState(32_768);
@@ -329,6 +336,41 @@ export function StackBuilderClient({ models }: StackBuilderClientProps) {
       slugs: allSlugs.filter((s) => providersConfig[s].tier_type === 'trial_credit'),
     },
   ];
+
+  async function runPromptPreview(promptOverride?: string) {
+    const promptToRoute = (promptOverride ?? testPrompt).trim();
+    if (!promptToRoute) return;
+    setTestLoading(true);
+    setTestError(null);
+    try {
+      const res = await fetch('/api/v1/route', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          messages: [{ role: 'user', content: promptToRoute }],
+          strategy,
+          providers: ownedProviders.length > 0 ? ownedProviders : undefined,
+          always_free: alwaysFreeOnly,
+          direct_api: directApiOnly,
+          zero_training: zeroTrainingOnly,
+          min_context: minContext > 0 ? minContext : undefined,
+          min_uptime_7d: pruneDeadModels ? DEFAULT_RELIABILITY_POLICY.minUptime7dPct : 0,
+        }),
+      });
+      const json = (await res.json()) as RouteSelectionResponse & { error?: string };
+      if (!res.ok) {
+        setTestResult(null);
+        setTestError(json.error ?? `HTTP ${res.status}`);
+      } else {
+        setTestResult(json);
+      }
+    } catch (err) {
+      setTestResult(null);
+      setTestError(err instanceof Error ? err.message : 'Request failed');
+    } finally {
+      setTestLoading(false);
+    }
+  }
 
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -644,6 +686,112 @@ export function StackBuilderClient({ models }: StackBuilderClientProps) {
               })}
             </div>
           )}
+        </div>
+
+        <div className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/50 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-3">
+            <div>
+              <h2 className="text-sm font-semibold text-zinc-100">
+                Test Your Prompt (Live Gen 2 Router)
+              </h2>
+              <p className="font-mono text-[11px] text-zinc-400">
+                Calls POST /api/v1/route with your active constraints
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-1.5 font-mono text-[11px]">
+              {[
+                {
+                  label: 'Agentic Code',
+                  text: 'Refactor lib/auth.ts to fix the TypeError and add unit tests',
+                },
+                {
+                  label: 'Math Proof',
+                  text: 'Prove using induction that sum of 1/n^2 converges.',
+                },
+                { label: 'Quick Chat', text: 'hi' },
+              ].map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() => {
+                    setTestPrompt(preset.text);
+                    void runPromptPreview(preset.text);
+                  }}
+                  className="rounded border border-zinc-700 bg-zinc-950 px-2 py-0.5 text-zinc-300 hover:border-cyan-500/50 hover:text-cyan-300"
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <input
+              type="text"
+              value={testPrompt}
+              onChange={(e) => setTestPrompt(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') void runPromptPreview();
+              }}
+              placeholder="Paste a prompt to preview live Gen 2 routing..."
+              className="min-w-0 flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none"
+            />
+            <button
+              type="button"
+              disabled={testLoading || !testPrompt.trim()}
+              onClick={() => void runPromptPreview()}
+              className="rounded-lg bg-emerald-500 px-3.5 py-2 font-mono text-xs font-semibold text-zinc-950 transition-colors hover:bg-emerald-400 disabled:opacity-50"
+            >
+              {testLoading ? 'Routing…' : 'Route Prompt'}
+            </button>
+          </div>
+
+          {testError ? (
+            <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 font-mono text-xs text-rose-300">
+              {testError}
+            </div>
+          ) : null}
+
+          {testResult ? (
+            <div className="space-y-2 rounded-lg border border-zinc-800 bg-zinc-950/70 p-3 text-xs">
+              <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+                <span className="rounded border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 text-cyan-300">
+                  task: {testResult.analysis?.task ?? testResult.task}
+                </span>
+                <span className="rounded border border-violet-500/30 bg-violet-500/10 px-2 py-0.5 text-violet-300">
+                  complexity: {testResult.analysis?.complexity ?? 'standard'}
+                </span>
+                <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-emerald-300">
+                  strategy: {testResult.strategy}
+                </span>
+                <span className="rounded border border-rose-500/30 bg-rose-500/10 px-2 py-0.5 text-rose-300">
+                  pruned dead: {testResult.pruned_dead_count}
+                </span>
+              </div>
+
+              {testResult.recommended ? (
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold text-zinc-100">
+                      Recommended: {testResult.recommended.display_name}
+                    </span>
+                    <code className="break-all font-mono text-[11px] text-emerald-300">
+                      {testResult.recommended.provider_slug}:
+                      {testResult.recommended.provider_model_id}
+                    </code>
+                  </div>
+                  {testResult.fallbacks.length > 0 ? (
+                    <div className="font-mono text-[11px] text-zinc-400">
+                      Fallbacks:{' '}
+                      {testResult.fallbacks
+                        .map((f) => `${f.provider_slug}:${f.provider_model_id}`)
+                        .join(' → ')}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
         </div>
 
         {activeConfig ? (

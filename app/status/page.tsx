@@ -3,8 +3,9 @@ import { pageMetadata } from '@/lib/seo';
 import Link from 'next/link';
 import { AlertTriangle, CheckCircle2, Clock } from 'lucide-react';
 import { UnmappedQueue } from '@/components/status/UnmappedQueue';
-import { getStatusPageData } from '@/lib/data/queries';
+import { getLeaderboardData, getStatusPageData } from '@/lib/data/queries';
 import { formatRelativeTime } from '@/lib/format';
+import { computeProviderHealthSummaries } from '@/lib/probes/health-summary';
 import { isAuthExpiredError } from '@/lib/providers/http';
 import { getProvidersConfig } from '@/lib/providers/types';
 import type { ProviderSlug } from '@/lib/supabase/types';
@@ -18,8 +19,9 @@ export const metadata: Metadata = pageMetadata(
 );
 
 export default async function StatusPage() {
-  const { syncRuns, unmappedEntities, providerModelCounts, isDemoData } =
-    await getStatusPageData();
+  const [{ syncRuns, unmappedEntities, providerModelCounts, isDemoData }, { models }] =
+    await Promise.all([getStatusPageData(), getLeaderboardData()]);
+  const healthSummaries = computeProviderHealthSummaries(models);
   const providersConfig = getProvidersConfig();
   const providerSlugs = Object.keys(providersConfig) as ProviderSlug[];
   const latestRun = syncRuns[0] ?? null;
@@ -113,6 +115,80 @@ export default async function StatusPage() {
               </Link>
             );
           })}
+        </div>
+      </section>
+
+      {/* Live Provider Health & Latency Matrix */}
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-semibold text-zinc-100">
+            Live Provider Health &amp; Latency Matrix
+          </h2>
+          <span className="font-mono text-[11px] text-zinc-400">
+            Rolling 7d canary probe telemetry across direct API endpoints
+          </span>
+        </div>
+        <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-900/40">
+          <table className="w-full min-w-[680px] border-collapse text-left">
+            <thead>
+              <tr className="border-b border-zinc-800 bg-zinc-950/70 font-mono text-[11px] uppercase tracking-wider text-zinc-400">
+                <th className="px-4 py-3">Provider</th>
+                <th className="px-4 py-3">7d Uptime</th>
+                <th className="px-4 py-3">Median TTFT</th>
+                <th className="px-4 py-3">Median tok/s</th>
+                <th className="px-4 py-3">Probed / Unprobed</th>
+                <th className="px-4 py-3">24h 429s</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-zinc-800/70">
+              {healthSummaries.map((row) => {
+                const uptimeClass =
+                  row.avgUptime7d === null
+                    ? 'border-zinc-800 bg-zinc-950 text-zinc-400'
+                    : row.avgUptime7d >= 95
+                      ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300'
+                      : row.avgUptime7d >= 80
+                        ? 'border-amber-500/35 bg-amber-500/10 text-amber-300'
+                        : 'border-rose-500/35 bg-rose-500/10 text-rose-300';
+
+                return (
+                  <tr key={row.providerSlug}>
+                    <td className="px-4 py-3">
+                      <Link
+                        href={`/providers/${row.providerSlug}`}
+                        className="font-mono text-xs font-semibold text-zinc-100 hover:text-emerald-300"
+                      >
+                        {row.displayName}
+                      </Link>
+                    </td>
+                    <td className="px-4 py-3">
+                      <span
+                        className={`inline-flex items-center rounded border px-2 py-0.5 font-mono text-[11px] ${uptimeClass}`}
+                      >
+                        {row.avgUptime7d !== null ? `${row.avgUptime7d.toFixed(1)}%` : 'Unprobed'}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 font-mono text-xs text-zinc-300">
+                      {row.medianTtftMs !== null ? `${row.medianTtftMs}ms` : '—'}
+                    </td>
+                    <td className="px-4 py-3 font-mono text-xs text-zinc-300">
+                      {row.medianTokensPerSec !== null ? `${row.medianTokensPerSec.toFixed(1)} tok/s` : '—'}
+                    </td>
+                    <td className="px-4 py-3 font-mono text-xs text-zinc-300">
+                      {row.probedCount} / {row.unprobedCount}
+                    </td>
+                    <td className="px-4 py-3 font-mono text-xs text-zinc-300">
+                      {row.rateLimitReports24h > 0 ? (
+                        <span className="text-amber-300">{row.rateLimitReports24h}</span>
+                      ) : (
+                        '0'
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       </section>
 
