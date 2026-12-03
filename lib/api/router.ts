@@ -190,18 +190,17 @@ export function filterApiModels(
   const providerRaw = params.get('provider')?.trim() ?? '';
   const providersConfig = getProvidersConfig();
   const validProviderSet = new Set(Object.keys(providersConfig));
+  const requestedProviders = providerRaw
+    ? providerRaw.split(',').map((s) => s.trim())
+    : null;
+  const hasInvalidProvider = requestedProviders?.some((provider) => !validProviderSet.has(provider)) ?? false;
   const providerFilter = providerRaw
-    ? new Set(
-        providerRaw
-          .split(',')
-          .map((s) => s.trim())
-          .filter((s) => validProviderSet.has(s))
-      )
+    ? new Set(requestedProviders)
     : null;
 
   const baseList = task ? filterModelsForTask(models, task) : [...models];
 
-  const filtered = baseList
+  const filtered = (hasInvalidProvider ? [] : baseList)
     .map((model) => {
       const matchingProviders = sortProviderOfferings(
         model.providers.filter((p) => {
@@ -210,6 +209,10 @@ export function filterApiModels(
             return false;
           }
           if (zeroTraining && p.trains_on_data) return false;
+          if (Number.isFinite(minContext) && minContext > 0 &&
+            (p.context_window ?? model.context_window ?? 0) < minContext) {
+            return false;
+          }
           if (providerFilter && providerFilter.size > 0 && !providerFilter.has(p.provider_slug)) {
             return false;
           }
@@ -235,9 +238,6 @@ export function filterApiModels(
       if (tools && model.supports_tools !== true) return false;
       if (vision && model.supports_vision !== true) return false;
       if (openWeights && model.is_open_weights !== true) return false;
-      if (Number.isFinite(minContext) && minContext > 0 && (model.context_window ?? 0) < minContext) {
-        return false;
-      }
       if (query) {
         const hay = [
           model.canonical_id,
@@ -306,11 +306,11 @@ export function selectBestRoute(
   const providerRaw = params.get('provider')?.trim() ?? '';
   const providersConfig = getProvidersConfig();
   const validProviders = Object.keys(providersConfig) as ProviderSlug[];
-  const configuredProviders = providerRaw
-    ? (providerRaw
-        .split(',')
-        .map((s) => s.trim())
-        .filter((s): s is ProviderSlug => validProviders.includes(s as ProviderSlug)))
+  const requestedProviders = providerRaw ? providerRaw.split(',').map((s) => s.trim()) : null;
+  const invalidProviderFilter =
+    requestedProviders?.some((provider) => !validProviders.includes(provider as ProviderSlug)) ?? false;
+  const configuredProviders = requestedProviders
+    ? (requestedProviders as ProviderSlug[])
     : validProviders;
 
   const minUptimeParam = Number(params.get('min_uptime') ?? '');
@@ -336,7 +336,7 @@ export function selectBestRoute(
   };
 
   const plan = planCascade(
-    models,
+    invalidProviderFilter ? [] : models,
     syntheticAnalysis,
     {
       requestedModel: `freebench/${task}`,
@@ -415,10 +415,18 @@ export function selectDynamicRoute(
   const analysis = analyzePrompt(body as unknown as Record<string, unknown>);
   const providersConfig = getProvidersConfig();
   const validProviders = Object.keys(providersConfig) as ProviderSlug[];
-  const configuredProviders =
-    Array.isArray(body.providers) && body.providers.length > 0
-      ? body.providers.filter((p) => validProviders.includes(p))
-      : validProviders;
+  const hasProviderFilter = body.providers !== undefined;
+  const requestedProviders = Array.isArray(body.providers) ? body.providers : null;
+  const invalidProviderFilter =
+    hasProviderFilter &&
+    (!requestedProviders ||
+      requestedProviders.length === 0 ||
+      requestedProviders.some(
+        (provider) => typeof provider !== 'string' || !validProviders.includes(provider as ProviderSlug)
+      ));
+  const configuredProviders = requestedProviders
+    ? (requestedProviders as ProviderSlug[])
+    : validProviders;
 
   const policyOverride =
     typeof body.min_uptime_7d === 'number' && Number.isFinite(body.min_uptime_7d)
@@ -426,7 +434,7 @@ export function selectDynamicRoute(
       : undefined;
 
   const plan = planCascade(
-    models,
+    invalidProviderFilter ? [] : models,
     analysis,
     {
       requestedModel: body.model ?? 'freebench/auto',

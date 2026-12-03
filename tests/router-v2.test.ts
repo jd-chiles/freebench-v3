@@ -4,7 +4,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { GET as routeGetHandler, POST as routePostHandler } from '@/app/api/v1/route/route';
 import { POST as report429PostHandler } from '@/app/api/v1/report-429/route';
-import { selectBestRoute, selectDynamicRoute } from '@/lib/api/router';
+import { filterApiModels, selectBestRoute, selectDynamicRoute } from '@/lib/api/router';
 import { anthropicToOpenAiRequest } from '@/lib/proxy/anthropic';
 import { KeyPoolAndQuotaTracker, parseResetDurationMs } from '@/lib/proxy/quota';
 import { createFreeBenchProxyServer } from '@/lib/proxy/server';
@@ -74,6 +74,31 @@ function makeModel(overrides: Partial<LeaderboardModel>): LeaderboardModel {
 }
 
 describe('Gen 2 Auto Router', () => {
+  it('requires verified context capacity for an explicit minimum', () => {
+    const unknown = makeModel({
+      canonical_id: 'unknown-context',
+      context_window: null,
+      providers: [makeOffering({ context_window: null })],
+    });
+    const sufficient = makeModel({
+      canonical_id: 'verified-context',
+      providers: [makeOffering({ provider_model_id: 'verified-route', context_window: 64_000 })],
+    });
+    const request = { messages: [{ role: 'user', content: 'Summarize these notes.' }] };
+
+    expect(selectDynamicRoute([unknown], request).recommended).not.toBeNull();
+    expect(selectDynamicRoute([unknown], { ...request, min_context: 64_000 }).recommended).toBeNull();
+    expect(selectDynamicRoute([unknown, sufficient], { ...request, min_context: 64_000 }).recommended)
+      .toMatchObject({ provider_model_id: 'verified-route' });
+    expect(selectBestRoute([unknown], new URLSearchParams('min_context=64000')).recommended)
+      .toBeNull();
+    const insufficient = makeModel({
+      providers: [makeOffering({ context_window: 32_000 })],
+    });
+    expect(filterApiModels([unknown, insufficient, sufficient], new URLSearchParams('min_context=64000'))
+      .map(({ canonical_id }) => canonical_id)).toEqual(['verified-context']);
+  });
+
   it('classifies trivial, coding, math, vision, and tool prompts accurately', () => {
     const trivial = analyzePrompt({
       messages: [{ role: 'user', content: 'hey!' }],
@@ -314,6 +339,101 @@ describe('Gen 2 Auto Router', () => {
     }
   });
 
+  it('counts failed verification and fallback calls against one upstream attempt budget', async () => {
+    const models: LeaderboardModel[] = [
+      makeModel({
+        canonical_id: 'qwen-3-coder',
+        family: 'qwen',
+        freebench_score: 92,
+        agentic_coding_score: 94,
+        providers: [makeOffering({ provider_slug: 'nvidia', provider_model_id: 'qwen/qwen3-coder' })],
+      }),
+      makeModel({
+        canonical_id: 'llama-3.3-70b',
+        family: 'llama',
+        freebench_score: 78,
+        agentic_coding_score: 79,
+        providers: [makeOffering({ provider_slug: 'groq', provider_model_id: 'llama-3.3-70b-versatile' })],
+      }),
+    ];
+    const calledModels: string[] = [];
+    const proxy = createFreeBenchProxyServer({
+      models,
+      catalogSource: 'test',
+      configuredProviders: ['nvidia', 'groq'],
+      port: 0,
+      refreshIntervalMs: 0,
+      maxFailovers: 3,
+      env: { NVIDIA_API_KEY: 'n-key', GROQ_API_KEY: 'g-key' },
+      fetchFn: async (_url, init) => {
+        const body = JSON.parse(String(init?.body ?? '{}')) as { model?: string; messages?: unknown[] };
+        calledModels.push(body.model ?? '');
+        if (calledModels.length === 2) return new Response('verification unavailable', { status: 503 });
+        const content = calledModels.length === 1 ? 'Initial draft answer' : 'Fallback answer';
+        return new Response(
+          JSON.stringify({ choices: [{ message: { role: 'assistant', content } }] }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      },
+    });
+
+    const { baseUrl } = await proxy.start();
+    try {
+      const res = await fetch(`${baseUrl}/chat/completions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: 'freebench/verified',
+          messages: [{ role: 'user', content: 'Design a lock-free ring buffer in Rust.' }],
+        }),
+      });
+      expect(res.status).toBe(200);
+      expect(calledModels).toHaveLength(3);
+      expect(calledModels[0]).toBe('llama-3.3-70b-versatile');
+      expect(calledModels[1]).toBe('qwen/qwen3-coder');
+      expect(calledModels[2]).toBeTruthy();
+      const json = (await res.json()) as { choices: Array<{ message: { content: string } }> };
+      expect(json.choices[0]?.message.content).toBe('Fallback answer');
+    } finally {
+      await proxy.stop();
+    }
+  });
+
+  it('preserves an observed 429 when the request budget prevents key rotation', async () => {
+    let upstreamCalls = 0;
+    const proxy = createFreeBenchProxyServer({
+      models: [makeModel({ providers: [makeOffering({ provider_slug: 'groq', provider_model_id: 'groq-m1' })] })],
+      catalogSource: 'test',
+      configuredProviders: ['groq'],
+      port: 0,
+      refreshIntervalMs: 0,
+      maxFailovers: 1,
+      env: { GROQ_API_KEY_1: 'first', GROQ_API_KEY_2: 'second' },
+      fetchFn: async () => {
+        upstreamCalls += 1;
+        return new Response('rate limited', { status: 429 });
+      },
+    });
+
+    const { baseUrl } = await proxy.start();
+    try {
+      const res = await fetch(`${baseUrl}/chat/completions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: 'freebench/auto',
+          messages: [{ role: 'user', content: 'hello' }],
+        }),
+      });
+      expect(res.status).toBe(429);
+      expect(upstreamCalls).toBe(1);
+      const payload = (await res.json()) as { error: { attempts: Array<{ status: number }> } };
+      expect(payload.error.attempts.map((attempt) => attempt.status)).toEqual([429]);
+    } finally {
+      await proxy.stop();
+    }
+  });
+
   it('supports hedged-fast racing and selectDynamicRoute prompt-aware API selection', () => {
     const dead = makeModel({
       canonical_id: 'dead-model',
@@ -359,6 +479,49 @@ describe('Gen 2 Auto Router', () => {
     expect(dynamic.analysis?.task).toBe('math');
     expect(dynamic.pruned_dead_count).toBe(1);
     expect(dynamic.fallbacks.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('keeps invalid provider filters closed across API model and route selectors', () => {
+    const groq = makeModel({
+      providers: [makeOffering({ provider_slug: 'groq', provider_model_id: 'groq-m1' })],
+    });
+    const params = new URLSearchParams('provider=unknown-provider');
+
+    expect(filterApiModels([groq], params)).toEqual([]);
+    expect(selectBestRoute([groq], params).recommended).toBeNull();
+    expect(
+      selectDynamicRoute([groq], {
+        messages: [{ role: 'user', content: 'hello' }],
+        providers: ['unknown-provider'] as never,
+      }).recommended
+    ).toBeNull();
+    expect(
+      selectDynamicRoute([groq], {
+        messages: [{ role: 'user', content: 'hello' }],
+        providers: 'groq' as never,
+      }).recommended
+    ).toBeNull();
+    expect(
+      selectDynamicRoute([groq], {
+        messages: [{ role: 'user', content: 'hello' }],
+        providers: [] as never,
+      }).recommended
+    ).toBeNull();
+    expect(selectBestRoute([groq], new URLSearchParams()).recommended?.provider_slug).toBe('groq');
+
+    const multiProvider = makeModel({
+      providers: [
+        makeOffering({ provider_slug: 'groq', provider_model_id: 'groq-m1' }),
+        makeOffering({ provider_slug: 'nvidia', provider_model_id: 'nvidia-m1' }),
+      ],
+    });
+    const filteredRoute = selectDynamicRoute([multiProvider], {
+      messages: [{ role: 'user', content: 'hello' }],
+      providers: ['groq'],
+    });
+    expect(
+      [filteredRoute.recommended, ...filteredRoute.fallbacks].every((route) => route?.provider_slug === 'groq')
+    ).toBe(true);
   });
 
   it('persists ReliabilityEngine state across restarts and prunes expired cooldowns', async () => {

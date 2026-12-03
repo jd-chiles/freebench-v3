@@ -166,9 +166,10 @@ export function handleMcpRequest(rawRequest: unknown, models: LeaderboardModel[]
       if (!prompt.trim()) {
         return errorResponse(req.id, -32602, "'prompt' must be a non-empty string");
       }
-      const providers = Array.isArray(args.providers)
-        ? (args.providers.filter((p): p is ProviderSlug => typeof p === 'string') as ProviderSlug[])
-        : undefined;
+      if (args.providers !== undefined &&
+        (!Array.isArray(args.providers) || args.providers.some((provider) => typeof provider !== 'string'))) {
+        return errorResponse(req.id, -32602, "'providers' must be an array of provider names");
+      }
       const validStrategies: ReadonlySet<string> = new Set([
         'adaptive',
         'speed-quota-saver',
@@ -185,7 +186,7 @@ export function handleMcpRequest(rawRequest: unknown, models: LeaderboardModel[]
       const dynamicRoute = selectDynamicRoute(models, {
         messages: [{ role: 'user', content: prompt }],
         strategy,
-        providers: providers && providers.length > 0 ? providers : undefined,
+        providers: args.providers as ProviderSlug[] | undefined,
         always_free: args.always_free !== false,
         zero_training: args.zero_training === true,
         tools_only: args.tools_required === true,

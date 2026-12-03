@@ -182,6 +182,11 @@ interface UpstreamAttemptError {
   model: string;
   status: number;
   detail: string;
+  budgetExhausted?: true;
+}
+
+interface RequestAttemptBudget {
+  remaining: number;
 }
 
 /**
@@ -374,9 +379,20 @@ export function createFreeBenchProxyServer(
     candidate: ScoredCandidate,
     openAiBody: Record<string, unknown>,
     hopIndex: number,
-    externalAbort?: AbortSignal
+    externalAbort?: AbortSignal,
+    budget?: RequestAttemptBudget
   ): Promise<UpstreamAttemptSuccess | UpstreamAttemptError> {
     const slug = candidate.offering.provider_slug;
+    if (budget && budget.remaining <= 0) {
+      return {
+        ok: false,
+        provider: slug,
+        model: candidate.offering.provider_model_id,
+        status: 503,
+        detail: 'Request upstream attempt budget exhausted',
+        budgetExhausted: true,
+      };
+    }
     if (!cooldowns.engine.acquireHalfOpenProbe(slug, candidate.offering.provider_model_id)) {
       return {
         ok: false,
@@ -409,12 +425,23 @@ export function createFreeBenchProxyServer(
 
       const callStartedMs = nowFn();
       try {
+        if (budget && budget.remaining <= 0) {
+          return {
+            ok: false,
+            provider: slug,
+            model: candidate.offering.provider_model_id,
+            status: 503,
+            detail: 'Request upstream attempt budget exhausted',
+            budgetExhausted: true,
+          };
+        }
         const upstream = buildUpstreamChatRequest(
           candidate.offering,
           openAiBody,
           env,
           selectedKey ?? undefined
         );
+        if (budget) budget.remaining -= 1;
         const upstreamRes = await fetchFn(upstream.url, {
           method: 'POST',
           headers: upstream.headers,
@@ -450,7 +477,7 @@ export function createFreeBenchProxyServer(
             );
             if (keyPool.length > 1) {
               const nextKey = quotaTracker.selectKey(slug, keyPool);
-              if (nextKey) {
+              if (nextKey && (!budget || budget.remaining > 0)) {
                 options.onLog?.(
                   `[gen2:key-rotate] ${slug}:${candidate.offering.provider_model_id} hit HTTP ${upstreamRes.status} — rotating to next API key`
                 );
@@ -558,7 +585,8 @@ export function createFreeBenchProxyServer(
     primary: ScoredCandidate,
     secondary: ScoredCandidate,
     openAiBody: Record<string, unknown>,
-    hedgeDelayMs: number
+    hedgeDelayMs: number,
+    budget: RequestAttemptBudget
   ): Promise<{
     winner: UpstreamAttemptSuccess | null;
     attempts: UpstreamAttemptError[];
@@ -568,7 +596,7 @@ export function createFreeBenchProxyServer(
     const primaryAbort = new AbortController();
     const secondaryAbort = new AbortController();
 
-    const p0 = callCandidate(primary, openAiBody, 0, primaryAbort.signal);
+    const p0 = callCandidate(primary, openAiBody, 0, primaryAbort.signal, budget);
 
     const earlyResult = await Promise.race([
       p0.then((r) => ({ tag: 'p0' as const, r })),
@@ -581,17 +609,17 @@ export function createFreeBenchProxyServer(
       if (earlyResult.r.ok) {
         return { winner: earlyResult.r, attempts, hedgedWin: false };
       }
-      attempts.push(earlyResult.r);
-      const r1 = await callCandidate(secondary, openAiBody, 1);
+      if (!earlyResult.r.budgetExhausted) attempts.push(earlyResult.r);
+      const r1 = await callCandidate(secondary, openAiBody, 1, undefined, budget);
       if (r1.ok) {
         return { winner: r1, attempts, hedgedWin: false };
       }
-      attempts.push(r1);
+      if (!r1.budgetExhausted) attempts.push(r1);
       return { winner: null, attempts, hedgedWin: false };
     }
 
     // Primary didn't answer within hedgeDelayMs — launch secondary in parallel
-    const p1 = callCandidate(secondary, openAiBody, 1, secondaryAbort.signal);
+    const p1 = callCandidate(secondary, openAiBody, 1, secondaryAbort.signal, budget);
 
     return new Promise((resolve) => {
       let settled = false;
@@ -614,7 +642,7 @@ export function createFreeBenchProxyServer(
           resolve({ winner: res, attempts, hedgedWin: isSecondary });
           return;
         }
-        attempts.push(res);
+        if (!res.budgetExhausted) attempts.push(res);
         failures += 1;
         if (failures >= 2) {
           settled = true;
@@ -635,7 +663,9 @@ export function createFreeBenchProxyServer(
   async function tryVerifyCascade(
     plan: CascadePlan,
     openAiBody: Record<string, unknown>,
-    clientSignal?: AbortSignal
+    clientSignal: AbortSignal | undefined,
+    budget: RequestAttemptBudget,
+    attempts: UpstreamAttemptError[]
   ): Promise<UpstreamAttemptSuccess | null> {
     if (
       !plan.verifyPair ||
@@ -650,9 +680,13 @@ export function createFreeBenchProxyServer(
       drafter,
       { ...openAiBody, stream: false },
       0,
-      clientSignal
+      clientSignal,
+      budget
     );
-    if (!draftAttempt.ok) return null;
+    if (!draftAttempt.ok) {
+      if (!draftAttempt.budgetExhausted) attempts.push(draftAttempt);
+      return null;
+    }
 
     let draftText = '';
     try {
@@ -688,8 +722,11 @@ export function createFreeBenchProxyServer(
       ],
     };
 
-    const verifyAttempt = await callCandidate(verifier, verifyBody, 1);
-    if (!verifyAttempt.ok) return null;
+    const verifyAttempt = await callCandidate(verifier, verifyBody, 1, undefined, budget);
+    if (!verifyAttempt.ok) {
+      if (!verifyAttempt.budgetExhausted) attempts.push(verifyAttempt);
+      return null;
+    }
 
     stats.verifyCascades += 1;
     return verifyAttempt;
@@ -891,6 +928,7 @@ export function createFreeBenchProxyServer(
     }
   ): Promise<void> {
     const startedMs = nowFn();
+    const attemptBudget: RequestAttemptBudget = { remaining: maxFailovers };
     const plan = buildGen2CascadePlan(
       activeModels,
       {
@@ -942,9 +980,17 @@ export function createFreeBenchProxyServer(
       return;
     }
 
+    const attempts: UpstreamAttemptError[] = [];
+
     // Strategy A: 2-stage verify-cascade (non-streaming high-stakes requests)
     if (plan.strategy === 'verify-cascade' && plan.verifyPair && params.openAiBody.stream !== true) {
-      const verified = await tryVerifyCascade(plan, params.openAiBody);
+      const verified = await tryVerifyCascade(
+        plan,
+        params.openAiBody,
+        undefined,
+        attemptBudget,
+        attempts
+      );
       if (verified) {
         await writeSuccessResponse(req, res, {
           protocol: params.protocol,
@@ -959,7 +1005,6 @@ export function createFreeBenchProxyServer(
       }
     }
 
-    const attempts: UpstreamAttemptError[] = [];
     let startIdx = 0;
 
     // Strategy B: Staggered dual-provider hedged race on top 2 diverse candidates
@@ -968,7 +1013,8 @@ export function createFreeBenchProxyServer(
         plan.candidates[0]!,
         plan.candidates[1]!,
         params.openAiBody,
-        plan.hedgeDelayMs
+        plan.hedgeDelayMs,
+        attemptBudget
       );
       attempts.push(...hedged.attempts);
       if (hedged.winner) {
@@ -991,10 +1037,11 @@ export function createFreeBenchProxyServer(
     // Sequential diverse cascade failover across remaining healthy candidates
     const candidates = plan.candidates.slice(0, maxFailovers);
     for (let idx = startIdx; idx < candidates.length; idx += 1) {
+      if (attemptBudget.remaining <= 0) break;
       const candidate = candidates[idx]!;
       if (idx > 0) stats.failovers += 1;
 
-      const result = await callCandidate(candidate, params.openAiBody, idx);
+      const result = await callCandidate(candidate, params.openAiBody, idx, undefined, attemptBudget);
       if (result.ok) {
         await writeSuccessResponse(req, res, {
           protocol: params.protocol,

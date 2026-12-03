@@ -497,10 +497,8 @@ export function planCascade(
     ? requested.replace(/^freebench\//, '')
     : null;
 
-  const minRequiredContext = Math.max(
-    options.minContext ?? 0,
-    effectiveAnalysis.requiredContextWindow
-  );
+  const explicitMinContext = options.minContext ?? 0;
+  const minRequiredContext = Math.max(explicitMinContext, effectiveAnalysis.requiredContextWindow);
   const needsTools = Boolean(options.toolsOnly || effectiveAnalysis.requiresTools);
   const needsVision = effectiveAnalysis.requiresVision;
 
@@ -533,7 +531,9 @@ export function planCascade(
         if (needsTools && offering.supports_tools === false) continue;
 
         const effectiveContext = offering.context_window ?? model.context_window;
-        if (effectiveContext != null && effectiveContext > 0 && effectiveContext < minRequiredContext) {
+        if (effectiveContext == null || !Number.isFinite(effectiveContext) || effectiveContext <= 0) {
+          if (explicitMinContext > 0) continue;
+        } else if (effectiveContext < minRequiredContext) {
           continue;
         }
 
