@@ -1,6 +1,11 @@
 import { z } from 'zod';
 import { fetchJsonWithTimeout } from '@/lib/providers/http';
 import { getSiteUrl } from '@/lib/site';
+import {
+  buildAvailabilityEventDraft,
+  buildDegradationAlertDraft,
+  type SocialDraft,
+} from '@/lib/social/generator';
 import type { AvailabilityEventRecord, ProviderSlug } from '@/lib/supabase/types';
 
 export type PendingAvailabilityEvent = Omit<AvailabilityEventRecord, 'id' | 'detected_at'>;
@@ -38,21 +43,57 @@ const SEVERITY_TAG: Record<AvailabilityEventRecord['event_type'], string> = {
   model_added: '[ADDED]',
 };
 
+const EVENT_EMBED_COLOR: Record<AvailabilityEventRecord['event_type'], number> = {
+  model_dropped: 0xf43f5e,
+  quota_changed: 0xf59e0b,
+  new_leader: 0x10b981,
+  model_added: 0x06b6d4,
+};
+
 function prioritizeEvents(events: PendingAvailabilityEvent[]): PendingAvailabilityEvent[] {
   return [...events].sort(
     (a, b) => SEVERITY_PRIORITY[a.event_type] - SEVERITY_PRIORITY[b.event_type]
   );
 }
 
-function formatEventBatchMessage(events: PendingAvailabilityEvent[]): string {
-  const siteUrl = getSiteUrl();
-  const prioritized = prioritizeEvents(events);
-  const top = prioritized.slice(0, 5);
-  const lines = top.map((evt) => `- ${SEVERITY_TAG[evt.event_type]} ${evt.headline}`);
-  if (prioritized.length > 5) {
-    lines.push(`- ...and ${prioritized.length - 5} more updates`);
+function buildDiscordDraftEmbed(
+  title: string,
+  summary: string,
+  draft: SocialDraft,
+  color: number
+): Record<string, unknown> {
+  const cleanSummary = summary.trim();
+  const description = [
+    cleanSummary ? cleanSummary : null,
+    `**Ready-to-Post X Draft (${draft.charCount}/280):**`,
+    `\`\`\`\n${draft.text}\n\`\`\``,
+    `[Post to X →](${draft.intentUrl})`,
+  ]
+    .filter(Boolean)
+    .join('\n')
+    .slice(0, 4000);
+
+  return {
+    title: title.slice(0, 256),
+    description,
+    url: draft.sourceUrl,
+    color,
+  };
+}
+
+function formatSlackEventBatch(
+  eventDrafts: Array<{ evt: PendingAvailabilityEvent; draft: SocialDraft }>,
+  totalCount: number,
+  siteUrl: string
+): string {
+  const blocks = eventDrafts.map(({ evt, draft }) => {
+    const cleanSummary = evt.summary_md.replace(/[*`]/g, '').trim();
+    return `*${SEVERITY_TAG[evt.event_type]} ${evt.headline}*${cleanSummary ? `\n${cleanSummary}` : ''}\n\`\`\`\n${draft.text}\n\`\`\`\n<${draft.intentUrl}|Post to X>`;
+  });
+  if (totalCount > eventDrafts.length) {
+    blocks.push(`_...and ${totalCount - eventDrafts.length} more updates on ${siteUrl}/changelog_`);
   }
-  return `FreeBench Radar Alert:\n${lines.join('\n')}\n\nChangelog & RSS: ${siteUrl}/changelog`;
+  return `FreeBench Radar Alert (${siteUrl}/changelog)\n\n${blocks.join('\n\n')}`;
 }
 
 async function postWebhookJson(url: string, body: unknown): Promise<boolean> {
@@ -75,18 +116,45 @@ async function postWebhookJson(url: string, body: unknown): Promise<boolean> {
   }
 }
 
-async function postToDiscord(webhookUrl: string, events: PendingAvailabilityEvent[]): Promise<boolean> {
-  return postWebhookJson(webhookUrl, { content: formatEventBatchMessage(events) });
+async function postToDiscord(
+  webhookUrl: string,
+  eventDrafts: Array<{ evt: PendingAvailabilityEvent; draft: SocialDraft }>,
+  totalCount: number,
+  siteUrl: string
+): Promise<boolean> {
+  const header =
+    totalCount > eventDrafts.length
+      ? `**FreeBench Radar Alert** (top ${eventDrafts.length} of ${totalCount} updates · ${siteUrl}/changelog)`
+      : `**FreeBench Radar Alert** (${siteUrl}/changelog)`;
+
+  return postWebhookJson(webhookUrl, {
+    content: header,
+    embeds: eventDrafts.map(({ evt, draft }) =>
+      buildDiscordDraftEmbed(
+        `${SEVERITY_TAG[evt.event_type]} ${evt.headline}`,
+        evt.summary_md.replace(/[*`]/g, ''),
+        draft,
+        EVENT_EMBED_COLOR[evt.event_type]
+      )
+    ),
+  });
 }
 
-async function postToSlack(webhookUrl: string, events: PendingAvailabilityEvent[]): Promise<boolean> {
-  return postWebhookJson(webhookUrl, { text: formatEventBatchMessage(events) });
+async function postToSlack(
+  webhookUrl: string,
+  eventDrafts: Array<{ evt: PendingAvailabilityEvent; draft: SocialDraft }>,
+  totalCount: number,
+  siteUrl: string
+): Promise<boolean> {
+  return postWebhookJson(webhookUrl, {
+    text: formatSlackEventBatch(eventDrafts, totalCount, siteUrl),
+  });
 }
 
 async function postToBluesky(
   handle: string,
   appPassword: string,
-  events: PendingAvailabilityEvent[]
+  topDraft: SocialDraft
 ): Promise<boolean> {
   try {
     const sessionRaw = await fetchJsonWithTimeout<unknown>(
@@ -99,7 +167,7 @@ async function postToBluesky(
       10_000
     );
     const session = BlueskySessionSchema.parse(sessionRaw);
-    const text = formatEventBatchMessage(events).slice(0, 295);
+    const text = topDraft.text.slice(0, 300);
 
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 10_000);
@@ -139,24 +207,32 @@ export async function dispatchAvailabilityEvents(
 ): Promise<string[]> {
   if (events.length === 0) return [];
 
+  const siteUrl = getSiteUrl();
+  const prioritized = prioritizeEvents(events);
+  const eventDrafts = prioritized.slice(0, 5).map((evt) => ({
+    evt,
+    draft: buildAvailabilityEventDraft(evt, { siteUrl }),
+  }));
+
   const deliveredChannels: string[] = [];
   const discordUrl = process.env.DISCORD_WEBHOOK_URL?.trim();
   const slackUrl = process.env.SLACK_WEBHOOK_URL?.trim();
   const bskyHandle = process.env.BLUESKY_HANDLE?.trim();
   const bskyPassword = process.env.BLUESKY_APP_PASSWORD?.trim();
+  const bskyAutopost = process.env.BLUESKY_AUTOPOST === 'true';
 
   if (discordUrl) {
-    const ok = await postToDiscord(discordUrl, events);
+    const ok = await postToDiscord(discordUrl, eventDrafts, prioritized.length, siteUrl);
     if (ok) deliveredChannels.push('discord');
   }
 
   if (slackUrl) {
-    const ok = await postToSlack(slackUrl, events);
+    const ok = await postToSlack(slackUrl, eventDrafts, prioritized.length, siteUrl);
     if (ok) deliveredChannels.push('slack');
   }
 
-  if (bskyHandle && bskyPassword) {
-    const ok = await postToBluesky(bskyHandle, bskyPassword, events);
+  if (bskyAutopost && bskyHandle && bskyPassword && eventDrafts[0]) {
+    const ok = await postToBluesky(bskyHandle, bskyPassword, eventDrafts[0].draft);
     if (ok) deliveredChannels.push('bluesky');
   }
 
@@ -203,23 +279,38 @@ export async function dispatchProviderDegradationAlerts(
   if (alerts.length === 0) return [];
 
   const siteUrl = getSiteUrl();
-  const lines = alerts.map(
-    (item) =>
-      `- [DEGRADED] **${item.displayName}** (\`${item.provider}\`): ${item.avgUptime7d.toFixed(1)}% 7d uptime across ${item.probedCount} probed endpoint(s) (${item.rateLimitReports24h}× 429 in 24h)`
+  const alertDrafts = alerts.slice(0, 5).map((alert) => ({
+    alert,
+    draft: buildDegradationAlertDraft(alert, siteUrl),
+  }));
+
+  const slackBlocks = alertDrafts.map(
+    ({ alert, draft }) =>
+      `*[DEGRADED] ${alert.displayName}* (\`${alert.provider}\`): ${alert.avgUptime7d.toFixed(1)}% 7d uptime across ${alert.probedCount} probed endpoint(s) (${alert.rateLimitReports24h}× 429 in 24h)\n\`\`\`\n${draft.text}\n\`\`\`\n<${draft.intentUrl}|Post to X>`
   );
-  const message = `FreeBench Ops Alert (Provider Health Degraded):\n${lines.join('\n')}\n\nStatus: ${siteUrl}/status`;
+  const slackMessage = `FreeBench Ops Alert (Provider Health Degraded · ${siteUrl}/status)\n\n${slackBlocks.join('\n\n')}`;
 
   const deliveredChannels: string[] = [];
   const discordUrl = process.env.DISCORD_WEBHOOK_URL?.trim();
   const slackUrl = process.env.SLACK_WEBHOOK_URL?.trim();
 
   if (discordUrl) {
-    const ok = await postWebhookJson(discordUrl, { content: message });
+    const ok = await postWebhookJson(discordUrl, {
+      content: `**FreeBench Ops Alert (Provider Health Degraded)** (${siteUrl}/status)`,
+      embeds: alertDrafts.map(({ alert, draft }) =>
+        buildDiscordDraftEmbed(
+          `[DEGRADED] ${alert.displayName}`,
+          `${alert.avgUptime7d.toFixed(1)}% 7d uptime across ${alert.probedCount} probed endpoint(s) (${alert.rateLimitReports24h}× 429 in 24h)`,
+          draft,
+          0xf97316
+        )
+      ),
+    });
     if (ok) deliveredChannels.push('discord');
   }
 
   if (slackUrl) {
-    const ok = await postWebhookJson(slackUrl, { text: message });
+    const ok = await postWebhookJson(slackUrl, { text: slackMessage });
     if (ok) deliveredChannels.push('slack');
   }
 

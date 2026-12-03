@@ -5,6 +5,8 @@ import { Rss } from 'lucide-react';
 import { ChangelogClient } from '@/components/changelog/ChangelogClient';
 import { getChangelogEvents, getLeaderboardData } from '@/lib/data/queries';
 import { getProvidersConfig } from '@/lib/providers/types';
+import { getSiteUrl } from '@/lib/site';
+import { buildAvailabilityEventDraft } from '@/lib/social/generator';
 
 export const revalidate = 21600;
 
@@ -18,6 +20,25 @@ export const metadata: Metadata = pageMetadata(
 
 export default async function ChangelogPage() {
   const [{ events }, { models }] = await Promise.all([getChangelogEvents(), getLeaderboardData()]);
+  const siteUrl = getSiteUrl();
+  const modelById = new Map(models.map((m) => [m.canonical_id, m]));
+  const topAlwaysFree = [...models]
+    .filter(
+      (m) =>
+        typeof m.freebench_score === 'number' &&
+        m.providers.some((p) => p.tier_type === 'always_free')
+    )
+    .sort((a, b) => (b.freebench_score ?? 0) - (a.freebench_score ?? 0));
+
+  const socialDraftsByEventId: Record<number, { text: string; intentUrl: string }> = {};
+  for (const evt of events) {
+    const draft = buildAvailabilityEventDraft(evt, {
+      siteUrl,
+      model: modelById.get(evt.canonical_id),
+      replacement: topAlwaysFree.find((m) => m.canonical_id !== evt.canonical_id),
+    });
+    socialDraftsByEventId[evt.id] = { text: draft.text, intentUrl: draft.intentUrl };
+  }
 
   return (
     <div className="space-y-6">
@@ -41,7 +62,11 @@ export default async function ChangelogPage() {
         </Link>
       </section>
 
-      <ChangelogClient events={events} modelIds={models.map((model) => model.canonical_id)} />
+      <ChangelogClient
+        events={events}
+        modelIds={models.map((model) => model.canonical_id)}
+        socialDraftsByEventId={socialDraftsByEventId}
+      />
     </div>
   );
 }

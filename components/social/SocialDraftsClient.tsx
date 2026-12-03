@@ -32,6 +32,14 @@ const CATEGORY_LABELS: Record<SocialDraftCategory, { label: string; style: strin
     label: 'New Free Model',
     style: 'border-cyan-500/40 bg-cyan-500/15 text-cyan-300',
   },
+  quota_changed: {
+    label: 'Quota Alert',
+    style: 'border-amber-500/40 bg-amber-500/15 text-amber-200',
+  },
+  provider_degraded: {
+    label: 'Provider Alert',
+    style: 'border-orange-500/40 bg-orange-500/15 text-orange-300',
+  },
   kol_commentary: {
     label: 'KOL / Release',
     style: 'border-amber-500/40 bg-amber-500/15 text-amber-300',
@@ -98,7 +106,11 @@ export function SocialDraftsClient({ drafts, isDemoData }: SocialDraftsClientPro
     if (hideHandled && status) return false;
     if (filter === 'all') return true;
     if (filter === 'leaders_drops') {
-      return d.category === 'new_leader' || d.category === 'model_dropped';
+      return (
+        d.category === 'new_leader' ||
+        d.category === 'model_dropped' ||
+        d.category === 'quota_changed'
+      );
     }
     return d.category === filter;
   });
@@ -114,7 +126,7 @@ export function SocialDraftsClient({ drafts, isDemoData }: SocialDraftsClientPro
             [
               ['all', 'All Drafts'],
               ['eval_result', 'FB-Eval'],
-              ['leaders_drops', 'Leaders & Drops'],
+              ['leaders_drops', 'Leaders, Drops & Quota'],
               ['model_added', 'New Models'],
               ['kol_commentary', 'KOL Radar'],
               ['leaderboard_recap', 'Recap'],

@@ -575,6 +575,8 @@ async function main(): Promise<void> {
     const { data: leaderBeforeRows, error: leaderBeforeErr } = await supabase
       .from('v_leaderboard_models')
       .select('canonical_id')
+      .gte('benchmark_coverage', 2)
+      .not('freebench_score', 'is', null)
       .order('freebench_score', { ascending: false, nullsFirst: false })
       .limit(1);
     assertNoError(leaderBeforeErr, 'Failed reading current #1 leader');
@@ -798,16 +800,29 @@ async function main(): Promise<void> {
       previousLeaderId &&
       newLeaderCandidate.id !== previousLeaderId
     ) {
-      pendingEvents.push({
-        event_type: 'new_leader',
-        canonical_id: newLeaderCandidate.id,
-        provider_slug: null,
-        provider_model_id: null,
-        freebench_score: newLeaderCandidate.score,
-        headline: `${newLeaderCandidate.name} takes #1 on FreeBench (${newLeaderCandidate.score.toFixed(1)})`,
-        summary_md: `**${newLeaderCandidate.name}** is now the highest-scoring free-tier model with a FreeBench composite score of **${newLeaderCandidate.score.toFixed(1)}**.`,
-        published_channels: [],
-      });
+      const sevenDaysAgoIso = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+      const { data: recentLeaderRows, error: recentLeaderErr } = await supabase
+        .from('availability_events')
+        .select('canonical_id')
+        .eq('event_type', 'new_leader')
+        .gte('detected_at', sevenDaysAgoIso)
+        .order('detected_at', { ascending: false })
+        .limit(1);
+      assertNoError(recentLeaderErr, 'Failed checking recent new_leader events');
+
+      const lastRecentLeaderId = (recentLeaderRows?.[0]?.canonical_id as string | undefined) ?? null;
+      if (lastRecentLeaderId !== newLeaderCandidate.id) {
+        pendingEvents.push({
+          event_type: 'new_leader',
+          canonical_id: newLeaderCandidate.id,
+          provider_slug: null,
+          provider_model_id: null,
+          freebench_score: newLeaderCandidate.score,
+          headline: `${newLeaderCandidate.name} takes #1 on FreeBench (${newLeaderCandidate.score.toFixed(1)})`,
+          summary_md: `**${newLeaderCandidate.name}** is now the highest-scoring free-tier model with a FreeBench composite score of **${newLeaderCandidate.score.toFixed(1)}**.`,
+          published_channels: [],
+        });
+      }
     }
 
     // 3.5 Rotating canary probes (stalest 18 eligible endpoints) + 24h 429 report rollups
@@ -971,10 +986,53 @@ async function main(): Promise<void> {
       }
     }
 
+    // Enrich pending events with display names & composite scores and deduplicate 24h flapping
+    let eventsToPublish = pendingEvents;
+    if (pendingEvents.length > 0) {
+      const modelMetaById = new Map<string, { displayName: string; freebenchScore: number | null }>();
+      for (let idx = 0; idx < modelRowsList.length; idx += 1) {
+        const model = modelRowsList[idx]!;
+        const composite = cohortComposites[idx];
+        modelMetaById.set(model.canonical_id as string, {
+          displayName: model.display_name as string,
+          freebenchScore: composite?.freebenchScore ?? null,
+        });
+      }
+
+      for (const evt of pendingEvents) {
+        const meta = modelMetaById.get(evt.canonical_id);
+        if (evt.freebench_score == null && meta?.freebenchScore != null) {
+          evt.freebench_score = meta.freebenchScore;
+        }
+        if (evt.event_type === 'model_dropped' && meta?.displayName) {
+          evt.headline = `${meta.displayName} dropped from ${evt.provider_slug ?? 'free tier'} free tier`;
+        }
+      }
+
+      const oneDayAgoIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+      const { data: recentEvents, error: recentEventsErr } = await supabase
+        .from('availability_events')
+        .select('event_type, canonical_id, provider_slug')
+        .gte('detected_at', oneDayAgoIso);
+      assertNoError(recentEventsErr, 'Failed reading recent availability_events for dedup');
+
+      const seenEventKeys = new Set(
+        (recentEvents ?? []).map(
+          (r) => `${r.event_type}:${r.canonical_id}:${(r.provider_slug as string | null) ?? ''}`
+        )
+      );
+      eventsToPublish = pendingEvents.filter((evt) => {
+        const key = `${evt.event_type}:${evt.canonical_id}:${evt.provider_slug ?? ''}`;
+        if (seenEventKeys.has(key)) return false;
+        seenEventKeys.add(key);
+        return true;
+      });
+    }
+
     // 4. Upsert pulse items + deterministic FreeBench event URLs
     const pulseRows = [...pulseAggregate.items];
     const siteUrl = getSiteUrl();
-    for (const evt of pendingEvents.slice(0, 5)) {
+    for (const evt of eventsToPublish.slice(0, 5)) {
       const modelQuery = evt.provider_model_id
         ? `&model=${encodeURIComponent(evt.provider_model_id)}`
         : '';
@@ -1006,10 +1064,10 @@ async function main(): Promise<void> {
     }
 
     // 5. Persist availability events & dispatch webhooks
-    if (pendingEvents.length > 0) {
-      const channels = await dispatchAvailabilityEvents(pendingEvents);
+    if (eventsToPublish.length > 0) {
+      const channels = await dispatchAvailabilityEvents(eventsToPublish);
       const { error: evtErr } = await supabase.from('availability_events').insert(
-        pendingEvents.map((evt) => ({
+        eventsToPublish.map((evt) => ({
           ...evt,
           published_channels: channels,
         }))

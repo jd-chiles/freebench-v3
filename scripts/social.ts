@@ -259,23 +259,27 @@ async function main(): Promise<void> {
   if (flags.notify) {
     const discordUrl = process.env.DISCORD_WEBHOOK_URL?.trim();
     const slackUrl = process.env.SLACK_WEBHOOK_URL?.trim();
-    const digest = selected
-      .map(
-        (d, idx) =>
-          `**${idx + 1}. ${d.title}**\n\`\`\`\n${d.text}\n\`\`\`\n[Post to X](${d.intentUrl})`
-      )
-      .join('\n\n');
 
     if (discordUrl) {
+      const embeds = selected.slice(0, 10).map((d, idx) => ({
+        title: `${idx + 1}. ${d.title}`.slice(0, 256),
+        description: `**${d.category}** · ${d.charCount}/280 chars\n\`\`\`\n${d.text}\n\`\`\`\n[Post to X →](${d.intentUrl})`.slice(
+          0,
+          4000
+        ),
+        url: d.sourceUrl,
+        color: 0x10b981,
+      }));
       const ok = await postWebhook(discordUrl, {
-        content: `**FreeBench X Post Drafts** (${siteUrl}/social)\n\n${digest}`.slice(0, 1950),
+        content: `**FreeBench X Post Drafts (${selected.length})** · ${siteUrl}/social`,
+        embeds,
       });
       process.stdout.write(`[Discord] Webhook ${ok ? 'sent' : 'failed'}.\n`);
     }
     if (slackUrl) {
       const ok = await postWebhook(slackUrl, {
         text: `FreeBench X Post Drafts (${siteUrl}/social)\n\n${selected
-          .map((d, idx) => `${idx + 1}. ${d.title}\n${d.text}\nPost to X: ${d.intentUrl}`)
+          .map((d, idx) => `${idx + 1}. ${d.title}\n${d.text}\n<${d.intentUrl}|Post to X>`)
           .join('\n\n')}`,
       });
       process.stdout.write(`[Slack] Webhook ${ok ? 'sent' : 'failed'}.\n`);

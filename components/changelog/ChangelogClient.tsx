@@ -9,7 +9,9 @@ import {
   Crown,
   Gauge,
   Rss,
+  Send,
 } from 'lucide-react';
+import { CopyButton } from '@/components/CopyButton';
 import { formatRelativeTime } from '@/lib/format';
 import { loadMyStack, type PinnedStackItem } from '@/lib/providers/my-stack';
 import type { AvailabilityEventRecord } from '@/lib/supabase/types';
@@ -17,6 +19,7 @@ import type { AvailabilityEventRecord } from '@/lib/supabase/types';
 interface ChangelogClientProps {
   events: AvailabilityEventRecord[];
   modelIds: string[];
+  socialDraftsByEventId?: Record<number, { text: string; intentUrl: string }>;
 }
 
 type EventFilterTab = 'all' | 'drops_quota' | 'model_added' | 'new_leader';
@@ -32,7 +35,11 @@ const TABS: ReadonlyArray<{ id: EventFilterTab; label: string }> = [
  * Interactive changelog viewer supporting Drops/Quota filtering, Pinned Stack filtering,
  * and tailored RSS alert feed generation.
  */
-export function ChangelogClient({ events, modelIds }: ChangelogClientProps) {
+export function ChangelogClient({
+  events,
+  modelIds,
+  socialDraftsByEventId,
+}: ChangelogClientProps) {
   const [tab, setTab] = useState<EventFilterTab>('all');
   const [pinnedOnly, setPinnedOnly] = useState(false);
   const [pinnedStack, setPinnedStack] = useState<PinnedStackItem[]>([]);
@@ -193,6 +200,21 @@ export function ChangelogClient({ events, modelIds }: ChangelogClientProps) {
                 </h2>
 
                 <p className="mt-1 text-xs text-zinc-400">{evt.summary_md.replace(/[*`]/g, '')}</p>
+
+                {socialDraftsByEventId?.[evt.id] ? (
+                  <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-zinc-800/70 pt-2.5">
+                    <a
+                      href={socialDraftsByEventId[evt.id]!.intentUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-md bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-300 ring-1 ring-inset ring-emerald-500/35 transition-colors hover:bg-emerald-500/25"
+                    >
+                      <Send className="h-3 w-3" />
+                      <span>Post to X</span>
+                    </a>
+                    <CopyButton text={socialDraftsByEventId[evt.id]!.text} label="Copy Post" />
+                  </div>
+                ) : null}
               </article>
             );
           })}
