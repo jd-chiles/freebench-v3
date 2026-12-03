@@ -16,4 +16,6 @@ The production migration ledger currently ends at 0004. Migrations 0005 through 
 
 ## Limitations
 
-The migration-only commit `344af58` is on GitHub `main` and the manual workflow is registered. The [bootstrap CI run](https://github.com/jd-chiles/freebench-v3/actions/runs/47100128976) passed on that exact commit. The production migration and app release are pending. The child application commits `0b63663` and `08c933b` remain local until the schema is ready. The last authenticated repository secret listing showed no project-scoped migration secret, and hosted billing-cycle egress and peak compute headroom remain unverified.
+The [bootstrap CI run](https://github.com/jd-chiles/freebench-v3/actions/runs/47100128976) passed on `344af58`. The owner authorized the linked CLI for the one-time production migration. It applied `0005`–`0007` to `wekfapdtdzkaudkymrpb`, and the ledger and both writer functions were verified. The application was pushed through commit `582164b`, and [CI passed](https://github.com/jd-chiles/freebench-v3/actions/runs/47144752314).
+
+The workflow still needs a project-scoped GitHub Actions credential before its first authenticated run. Hosted billing-cycle egress and peak compute headroom remain unverified.
