@@ -1,18 +1,11 @@
 import { parse } from 'csv-parse/sync';
 import { fetchTextWithTimeout, formatErrorMessage } from '@/lib/providers/http';
+import { parseBenchmarkPercentage } from './percentage';
 import {
   getBenchmarksConfig,
   type BenchmarkObservation,
   type BenchmarkPollResult,
 } from './types';
-
-function parsePercentNumber(rawValue: string | undefined): number | null {
-  if (!rawValue) return null;
-  const cleaned = rawValue.replace(/%/g, '').trim();
-  if (!cleaned || cleaned === 'N/A' || cleaned === '-') return null;
-  const parsed = Number(cleaned);
-  return Number.isFinite(parsed) ? Math.round(parsed * 100) / 100 : null;
-}
 
 /**
  * Parses BFCL's `data_overall.csv` into `bfcl_overall` observations.
@@ -48,14 +41,14 @@ export function parseBfclCsv(
     const rawModel = row[modelCol]?.trim();
     if (!rawModel) continue;
 
-    const score = parsePercentNumber(row[overallCol]);
+    const score = parseBenchmarkPercentage(row[overallCol]);
     if (score === null) continue;
 
     observations.push({
       source: 'bfcl',
       raw_model_name: rawModel,
       metric_key: 'bfcl_overall',
-      score,
+      score: Math.round(score * 100) / 100,
       release_tag: releaseTag,
     });
   }
@@ -73,6 +66,9 @@ export async function pollBfcl(): Promise<BenchmarkPollResult> {
   try {
     const csvText = await fetchTextWithTimeout(config.csv_url, {}, 20_000);
     const observations = parseBfclCsv(csvText, 'bfcl-live');
+    if (observations.length === 0) {
+      throw new Error('Parsed 0 observations from BFCL CSV');
+    }
 
     return {
       source: 'bfcl',

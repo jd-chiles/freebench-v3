@@ -1,5 +1,5 @@
 import type { EvalRunRecord } from '@/lib/supabase/types';
-import { EVAL_DEADLINE_MESSAGE, type PromptRunResult } from './types';
+import { isGradedEvalResult } from './aggregate';
 
 export type EvalRunStatus = 'completed' | 'timed_out' | 'rate_limited' | 'aborted';
 
@@ -19,21 +19,15 @@ export function classifyEvalRunStatus(
   run: Pick<EvalRunRecord, 'total_count' | 'prompt_results'>
 ): EvalRunStatusInfo {
   const results = Array.isArray(run.prompt_results)
-    ? (run.prompt_results as PromptRunResult[])
+    ? run.prompt_results.filter((result) => result && typeof result.promptId === 'string' && result.promptId.length > 0)
     : [];
   const totalCount = run.total_count ?? results.length;
-  const attemptedCount = results.length;
+  const attemptedCount = new Set(results.filter((result) => result.attempted !== false).map((result) => result.promptId)).size;
   const nonModelErrors = results
-    .filter(
-      (r) =>
-        (typeof r.error === 'string' && r.error.length > 0 && !/tool_use_failed/i.test(r.error)) ||
-        r.detail === 'Provider request failed'
-    )
+    .filter((result) => !isGradedEvalResult(result))
     .map((r) => r.error ?? r.detail);
-  const hasProviderFailure = nonModelErrors.length > 0;
-  const deadlineExceeded = results.at(-1)?.error === EVAL_DEADLINE_MESSAGE;
 
-  if (attemptedCount < totalCount || hasProviderFailure || deadlineExceeded) {
+  if (totalCount <= 0 || attemptedCount !== totalCount || results.length !== totalCount || nonModelErrors.length > 0) {
     const lastError = nonModelErrors[nonModelErrors.length - 1] ?? null;
     if (nonModelErrors.some((e) => /abort|timeout|timed out|time budget exceeded/i.test(e))) {
       return {

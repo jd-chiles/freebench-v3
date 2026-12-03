@@ -151,6 +151,7 @@ export interface EvalPromptResultRecord {
   latencyMs: number;
   detail: string;
   error?: string;
+  attempted?: false;
 }
 
 export interface EvalRunRecord {
@@ -160,14 +161,17 @@ export interface EvalRunRecord {
   provider_model_id: string;
   suite_version: string;
   seed_tag: string;
-  overall_score: number;
-  coding_score: number;
-  tools_score: number;
-  if_score: number;
-  reasoning_score: number;
+  overall_score: number | null;
+  coding_score: number | null;
+  tools_score: number | null;
+  if_score: number | null;
+  reasoning_score: number | null;
   passed_count: number;
   total_count: number;
   avg_latency_ms: number | null;
   prompt_results: EvalPromptResultRecord[];
   evaluated_at: string;
+  source_revision?: string | null;
+  workflow_run_id?: number | null;
+  workflow_run_attempt?: number | null;
 }

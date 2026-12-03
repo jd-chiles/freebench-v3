@@ -4,8 +4,8 @@ import { Fragment, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { PromptBreakdownMatrix } from '@/components/eval/PromptBreakdownMatrix';
-import { classifyEvalRunStatus } from '@/lib/evals/status';
-import { formatContextWindow, formatRelativeTime } from '@/lib/format';
+import { classifyEvalRunStatus, type EvalRunStatusInfo } from '@/lib/evals/status';
+import { formatContextWindow, formatRelativeTime, formatScore } from '@/lib/format';
 import type { EvalRunRecord } from '@/lib/supabase/types';
 
 interface ModelMeta {
@@ -19,47 +19,44 @@ interface EvalExplorerClientProps {
   modelMap: Record<string, ModelMeta>;
 }
 
+type ExplorerRun = { run: EvalRunRecord; statusInfo: EvalRunStatusInfo };
+
 /**
  * Interactive FB-Eval v2 runs table with Latest-per-Model toggle and
  * expandable 20-prompt pass/fail breakdown per run.
  */
 export function EvalExplorerClient({ runs, modelMap }: EvalExplorerClientProps) {
   const [showAllRuns, setShowAllRuns] = useState(false);
+  const classifiedRuns = useMemo(
+    () => runs.map((run) => ({ run, statusInfo: classifyEvalRunStatus(run) })),
+    [runs]
+  );
 
   const visibleRuns = useMemo(() => {
     const base = showAllRuns
-      ? [...runs]
+      ? [...classifiedRuns]
       : Array.from(
-          runs
-            .reduce((map, run) => {
-              const existing = map.get(run.canonical_id);
-              if (!existing) {
-                map.set(run.canonical_id, run);
-              } else {
-                const existingCompleted =
-                  classifyEvalRunStatus(existing).status === 'completed';
-                const currentCompleted =
-                  classifyEvalRunStatus(run).status === 'completed';
-                // Prefer newest completed run over a newer aborted retry
-                if (!existingCompleted && currentCompleted) {
-                  map.set(run.canonical_id, run);
-                }
-              }
-              return map;
-            }, new Map<string, EvalRunRecord>())
-            .values()
+          classifiedRuns.reduce((map, entry) => {
+            const { run, statusInfo } = entry;
+            const existing = map.get(run.canonical_id);
+            if (!existing || (existing.statusInfo.status !== 'completed' && statusInfo.status === 'completed')) {
+              map.set(run.canonical_id, entry);
+            }
+            return map;
+          }, new Map<string, ExplorerRun>()).values()
         );
 
     return base.sort((a, b) => {
-      const aAborted = classifyEvalRunStatus(a).status !== 'completed' ? 1 : 0;
-      const bAborted = classifyEvalRunStatus(b).status !== 'completed' ? 1 : 0;
+      const aAborted = a.statusInfo.status !== 'completed' ? 1 : 0;
+      const bAborted = b.statusInfo.status !== 'completed' ? 1 : 0;
       if (aAborted !== bAborted) return aAborted - bAborted;
-      return Number(b.overall_score) - Number(a.overall_score);
+      if (aAborted) return 0;
+      return (b.run.overall_score ?? -1) - (a.run.overall_score ?? -1);
     });
-  }, [runs, showAllRuns]);
+  }, [classifiedRuns, showAllRuns]);
 
   const [expandedRunId, setExpandedRunId] = useState<number | null>(
-    () => visibleRuns[0]?.id ?? null
+    () => visibleRuns[0]?.run.id ?? null
   );
 
   if (runs.length === 0) {
@@ -127,10 +124,9 @@ export function EvalExplorerClient({ runs, modelMap }: EvalExplorerClientProps) 
             </tr>
           </thead>
           <tbody className="divide-y divide-zinc-800/70">
-            {visibleRuns.map((run) => {
+            {visibleRuns.map(({ run, statusInfo }) => {
               const isExpanded = expandedRunId === run.id;
               const meta = modelMap[run.canonical_id];
-              const statusInfo = classifyEvalRunStatus(run);
               const isCompleted = statusInfo.status === 'completed';
               return (
                 <Fragment key={run.id}>
@@ -168,7 +164,7 @@ export function EvalExplorerClient({ runs, modelMap }: EvalExplorerClientProps) 
                     <td className="px-3 py-3">
                       {isCompleted ? (
                         <span className="inline-flex items-center rounded border border-violet-500/35 bg-violet-500/15 px-2 py-0.5 font-mono text-xs font-semibold tabular-nums text-violet-200">
-                          {Number(run.overall_score).toFixed(1)}
+                          {formatScore(run.overall_score)}
                         </span>
                       ) : (
                         <span
@@ -184,16 +180,16 @@ export function EvalExplorerClient({ runs, modelMap }: EvalExplorerClientProps) 
                       )}
                     </td>
                     <td className="px-3 py-3 font-mono tabular-nums text-zinc-200">
-                      {isCompleted ? Number(run.coding_score).toFixed(0) : '—'}
+                      {isCompleted ? formatScore(run.coding_score, 0) : '—'}
                     </td>
                     <td className="px-3 py-3 font-mono tabular-nums text-zinc-200">
-                      {isCompleted ? Number(run.tools_score).toFixed(0) : '—'}
+                      {isCompleted ? formatScore(run.tools_score, 0) : '—'}
                     </td>
                     <td className="px-3 py-3 font-mono tabular-nums text-zinc-200">
-                      {isCompleted ? Number(run.if_score).toFixed(0) : '—'}
+                      {isCompleted ? formatScore(run.if_score, 0) : '—'}
                     </td>
                     <td className="px-3 py-3 font-mono tabular-nums text-zinc-200">
-                      {isCompleted ? Number(run.reasoning_score).toFixed(0) : '—'}
+                      {isCompleted ? formatScore(run.reasoning_score, 0) : '—'}
                     </td>
                     <td className="px-3 py-3 font-mono tabular-nums text-zinc-300">
                       {isCompleted

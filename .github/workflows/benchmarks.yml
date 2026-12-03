@@ -8,7 +8,8 @@ on:
       force_benchmarks:
         description: 'Force re-download of Epoch AI, LiveBench, BFCL, Aider Polyglot, and SWE-bench Verified'
         required: false
-        default: 'false'
+        default: false
+        type: boolean
 
 jobs:
   benchmarks:
@@ -23,6 +24,7 @@ jobs:
       - run: npm ci
       - name: Run FreeBench benchmark & full sync
         env:
+          FORCE_BENCHMARKS: ${{ inputs.force_benchmarks }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
@@ -45,7 +47,7 @@ jobs:
           BLUESKY_HANDLE: ${{ secrets.BLUESKY_HANDLE }}
           BLUESKY_APP_PASSWORD: ${{ secrets.BLUESKY_APP_PASSWORD }}
         run: |
-          if [ "${{ github.event.inputs.force_benchmarks }}" = "true" ]; then
+          if [[ "$FORCE_BENCHMARKS" == true ]]; then
             npx tsx scripts/sync.ts --force-benchmarks
           else
             npx tsx scripts/sync.ts --benchmarks-if-stale

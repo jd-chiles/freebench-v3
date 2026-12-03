@@ -128,6 +128,9 @@ export async function pollEpochBenchmarks(): Promise<BenchmarkPollResult> {
       new Uint8Array(arrayBuffer),
       config.eci_filename_suffix
     );
+    if (observations.length === 0) {
+      throw new Error(`Parsed 0 observations from Epoch CSV ${matchedFile}`);
+    }
 
     return {
       source: 'epoch',

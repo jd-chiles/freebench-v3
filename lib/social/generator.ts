@@ -40,6 +40,14 @@ export interface SocialGeneratorInput {
   maxDrafts?: number;
 }
 
+type EvalScoreField = 'overall_score' | 'coding_score' | 'tools_score' | 'if_score' | 'reasoning_score';
+type ScoredEvalRun = EvalRunRecord & Record<EvalScoreField, number>;
+
+function hasCompleteScores(run: EvalRunRecord): run is ScoredEvalRun {
+  return [run.overall_score, run.coding_score, run.tools_score, run.if_score, run.reasoning_score]
+    .every((score) => typeof score === 'number' && Number.isFinite(score) && score >= 0 && score <= 100);
+}
+
 const DIRECT_API_EVAL_PROVIDERS = new Set<ProviderSlug>([
   'google',
   'groq',
@@ -410,9 +418,9 @@ export function generateSocialDrafts(input: SocialGeneratorInput): SocialDraft[]
   }
 
   // 2. Latest completed FB-Eval v2 runs (stealth & frontier; never draft aborted runs)
-  const latestEvalByModel = new Map<string, EvalRunRecord>();
+  const latestEvalByModel = new Map<string, ScoredEvalRun>();
   for (const run of input.evalRuns) {
-    if (run.total_count <= 0 || classifyEvalRunStatus(run).status !== 'completed') continue;
+    if (!hasCompleteScores(run) || classifyEvalRunStatus(run).status !== 'completed') continue;
     if (!latestEvalByModel.has(run.canonical_id)) {
       latestEvalByModel.set(run.canonical_id, run);
     }

@@ -371,7 +371,7 @@ export default async function ModelDetailPage({
                     }`}
                   >
                     {isCompleted
-                      ? `${Number(latestEvalRun.overall_score).toFixed(1)} (${latestEvalRun.passed_count}/${latestEvalRun.total_count})`
+                      ? `${formatScore(latestEvalRun.overall_score)} (${latestEvalRun.passed_count}/${latestEvalRun.total_count})`
                       : `${statusInfo.attemptedCount}/${latestEvalRun.total_count} attempted`}
                   </span>
                 </div>

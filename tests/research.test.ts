@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildEvalSuite } from '@/lib/evals/suite';
 import { FB_EVAL_SUITE_VERSION } from '@/lib/evals/types';
 import type { EvalRunRecord } from '@/lib/supabase/types';
-import { selectBenchmarkCohort, selectReviewedBenchmarkCohort } from '@/lib/research/benchmark-cohort';
+import { selectBenchmarkCohort, selectEvalCalibrationSample, selectReviewedBenchmarkCohort } from '@/lib/research/benchmark-cohort';
 import { getPreviousUtcMonth, summarizeMonthlyObservations, summarizeProbeSamples } from '@/lib/research/summary';
 import { GET as downloadMonthlyReport } from '@/app/api/v1/research/monthly/[edition]/route';
 import { generateMetadata as archiveMetadata } from '@/app/research/monthly-inference-report/[edition]/page';
@@ -123,8 +123,33 @@ describe('research evidence', () => {
     expect(cohort).toBeNull();
   });
 
+  it('withholds materialized scores inconsistent with the graded prompts', () => {
+    const stale = { ...run('b/model', 2), overall_score: 75, tools_score: 0 };
+
+    expect(selectBenchmarkCohort([run('a/model', 1), stale])).toBeNull();
+  });
+
+  it('uses one completed current-version seed for exploratory anchor correlation', () => {
+    const current = [
+      run('a/model', 1),
+      { ...run('a/model', 2), overall_score: 90 },
+      { ...run('b/model', 3), overall_score: 70 },
+    ];
+    const latestAborted = { ...run('a/model', 4), seed_tag: '2026-12', prompt_results: [] };
+    const oldSeed = { ...run('c/model', 5), seed_tag: '2026-10' };
+    const oldVersion = { ...run('d/model', 6), suite_version: 'v1' };
+    const models = [
+      { canonical_id: 'a/model', freebench_score: 80 },
+      { canonical_id: 'b/model', freebench_score: 75 },
+      { canonical_id: 'c/model', freebench_score: 72 },
+      { canonical_id: 'd/model', freebench_score: 65 },
+    ];
+
+    expect(selectEvalCalibrationSample([...current, latestAborted, oldSeed, oldVersion], models))
+      .toEqual({ seed, pairs: [{ x: 75, y: 70 }, { x: 80, y: 90 }] });
+  });
+
   it('publishes only the exact qualified rows approved in a release record', () => {
-    const rows = [run('a/model', 1), run('b/model', 2), run('c/model', 3)];
     const approval = {
       suiteVersion: FB_EVAL_SUITE_VERSION,
       seed,
@@ -134,9 +159,12 @@ describe('research evidence', () => {
       calibrationRecord: 'https://example.com/calibration',
       reviewRecord: 'https://example.com/review',
     };
+    const rows = [run('a/model', 1), run('b/model', 2), run('c/model', 3)]
+      .map((row) => ({ ...row, source_revision: approval.sourceRevision }));
 
     expect(selectReviewedBenchmarkCohort(rows, null)).toBeNull();
     expect(selectReviewedBenchmarkCohort(rows, { ...approval, runIds: [1, 4] })).toBeNull();
+    expect(selectReviewedBenchmarkCohort(rows, { ...approval, sourceRevision: 'b'.repeat(40) })).toBeNull();
     expect(selectReviewedBenchmarkCohort(rows, approval)?.runs.map((row) => row.canonicalId))
       .toEqual(['a/model', 'b/model']);
   });

@@ -1,16 +1,18 @@
 import { z } from 'zod';
 import { getSupabaseAnonClient } from '@/lib/supabase/client';
+import { aggregateEvalScores } from '@/lib/evals/aggregate';
 import { classifyEvalRunStatus } from '@/lib/evals/status';
 import { buildEvalSuite } from '@/lib/evals/suite';
 import { FB_EVAL_SUITE_VERSION } from '@/lib/evals/types';
-import type { EvalRunRecord } from '@/lib/supabase/types';
+import type { EvalRunRecord, LeaderboardModel } from '@/lib/supabase/types';
 import releaseManifest from '@/config/benchmark-release.json';
 
 export const BENCHMARK_DATA_PATH = '/api/v1/research/benchmarks';
+const MONTHLY_SEED = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 const releaseSchema = z.object({
   suiteVersion: z.literal(FB_EVAL_SUITE_VERSION),
-  seed: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+  seed: z.string().regex(MONTHLY_SEED),
   sourceRevision: z.string().regex(/^[a-f0-9]{40}$/),
   runIds: z.array(z.number().int().positive()).min(2).max(100),
   qualificationRecord: z.string().url().startsWith('https://'),
@@ -26,6 +28,7 @@ const promptResultSchema = z.array(z.object({
   latencyMs: z.number().finite().nonnegative(),
   detail: z.string(),
   error: z.string().optional(),
+  attempted: z.literal(false).optional(),
 }));
 
 function publicRun(run: EvalRunRecord) {
@@ -53,7 +56,7 @@ function publicRun(run: EvalRunRecord) {
 export function selectBenchmarkCohort(runs: readonly EvalRunRecord[]) {
   const bySeed = new Map<string, EvalRunRecord[]>();
   for (const run of runs) {
-    if (run.suite_version !== FB_EVAL_SUITE_VERSION || !/^\d{4}-(0[1-9]|1[0-2])$/.test(run.seed_tag)) continue;
+    if (run.suite_version !== FB_EVAL_SUITE_VERSION || !MONTHLY_SEED.test(run.seed_tag)) continue;
     if (!Number.isFinite(Date.parse(run.evaluated_at))) continue;
     const seedRuns = bySeed.get(run.seed_tag) ?? [];
     seedRuns.push(run);
@@ -61,7 +64,8 @@ export function selectBenchmarkCohort(runs: readonly EvalRunRecord[]) {
   }
 
   for (const [seed, seedRuns] of [...bySeed].sort(([left], [right]) => right.localeCompare(left))) {
-    const expectedPrompts = new Map(buildEvalSuite(seed).map((prompt) => [prompt.id, prompt.pillar]));
+    const suite = buildEvalSuite(seed);
+    const expectedPrompts = new Map(suite.map((prompt) => [prompt.id, prompt.pillar]));
     const eligibleEndpoints = new Map<string, EvalRunRecord>();
 
     for (const run of seedRuns.sort((left, right) =>
@@ -70,17 +74,19 @@ export function selectBenchmarkCohort(runs: readonly EvalRunRecord[]) {
       const parsed = promptResultSchema.safeParse(run.prompt_results);
       if (!parsed.success || run.total_count !== expectedPrompts.size) continue;
       const promptResults = parsed.data;
-      if (classifyEvalRunStatus({ total_count: run.total_count, prompt_results: promptResults }).status !== 'completed') continue;
+      if (classifyEvalRunStatus({ ...run, prompt_results: promptResults }).status !== 'completed') continue;
       if (promptResults.length !== expectedPrompts.size) continue;
       if (promptResults.filter((prompt) => prompt.passed).length !== run.passed_count) continue;
-      const scores = [run.overall_score, run.coding_score, run.tools_score, run.if_score, run.reasoning_score];
-      if (scores.some((score) => !Number.isFinite(score) || score < 0 || score > 100)) continue;
       const observedPromptIds = new Set(promptResults.map((prompt) => prompt.promptId));
       if (observedPromptIds.size !== expectedPrompts.size) continue;
       if (promptResults.some((prompt) =>
         expectedPrompts.get(prompt.promptId) !== prompt.pillar ||
         (prompt.error && prompt.detail !== 'Model invoked native tool call instead of JSON')
       )) continue;
+      const { overallScore, pillarScores } = aggregateEvalScores(suite, promptResults);
+      if (overallScore === null || overallScore !== run.overall_score ||
+          pillarScores.coding !== run.coding_score || pillarScores.tools !== run.tools_score ||
+          pillarScores.if !== run.if_score || pillarScores.reasoning !== run.reasoning_score) continue;
 
       const endpointKey = JSON.stringify([run.provider_slug, run.provider_model_id]);
       if (!eligibleEndpoints.has(endpointKey)) eligibleEndpoints.set(endpointKey, run);
@@ -102,12 +108,43 @@ export function selectBenchmarkCohort(runs: readonly EvalRunRecord[]) {
   return null;
 }
 
+export function selectEvalCalibrationSample(
+  runs: readonly EvalRunRecord[],
+  models: ReadonlyArray<Pick<LeaderboardModel, 'canonical_id' | 'freebench_score'>>
+) {
+  const completed = runs
+    .filter((run) =>
+      run.suite_version === FB_EVAL_SUITE_VERSION && MONTHLY_SEED.test(run.seed_tag) &&
+      Number.isFinite(Date.parse(run.evaluated_at)) && run.overall_score !== null &&
+      Number.isFinite(run.overall_score) && classifyEvalRunStatus(run).status === 'completed'
+    )
+    .sort((left, right) =>
+      right.seed_tag.localeCompare(left.seed_tag) ||
+      Date.parse(right.evaluated_at) - Date.parse(left.evaluated_at) || right.id - left.id
+    );
+  const seed = completed[0]?.seed_tag ?? null;
+  const compositeByModel = new Map(models.map((model) => [model.canonical_id, model.freebench_score]));
+  const seen = new Set<string>();
+  const pairs: Array<{ x: number; y: number }> = [];
+  for (const run of completed) {
+    if (run.seed_tag !== seed || seen.has(run.canonical_id)) continue;
+    seen.add(run.canonical_id);
+    const compositeScore = compositeByModel.get(run.canonical_id);
+    if (typeof compositeScore === 'number' && Number.isFinite(compositeScore) && run.overall_score !== null) {
+      pairs.push({ x: compositeScore, y: run.overall_score });
+    }
+  }
+  return { seed, pairs };
+}
+
 export function selectReviewedBenchmarkCohort(runs: readonly EvalRunRecord[], manifest: unknown) {
   const approval = releaseSchema.safeParse(manifest);
   if (!approval.success) return null;
   const { runIds, ...evidence } = approval.data;
   const approvedIds = new Set(runIds);
-  const approvedRuns = runs.filter((run) => approvedIds.has(run.id) && run.seed_tag === evidence.seed);
+  const approvedRuns = runs.filter((run) =>
+    approvedIds.has(run.id) && run.seed_tag === evidence.seed && run.source_revision === evidence.sourceRevision
+  );
   if (approvedIds.size !== runIds.length || new Set(approvedRuns.map((run) => run.id)).size !== runIds.length) return null;
   const cohort = selectBenchmarkCohort(approvedRuns);
   if (!cohort || cohort.runs.length !== runIds.length) return null;

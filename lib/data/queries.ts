@@ -6,6 +6,7 @@ import sponsorsRaw from '@/config/sponsors.json';
 import seedSnapshotRaw from '@/data/seed-snapshot.json';
 import { getSupabaseAnonClient } from '@/lib/supabase/client';
 import { classifyEvalRunStatus } from '@/lib/evals/status';
+import { computeAgenticCodingScore } from '@/lib/scoring/composite';
 import { normalizePublicUrl } from '@/lib/site';
 import type {
   AccessMode,
@@ -218,8 +219,9 @@ async function fetchLeaderboardDataUncached(): Promise<{
         .limit(4),
       supabase
         .from('eval_runs')
-        .select('canonical_id, provider_slug, total_count, prompt_results, evaluated_at')
+        .select('canonical_id, provider_slug, suite_version, seed_tag, total_count, prompt_results, evaluated_at')
         .order('evaluated_at', { ascending: false })
+        .order('id', { ascending: false })
         .limit(200),
     ]);
 
@@ -227,27 +229,51 @@ async function fetchLeaderboardDataUncached(): Promise<{
       throw modelsRes.error;
     }
 
+    const catalog = (modelsRes.data ?? []) as LeaderboardModel[];
+    const modelById = new Map(catalog.map((model) => [model.canonical_id, model]));
+    const invalidPublishedScores = new Set<string>();
     const latestAbortedByModel = new Map<
       string,
       { status: 'timed_out' | 'rate_limited' | 'aborted'; provider: ProviderSlug; reason: string | null } | null
     >();
     for (const run of (evalRunsRes.data ?? []) as Array<
-      Pick<EvalRunRecord, 'canonical_id' | 'provider_slug' | 'total_count' | 'prompt_results'>
+      Pick<EvalRunRecord, 'canonical_id' | 'provider_slug' | 'suite_version' | 'seed_tag' |
+        'total_count' | 'prompt_results' | 'evaluated_at'>
     >) {
-      if (latestAbortedByModel.has(run.canonical_id)) continue;
       const info = classifyEvalRunStatus(run);
-      if (info.status !== 'completed') {
-        latestAbortedByModel.set(run.canonical_id, {
-          status: info.status,
-          provider: run.provider_slug as ProviderSlug,
-          reason: info.abortReason,
+      if (!latestAbortedByModel.has(run.canonical_id)) {
+        latestAbortedByModel.set(run.canonical_id, info.status === 'completed' ? null : {
+          status: info.status, provider: run.provider_slug as ProviderSlug, reason: info.abortReason,
         });
-      } else {
-        latestAbortedByModel.set(run.canonical_id, null);
+      }
+      const model = modelById.get(run.canonical_id);
+      if (info.status !== 'completed' && model?.fb_eval_measured_at &&
+          model.fb_eval_version === `${run.suite_version}:${run.seed_tag}` &&
+          Date.parse(model.fb_eval_measured_at) === Date.parse(run.evaluated_at)) {
+        invalidPublishedScores.add(run.canonical_id);
       }
     }
 
-    const models = ((modelsRes.data ?? []) as LeaderboardModel[]).map((model) => {
+    const models = catalog.map((entry) => {
+      const model = invalidPublishedScores.has(entry.canonical_id) ? {
+        ...entry,
+        fb_eval_score: null,
+        fb_eval_coding: null,
+        fb_eval_tools: null,
+        fb_eval_if: null,
+        fb_eval_reasoning: null,
+        fb_eval_version: null,
+        fb_eval_measured_at: null,
+        agentic_coding_score: computeAgenticCodingScore({
+          swebenchVerified: entry.swebench_verified,
+          aiderPolyglot: entry.aider_polyglot,
+          livebenchCoding: entry.livebench_coding,
+          bfclOverall: entry.bfcl_overall,
+          livebenchReasoning: entry.livebench_reasoning,
+          contextWindow: entry.context_window,
+          supportsTools: entry.supports_tools,
+        }),
+      } : entry;
       if (typeof model.fb_eval_score === 'number') return model;
       const aborted = latestAbortedByModel.get(model.canonical_id);
       if (!aborted) return model;
@@ -565,6 +591,7 @@ async function fetchEvalRunsUncached(limit = 50): Promise<EvalRunRecord[]> {
       .from('eval_runs')
       .select('*')
       .order('evaluated_at', { ascending: false })
+      .order('id', { ascending: false })
       .limit(limit);
     if (error) return [];
     return (data ?? []) as EvalRunRecord[];
@@ -605,6 +632,7 @@ export async function getLatestEvalRunForModel(
       .select('*')
       .eq('canonical_id', canonicalId)
       .order('evaluated_at', { ascending: false })
+      .order('id', { ascending: false })
       .limit(1)
       .maybeSingle();
     if (error || !data) return null;

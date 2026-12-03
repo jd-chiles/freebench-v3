@@ -2,7 +2,7 @@ import type { ProviderSlug } from '@/lib/supabase/types';
 
 export type EvalPillar = 'coding' | 'tools' | 'if' | 'reasoning';
 
-export const FB_EVAL_SUITE_VERSION = 'v2.1.0';
+export const FB_EVAL_SUITE_VERSION = 'v2.2.0';
 export const EVAL_DEADLINE_MESSAGE = 'Per-model time budget exceeded';
 
 export const EVAL_PILLAR_WEIGHTS: Record<EvalPillar, number> = {
@@ -52,24 +52,35 @@ export interface PromptRunResult {
   latencyMs: number;
   detail: string;
   error?: string;
+  attempted?: false;
 }
 
-export interface ModelEvalSummary {
+interface ModelEvalRun {
   canonicalId: string;
   providerSlug: ProviderSlug;
   providerModelId: string;
   suiteVersion: string;
   seedTag: string;
-  overallScore: number;
-  pillarScores: Record<EvalPillar, number>;
   passedCount: number;
   totalCount: number;
   avgLatencyMs: number | null;
   promptResults: PromptRunResult[];
   evaluatedAt: string;
-  aborted?: boolean;
-  abortReason?: string;
 }
+
+export type CompletedEvalScores = {
+  overallScore: number;
+  pillarScores: Record<EvalPillar, number>;
+};
+
+export type IncompleteEvalScores = {
+  overallScore: null;
+  pillarScores: Record<EvalPillar, number | null>;
+};
+
+export type CompletedModelEvalSummary = ModelEvalRun & CompletedEvalScores & { aborted: false };
+export type ModelEvalSummary = CompletedModelEvalSummary |
+  (ModelEvalRun & IncompleteEvalScores & { aborted: true; abortReason: string });
 
 export interface AnchorPoint {
   canonicalId: string;

@@ -9,14 +9,26 @@ on:
         description: 'Evaluation mode: unscored, frontier, or calibrate'
         required: false
         default: 'unscored'
+        type: choice
+        options:
+          - unscored
+          - frontier
+          - calibrate
       limit:
-        description: 'Max models to evaluate per run'
+        description: 'Max models to evaluate per run (positive whole number)'
         required: false
         default: '5'
+        type: string
       model:
         description: 'Optional canonical_id to target directly'
         required: false
         default: ''
+        type: string
+
+concurrency:
+  group: freebench-eval
+  cancel-in-progress: false
+  queue: max
 
 jobs:
   fb-eval:
@@ -30,7 +42,11 @@ jobs:
           cache: 'npm'
       - run: npm ci
       - name: Run FB-Eval v2
+        id: eval
         env:
+          EVAL_MODE: ${{ inputs.mode }}
+          EVAL_LIMIT: ${{ inputs.limit }}
+          EVAL_MODEL: ${{ inputs.model }}
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           SITE_URL: ${{ secrets.SITE_URL }}
@@ -52,15 +68,35 @@ jobs:
           LANGFUSE_SECRET_KEY: ${{ secrets.LANGFUSE_SECRET_KEY }}
           LANGFUSE_BASE_URL: ${{ secrets.LANGFUSE_BASE_URL }}
         run: |
-          if [ -n "${{ github.event.inputs.model }}" ]; then
-            npx tsx scripts/eval.ts --model="${{ github.event.inputs.model }}" --delay=1500 --max-minutes=24 --write
-          elif [ "${{ github.event.inputs.mode }}" = "calibrate" ]; then
-            npx tsx scripts/eval.ts --calibrate --limit=${{ github.event.inputs.limit || '6' }} --delay=1500 --max-minutes=24 --write
-          elif [ "${{ github.event.inputs.mode }}" = "frontier" ]; then
-            npx tsx scripts/eval.ts --frontier --limit=${{ github.event.inputs.limit || '6' }} --delay=1500 --max-minutes=24 --write
-          elif [ "${{ github.event.inputs.mode }}" = "unscored" ]; then
-            npx tsx scripts/eval.ts --unscored --limit=${{ github.event.inputs.limit || '5' }} --delay=1500 --max-minutes=24 --write
-          else
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            set +e
             npx tsx scripts/eval.ts --frontier --limit=2 --delay=1500 --max-minutes=12 --write
+            frontier_status=$?
             npx tsx scripts/eval.ts --unscored --limit=4 --delay=1500 --max-minutes=12 --write
+            unscored_status=$?
+            if (( frontier_status != 0 || unscored_status != 0 )); then
+              exit 1
+            fi
+            exit 0
           fi
+
+          if [[ -n "$EVAL_MODEL" ]]; then
+            if [[ ! "$EVAL_MODEL" =~ ^[a-z0-9][a-z0-9._:/-]*$ ]]; then
+              echo 'Enter a valid canonical model ID.' >&2
+              exit 1
+            fi
+            npx tsx scripts/eval.ts "--model=$EVAL_MODEL" --delay=1500 --max-minutes=24 --write
+            exit 0
+          fi
+
+          mode=${EVAL_MODE:-unscored}
+          case "$mode" in
+            unscored) limit=${EVAL_LIMIT:-5} ;;
+            frontier|calibrate) limit=${EVAL_LIMIT:-6} ;;
+            *) echo 'Choose unscored, frontier, or calibrate.' >&2; exit 1 ;;
+          esac
+          if [[ ! "$limit" =~ ^[1-9][0-9]*$ ]] || (( ${#limit} > 1 )) || (( limit > 8 )); then
+            echo 'The model limit must be a positive whole number no greater than 8.' >&2
+            exit 1
+          fi
+          npx tsx scripts/eval.ts "--$mode" "--limit=$limit" --delay=1500 --max-minutes=24 --write

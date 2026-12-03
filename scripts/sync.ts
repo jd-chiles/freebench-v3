@@ -5,6 +5,10 @@ import {
   pollLiveBench,
   pollSweBenchVerified,
 } from '@/lib/benchmarks';
+import {
+  indexBenchmarkScores,
+  readAllBenchmarkRows,
+} from '@/lib/benchmarks/rollup';
 import type {
   BenchmarkMetricKey,
   BenchmarkPollResult,
@@ -39,10 +43,7 @@ import {
   type ProviderDegradationAlert,
 } from '@/lib/publishing/dispatch';
 import { dedupePulseItemsByUrl, pollAllPulseSources } from '@/lib/pulse';
-import {
-  computeAgenticCodingScore,
-  computeCohortCompositeScores,
-} from '@/lib/scoring/composite';
+import { computeCohortCompositeScores } from '@/lib/scoring/composite';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 import type { SyncErrorLogEntry } from '@/lib/supabase/types';
 import { APP_VERSION_TAG } from '@/lib/version';
@@ -578,15 +579,17 @@ async function main(): Promise<void> {
       .gte('benchmark_coverage', 2)
       .not('freebench_score', 'is', null)
       .order('freebench_score', { ascending: false, nullsFirst: false })
+      .order('canonical_id')
       .limit(1);
     assertNoError(leaderBeforeErr, 'Failed reading current #1 leader');
     const previousLeaderId = (leaderBeforeRows?.[0]?.canonical_id as string | undefined) ?? null;
 
-    const { data: existingModelsRows, error: existingModelsErr } = await supabase
-      .from('models')
-      .select('canonical_id');
-    assertNoError(existingModelsErr, 'Failed reading existing model IDs');
-    const existingModelIds = new Set((existingModelsRows ?? []).map((m) => m.canonical_id as string));
+    const existingModelsRows = benchmarkResults.some((result) => result.observations.length > 0)
+      ? await readAllBenchmarkRows('Failed reading existing model IDs', (from, to) =>
+          supabase.from('models').select('canonical_id').order('canonical_id').range(from, to)
+        )
+      : [];
+    const existingModelIds = new Set(existingModelsRows.map((m) => m.canonical_id));
 
     const benchmarkModelBatch = new Map<string, ModelBatchRow>();
     const dedupScoreMap = new Map<string, ScoreUpsertRow>();
@@ -679,49 +682,47 @@ async function main(): Promise<void> {
       assertNoError(unmappedErr, 'upsert_unmapped_entities_batch failed');
     }
 
-    const scoreRows = [...dedupScoreMap.values()];
-    if (scoreRows.length > 0) {
-      const { error: scoreUpsertErr } = await supabase
-        .from('benchmark_scores')
-        .upsert(scoreRows, {
-          onConflict: 'canonical_id,source,metric_key',
-        });
+    const candidates = [...dedupScoreMap.values()];
+    if (candidates.length > 0) {
+      const { data: acceptedScoreCount, error: scoreUpsertErr } = await supabase.rpc('upsert_benchmark_scores', {
+        p_scores: candidates,
+      });
       assertNoError(scoreUpsertErr, 'benchmark_scores upsert failed');
-      benchmarksUpdated = scoreRows.length;
+      benchmarksUpdated = typeof acceptedScoreCount === 'number' ? acceptedScoreCount : candidates.length;
     }
 
     // 3. Bulk recompute denormalized benchmark pillars & composite scores on `models`
-    const [{ data: allModels, error: allModelsErr }, { data: allScores, error: allScoresErr }] =
-      await Promise.all([
-        supabase.from('models').select('canonical_id, display_name, context_window, supports_tools'),
-        supabase.from('benchmark_scores').select('canonical_id, metric_key, score'),
-      ]);
-    assertNoError(allModelsErr, 'Failed reading models for score rollup');
-    assertNoError(allScoresErr, 'Failed reading benchmark_scores for score rollup');
-
-    const { data: activeProviderModelRows, error: activeProviderModelsErr } = await supabase
-      .from('provider_availability')
-      .select('canonical_id')
-      .eq('is_available', true);
-    assertNoError(activeProviderModelsErr, 'Failed reading active provider models');
-    const activeCanonicalSet = new Set(
-      (activeProviderModelRows ?? []).map((r) => r.canonical_id as string)
-    );
-
-    const scoresByModel = new Map<string, Partial<Record<BenchmarkMetricKey, number>>>();
-    for (const row of allScores ?? []) {
-      const cid = row.canonical_id as string;
-      const metric = row.metric_key as BenchmarkMetricKey;
-      const val = Number(row.score);
-      if (!Number.isFinite(val)) continue;
-      const bucket = scoresByModel.get(cid) ?? {};
-      bucket[metric] = val;
-      scoresByModel.set(cid, bucket);
-    }
+    const [modelRowsList, allScores, activeProviderModelRows] = await Promise.all([
+      readAllBenchmarkRows('Failed reading models for score rollup', (from, to) =>
+        supabase
+          .from('models')
+          .select('canonical_id, display_name, context_window, supports_tools')
+          .order('canonical_id')
+          .range(from, to)
+      ),
+      readAllBenchmarkRows('Failed reading benchmark_scores for score rollup', (from, to) =>
+        supabase
+          .from('benchmark_scores')
+          .select('canonical_id, source, metric_key, score')
+          .order('canonical_id')
+          .order('source')
+          .order('metric_key')
+          .range(from, to)
+      ),
+      readAllBenchmarkRows('Failed reading active provider models', (from, to) =>
+        supabase
+          .from('provider_availability')
+          .select('canonical_id')
+          .eq('is_available', true)
+          .order('id')
+          .range(from, to)
+      ),
+    ]);
+    const activeCanonicalSet = new Set(activeProviderModelRows.map((row) => row.canonical_id));
+    const scoresByModel = indexBenchmarkScores(allScores);
 
     let newLeaderCandidate: { id: string; name: string; score: number } | null = null;
     const bulkScoreUpdates: Array<Record<string, unknown>> = [];
-    const modelRowsList = allModels ?? [];
     const cohortComposites = computeCohortCompositeScores(
       modelRowsList.map((model) => {
         const mScores = scoresByModel.get(model.canonical_id as string) ?? {};
@@ -738,18 +739,6 @@ async function main(): Promise<void> {
       const cid = model.canonical_id as string;
       const mScores = scoresByModel.get(cid) ?? {};
       const composite = cohortComposites[idx] ?? { freebenchScore: null, coverageCount: 0 };
-      const agenticScore = computeAgenticCodingScore({
-        swebenchVerified: mScores.swebench_verified,
-        aiderPolyglot: mScores.aider_polyglot,
-        livebenchCoding: mScores.livebench_coding,
-        bfclOverall: mScores.bfcl_overall,
-        livebenchReasoning: mScores.livebench_reasoning,
-        contextWindow: (model.context_window as number | null) ?? null,
-        supportsTools: (model.supports_tools as boolean | null) ?? null,
-        fbEvalCoding: mScores.fb_eval_coding,
-        fbEvalTools: mScores.fb_eval_tools,
-        fbEvalReasoning: mScores.fb_eval_reasoning,
-      });
 
       if (
         activeCanonicalSet.has(cid) &&
@@ -777,21 +766,15 @@ async function main(): Promise<void> {
         aider_polyglot: mScores.aider_polyglot ?? null,
         swebench_verified: mScores.swebench_verified ?? null,
         freebench_score: composite.freebenchScore,
-        agentic_coding_score: agenticScore,
         benchmark_coverage: composite.coverageCount,
-        fb_eval_score: mScores.fb_eval_score ?? null,
-        fb_eval_coding: mScores.fb_eval_coding ?? null,
-        fb_eval_tools: mScores.fb_eval_tools ?? null,
-        fb_eval_if: mScores.fb_eval_if ?? null,
-        fb_eval_reasoning: mScores.fb_eval_reasoning ?? null,
       });
     }
 
     if (bulkScoreUpdates.length > 0) {
-      const { error: bulkScoreErr } = await supabase.rpc('bulk_update_model_scores', {
+      const { error: bulkScoreErr } = await supabase.rpc('bulk_update_model_scores_guarded', {
         p_scores: bulkScoreUpdates,
       });
-      assertNoError(bulkScoreErr, 'bulk_update_model_scores failed');
+      assertNoError(bulkScoreErr, 'bulk_update_model_scores_guarded failed');
     }
 
     if (

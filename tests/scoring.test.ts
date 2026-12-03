@@ -49,6 +49,22 @@ describe('Composite & Agentic Coding Scoring', () => {
     expect(scores[0]!.freebenchScore!).toBeGreaterThan(scores[3]!.freebenchScore!);
   });
 
+  it('treats out-of-range stored percentages as missing without discarding real zero scores', () => {
+    const scores = computeCohortCompositeScores([
+      { eci: null, livebenchGlobal: 60, bfclOverall: 110 },
+      { eci: null, livebenchGlobal: 50, bfclOverall: -10 },
+      { eci: null, livebenchGlobal: 40, bfclOverall: 0 },
+    ]);
+    expect(scores.map(({ coverageCount }) => coverageCount)).toEqual([1, 1, 2]);
+    expect(computeAgenticCodingScore({
+      livebenchCoding: 101,
+      bfclOverall: -1,
+      livebenchReasoning: null,
+      contextWindow: 200000,
+      supportsTools: true,
+    })).toBeNull();
+  });
+
   it('requires tool calling and incorporates SWE-bench + Aider in agentic coding score', () => {
     const disallowed = computeAgenticCodingScore({
       swebenchVerified: 65,

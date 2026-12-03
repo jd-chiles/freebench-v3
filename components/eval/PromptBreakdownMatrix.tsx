@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { CheckCircle2, MinusCircle, XCircle } from 'lucide-react';
+import { isGradedEvalResult } from '@/lib/evals/aggregate';
 import type { EvalPromptResultRecord } from '@/lib/supabase/types';
 
 type PillarFilter = 'all' | 'coding' | 'tools' | 'if' | 'reasoning';
@@ -57,8 +58,9 @@ export function PromptBreakdownMatrix({ results }: PromptBreakdownMatrixProps) {
 
       <div className="grid gap-1.5 sm:grid-cols-2">
         {filtered.map((item) => {
-          const isPass = item.passed || item.score >= 1;
-          const isPartial = !isPass && item.score > 0;
+          const graded = isGradedEvalResult(item);
+          const isPass = graded && item.passed;
+          const isPartial = graded && !isPass && item.score > 0;
           return (
             <div
               key={item.promptId}
@@ -66,7 +68,9 @@ export function PromptBreakdownMatrix({ results }: PromptBreakdownMatrixProps) {
             >
               <div className="min-w-0 space-y-0.5">
                 <div className="flex items-center gap-1.5">
-                  {isPass ? (
+                  {!graded ? (
+                    <MinusCircle className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
+                  ) : isPass ? (
                     <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
                   ) : isPartial ? (
                     <MinusCircle className="h-3.5 w-3.5 shrink-0 text-amber-400" />
@@ -87,14 +91,16 @@ export function PromptBreakdownMatrix({ results }: PromptBreakdownMatrixProps) {
               <div className="shrink-0 text-right font-mono text-[11px]">
                 <div
                   className={
-                    isPass
+                    !graded
+                      ? 'text-zinc-400'
+                      : isPass
                       ? 'font-semibold text-emerald-300'
                       : isPartial
                         ? 'font-semibold text-amber-300'
                         : 'text-rose-300'
                   }
                 >
-                  {item.score.toFixed(2)}
+                  {graded ? item.score.toFixed(2) : item.attempted === false ? 'Skipped' : 'Ungraded'}
                 </div>
                 <div className="text-[10px] text-zinc-500">
                   {item.latencyMs > 0 ? `${item.latencyMs}ms` : '—'}

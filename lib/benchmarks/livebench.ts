@@ -6,6 +6,7 @@ import {
   formatErrorMessage,
 } from '@/lib/providers/http';
 import { APP_USER_AGENT } from '@/lib/version';
+import { parseBenchmarkPercentage } from './percentage';
 import {
   getBenchmarksConfig,
   type BenchmarkMetricKey,
@@ -21,7 +22,7 @@ const CategoriesJsonSchema = z.record(z.string(), z.array(z.string()));
 
 function mapCategoryToMetricKey(categoryName: string): BenchmarkMetricKey | null {
   const lower = categoryName.toLowerCase().trim();
-  if (lower.includes('coding')) return 'livebench_coding';
+  if (lower === 'coding') return 'livebench_coding';
   if (lower.includes('reasoning')) return 'livebench_reasoning';
   if (lower.includes('math')) return 'livebench_math';
   if (lower === 'if' || lower.includes('instruction')) return 'livebench_if';
@@ -31,7 +32,7 @@ function mapCategoryToMetricKey(categoryName: string): BenchmarkMetricKey | null
 
 /**
  * Parses LiveBench `table_<date>.csv` and `categories_<date>.json` into per-category
- * averages and a `livebench_global` mean across available categories.
+ * averages and a `livebench_global` mean when all release categories have scores.
  */
 export function parseLiveBenchData(
   csvText: string,
@@ -59,6 +60,7 @@ export function parseLiveBenchData(
   }
 
   const observations: BenchmarkObservation[] = [];
+  const categories = Object.entries(categoriesMap);
 
   for (const row of rows) {
     const rawModel = row[modelCol]?.trim();
@@ -66,20 +68,15 @@ export function parseLiveBenchData(
 
     const categoryMeans: number[] = [];
 
-    for (const [categoryName, taskColumns] of Object.entries(categoriesMap)) {
+    for (const [categoryName, taskColumns] of categories) {
       const taskScores: number[] = [];
       for (const taskCol of taskColumns) {
-        const cell = row[taskCol]?.trim();
-        if (!cell) continue;
-        const parsed = Number(cell);
-        if (Number.isFinite(parsed)) {
-          taskScores.push(parsed);
-        }
+        const score = parseBenchmarkPercentage(row[taskCol]);
+        if (score !== null) taskScores.push(score);
       }
 
       if (taskScores.length === 0) continue;
-      const categoryMean =
-        Math.round((taskScores.reduce((sum, n) => sum + n, 0) / taskScores.length) * 100) / 100;
+      const categoryMean = taskScores.reduce((sum, n) => sum + n, 0) / taskScores.length;
       categoryMeans.push(categoryMean);
 
       const metricKey = mapCategoryToMetricKey(categoryName);
@@ -88,13 +85,13 @@ export function parseLiveBenchData(
           source: 'livebench',
           raw_model_name: rawModel,
           metric_key: metricKey,
-          score: categoryMean,
+          score: Math.round(categoryMean * 100) / 100,
           release_tag: releaseTag,
         });
       }
     }
 
-    if (categoryMeans.length > 0) {
+    if (categoryMeans.length > 0 && categoryMeans.length === categories.length) {
       const globalMean =
         Math.round(
           (categoryMeans.reduce((sum, n) => sum + n, 0) / categoryMeans.length) * 100
@@ -179,10 +176,11 @@ export async function pollLiveBench(): Promise<BenchmarkPollResult> {
           fetchJsonWithTimeout<unknown>(categoriesUrl, {}, 15_000),
         ]);
         const categoriesMap = CategoriesJsonSchema.parse(rawCategories);
-        return {
-          release,
-          observations: parseLiveBenchData(csvText, categoriesMap, release),
-        };
+        const observations = parseLiveBenchData(csvText, categoriesMap, release);
+        if (observations.length === 0) {
+          throw new Error(`Parsed 0 observations from LiveBench release ${release}`);
+        }
+        return { release, observations };
       })
     );
 

@@ -1,4 +1,5 @@
 import { getBenchmarksConfig } from '@/lib/benchmarks/types';
+import { isBenchmarkPercentage } from '@/lib/benchmarks/percentage';
 
 export interface CompositeScoreInput {
   eci: number | null | undefined;
@@ -118,15 +119,15 @@ export function computeCompositeScore(
       weight: normWeights.eci,
     });
   }
-  if (isValidFinite(input.livebenchGlobal)) {
+  if (isBenchmarkPercentage(input.livebenchGlobal)) {
     pillars.push({
-      value: standardizeOrClamp(clampScore(input.livebenchGlobal), options?.pillarStats?.livebench),
+      value: standardizeOrClamp(input.livebenchGlobal, options?.pillarStats?.livebench),
       weight: normWeights.livebench,
     });
   }
-  if (isValidFinite(input.bfclOverall)) {
+  if (isBenchmarkPercentage(input.bfclOverall)) {
     pillars.push({
-      value: standardizeOrClamp(clampScore(input.bfclOverall), options?.pillarStats?.bfcl),
+      value: standardizeOrClamp(input.bfclOverall, options?.pillarStats?.bfcl),
       weight: normWeights.bfcl,
     });
   }
@@ -168,12 +169,10 @@ export function computeCohortCompositeScores<T extends CompositeScoreInput>(
   const calibratedEcis = eciValues.map((val) => calibrateEci(val, cohortEciRange));
   const livebenchValues = items
     .map((item) => item.livebenchGlobal)
-    .filter(isValidFinite)
-    .map(clampScore);
+    .filter(isBenchmarkPercentage);
   const bfclValues = items
     .map((item) => item.bfclOverall)
-    .filter(isValidFinite)
-    .map(clampScore);
+    .filter(isBenchmarkPercentage);
 
   const pillarStats: CompositeScoreOptions['pillarStats'] = {
     eci: computeStats(calibratedEcis),
@@ -214,13 +213,13 @@ export function computeAgenticCodingScore(input: AgenticCodingInput): number | n
   }
 
   const hasExternalCoreSignal =
-    isValidFinite(input.swebenchVerified) ||
-    isValidFinite(input.aiderPolyglot) ||
-    isValidFinite(input.livebenchCoding) ||
-    isValidFinite(input.bfclOverall);
+    isBenchmarkPercentage(input.swebenchVerified) ||
+    isBenchmarkPercentage(input.aiderPolyglot) ||
+    isBenchmarkPercentage(input.livebenchCoding) ||
+    isBenchmarkPercentage(input.bfclOverall);
 
   const hasFbEvalSignal =
-    isValidFinite(input.fbEvalCoding) || isValidFinite(input.fbEvalTools);
+    isBenchmarkPercentage(input.fbEvalCoding) || isBenchmarkPercentage(input.fbEvalTools);
 
   if (!hasExternalCoreSignal && !hasFbEvalSignal) {
     return null;
@@ -231,37 +230,37 @@ export function computeAgenticCodingScore(input: AgenticCodingInput): number | n
   const pillars: Array<{ value: number; weight: number }> = [];
 
   if (hasExternalCoreSignal) {
-    if (isValidFinite(input.swebenchVerified)) {
-      pillars.push({ value: clampScore(input.swebenchVerified), weight: weights.swebench_verified });
+    if (isBenchmarkPercentage(input.swebenchVerified)) {
+      pillars.push({ value: input.swebenchVerified, weight: weights.swebench_verified });
     }
-    if (isValidFinite(input.aiderPolyglot)) {
-      pillars.push({ value: clampScore(input.aiderPolyglot), weight: weights.aider_polyglot });
+    if (isBenchmarkPercentage(input.aiderPolyglot)) {
+      pillars.push({ value: input.aiderPolyglot, weight: weights.aider_polyglot });
     }
-    if (isValidFinite(input.livebenchCoding)) {
-      pillars.push({ value: clampScore(input.livebenchCoding), weight: weights.livebench_coding });
+    if (isBenchmarkPercentage(input.livebenchCoding)) {
+      pillars.push({ value: input.livebenchCoding, weight: weights.livebench_coding });
     }
-    if (isValidFinite(input.bfclOverall)) {
-      pillars.push({ value: clampScore(input.bfclOverall), weight: weights.bfcl_overall });
+    if (isBenchmarkPercentage(input.bfclOverall)) {
+      pillars.push({ value: input.bfclOverall, weight: weights.bfcl_overall });
     }
-    if (isValidFinite(input.livebenchReasoning)) {
+    if (isBenchmarkPercentage(input.livebenchReasoning)) {
       pillars.push({
-        value: clampScore(input.livebenchReasoning),
+        value: input.livebenchReasoning,
         weight: weights.livebench_reasoning,
       });
     }
   } else {
-    if (isValidFinite(input.fbEvalCoding)) {
-      pillars.push({ value: clampScore(input.fbEvalCoding), weight: weights.fb_eval_coding });
+    if (isBenchmarkPercentage(input.fbEvalCoding)) {
+      pillars.push({ value: input.fbEvalCoding, weight: weights.fb_eval_coding });
     }
-    if (isValidFinite(input.fbEvalTools)) {
-      pillars.push({ value: clampScore(input.fbEvalTools), weight: weights.fb_eval_tools });
+    if (isBenchmarkPercentage(input.fbEvalTools)) {
+      pillars.push({ value: input.fbEvalTools, weight: weights.fb_eval_tools });
     }
-    const reasoningSignal = isValidFinite(input.livebenchReasoning)
+    const reasoningSignal = isBenchmarkPercentage(input.livebenchReasoning)
       ? input.livebenchReasoning
       : input.fbEvalReasoning;
-    if (isValidFinite(reasoningSignal)) {
+    if (isBenchmarkPercentage(reasoningSignal)) {
       pillars.push({
-        value: clampScore(reasoningSignal),
+        value: reasoningSignal,
         weight: weights.fb_eval_reasoning,
       });
     }

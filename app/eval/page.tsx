@@ -6,14 +6,17 @@ import { EvalExplorerClient } from '@/components/eval/EvalExplorerClient';
 import { getEvalRuns, getLeaderboardData } from '@/lib/data/queries';
 import { computePearsonR, computeSpearmanRho } from '@/lib/evals/runner';
 import { FB_EVAL_SUITE_VERSION } from '@/lib/evals/types';
+import { selectEvalCalibrationSample } from '@/lib/research/benchmark-cohort';
 
 export const revalidate = 21600;
 
 export const metadata: Metadata = pageMetadata(
   '/eval',
   'FB-Eval v2 Explorer — Deterministic Stealth Model Benchmarks',
-  'Inspect live deterministic FB-Eval v2 scores across Coding, Tool Calling, IFEval, and Reasoning with sandboxed grading and full 20-prompt pass/fail breakdowns.',
+  'Inspect FB-Eval v2 scores across Coding, Tool Calling, IFEval, and Reasoning, with sandboxed grading and prompt-level results.',
 );
+
+const MIN_CORRELATION_SAMPLE = 5;
 
 const PILLARS = [
   {
@@ -61,19 +64,10 @@ export default async function EvalExplorerPage() {
 
   const uniqueModelsCount = new Set(runs.map((r) => r.canonical_id)).size;
 
-  // Compute live anchor correlation across evaluated models that also have a FreeBench Composite
-  const anchorPairs = models
-    .filter(
-      (m) =>
-        typeof m.freebench_score === 'number' && typeof m.fb_eval_score === 'number'
-    )
-    .map((m) => ({
-      x: m.freebench_score as number,
-      y: m.fb_eval_score as number,
-    }));
-
-  const spearmanRho = computeSpearmanRho(anchorPairs);
-  const pearsonR = computePearsonR(anchorPairs);
+  const { seed, pairs: anchorPairs } = selectEvalCalibrationSample(runs, models);
+  const enoughAnchors = anchorPairs.length >= MIN_CORRELATION_SAMPLE;
+  const spearmanRho = enoughAnchors ? computeSpearmanRho(anchorPairs) : null;
+  const pearsonR = enoughAnchors ? computePearsonR(anchorPairs) : null;
 
   return (
     <div className="space-y-8">
@@ -97,7 +91,7 @@ export default async function EvalExplorerPage() {
       <section className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/50 p-6">
         <div className="inline-flex items-center gap-2 rounded-full border border-violet-500/35 bg-violet-500/10 px-3 py-1 font-mono text-[11px] text-violet-200">
           <FlaskConical className="h-3.5 w-3.5" />
-          <span>FB-Eval {FB_EVAL_SUITE_VERSION} · Deterministic Self-Eval</span>
+          <span>FB-Eval {FB_EVAL_SUITE_VERSION} · FreeBench Self-Eval</span>
         </div>
 
         <h1 className="text-2xl font-bold tracking-tight text-zinc-50 sm:text-3xl">
@@ -106,11 +100,11 @@ export default async function EvalExplorerPage() {
 
         <p className="max-w-3xl text-sm leading-relaxed text-zinc-300">
           New and stealth models often launch weeks before Epoch ECI, LiveBench, or BFCL publish
-          scores. FB-Eval v2 runs 20 deterministic, monthly-seeded prompts at{' '}
+          scores. FB-Eval v2 uses 20 prompts from a monthly seed and requests{' '}
           <code className="rounded bg-zinc-950 px-1.5 py-0.5 font-mono text-xs text-zinc-100">
             temperature: 0
-          </code>{' '}
-          with sandboxed code execution and zero LLM-as-a-judge bias. Third-party{' '}
+          </code>. FreeBench grades outputs with programmatic checks and runs coding tests in a sandbox.
+          Responses can vary across providers or repeated runs. The third-party{' '}
           <code className="rounded bg-zinc-950 px-1.5 py-0.5 font-mono text-xs text-zinc-100">
             freebench_score
           </code>{' '}
@@ -137,12 +131,12 @@ export default async function EvalExplorerPage() {
           </div>
           <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3">
             <div className="font-mono text-[10px] uppercase text-zinc-400">
-              Anchor Correlation
+              Anchor Correlation{seed ? ` · ${seed}` : ''}
             </div>
             <div className="mt-0.5 font-mono text-sm font-semibold text-zinc-200">
-              {anchorPairs.length >= 2 && spearmanRho !== null
-                ? `ρ=${spearmanRho.toFixed(2)} · r=${pearsonR?.toFixed(2) ?? '—'} (n=${anchorPairs.length})`
-                : `${anchorPairs.length}/2 anchors`}
+              {!enoughAnchors
+                ? `${anchorPairs.length}/${MIN_CORRELATION_SAMPLE} matched models`
+                : `ρ=${spearmanRho?.toFixed(2) ?? '—'} · r=${pearsonR?.toFixed(2) ?? '—'} (n=${anchorPairs.length})`}
             </div>
           </div>
         </div>

@@ -5,12 +5,13 @@ import {
   evaluateModel,
 } from '@/lib/evals/runner';
 import { buildEvalSuite, getCurrentSeedTag } from '@/lib/evals/suite';
-import { FB_EVAL_SUITE_VERSION, type ModelEvalSummary } from '@/lib/evals/types';
+import { readAllBenchmarkRows } from '@/lib/benchmarks/rollup';
+import { FB_EVAL_SUITE_VERSION, type CompletedModelEvalSummary, type ModelEvalSummary } from '@/lib/evals/types';
+import { classifyEvalRunOutcome, EVAL_LIMIT_MAX, EVAL_SWEEP_LIMIT_MAX, parseBoundedInteger, parseBoundedLimit } from '@/lib/evals/cli';
 import { parseEnvFile } from '@/lib/keys/manager';
 import { shutdownLangfuseTracing } from '@/lib/evals/langfuse';
 import { prioritizeUnscoredModels } from '@/lib/leaderboard/display';
 import { getProvidersConfig } from '@/lib/providers/types';
-import { computeAgenticCodingScore } from '@/lib/scoring/composite';
 import { getSiteUrl } from '@/lib/site';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 import type { LeaderboardModel, ProviderOffering, ProviderSlug } from '@/lib/supabase/types';
@@ -57,6 +58,17 @@ function out(line: string): void {
   process.stdout.write(`${line}\n`);
 }
 
+function reportOutcome(status: string, counts: { candidates: number; completed: number; aborted: number }): void {
+  const message = `FB-Eval status: ${status} | candidates=${counts.candidates}, completed=${counts.completed}, aborted=${counts.aborted}`;
+  out(message);
+  if (process.env.GITHUB_OUTPUT) {
+    fs.appendFileSync(process.env.GITHUB_OUTPUT, `status=${status}\ncandidates=${counts.candidates}\ncompleted=${counts.completed}\naborted=${counts.aborted}\n`);
+  }
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### FB-Eval\n\n${message}\n`);
+  }
+}
+
 function loadEnvLocal(): void {
   const envPath = path.resolve(process.cwd(), '.env.local');
   if (!fs.existsSync(envPath)) return;
@@ -95,22 +107,29 @@ function parseFlags(argv: string[]): EvalCliFlags {
     else if (arg === '--verbose') verbose = true;
     else if (arg.startsWith('--model=')) modelFilter = arg.slice('--model='.length).trim();
     else if (arg.startsWith('--provider=')) {
-      providerFilter = arg.slice('--provider='.length).trim() as ProviderSlug;
+      const provider = arg.slice('--provider='.length).trim();
+      if (!Object.hasOwn(getProvidersConfig(), provider)) throw new Error(`Unknown provider '${provider}'.`);
+      providerFilter = provider as ProviderSlug;
     } else if (arg.startsWith('--limit=')) {
-      const n = Number(arg.slice('--limit='.length));
-      if (Number.isFinite(n) && n > 0) limit = Math.floor(n);
+      limit = parseBoundedLimit(arg.slice('--limit='.length), EVAL_LIMIT_MAX, 'Model limit');
     } else if (arg.startsWith('--max-minutes=')) {
-      const n = Number(arg.slice('--max-minutes='.length));
-      if (Number.isFinite(n) && n > 0) maxMinutes = Math.floor(n);
+      maxMinutes = parseBoundedInteger(arg.slice('--max-minutes='.length), 1, 30, 'Max minutes');
     } else if (arg.startsWith('--seed=')) {
-      seedTag = arg.slice('--seed='.length).trim() || seedTag;
+      const candidateSeed = arg.slice('--seed='.length).trim();
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(candidateSeed)) throw new Error('Seed must use YYYY-MM format.');
+      seedTag = candidateSeed;
     } else if (arg.startsWith('--delay=')) {
-      const n = Number(arg.slice('--delay='.length));
-      if (Number.isFinite(n) && n >= 0) delayMs = Math.floor(n);
+      delayMs = parseBoundedInteger(arg.slice('--delay='.length), 0, 30_000, 'Delay');
     } else if (arg.startsWith('--timeout-ms=')) {
-      const n = Number(arg.slice('--timeout-ms='.length));
-      if (Number.isFinite(n) && n > 0) timeoutMs = Math.floor(n);
-    }
+      timeoutMs = parseBoundedInteger(arg.slice('--timeout-ms='.length), 1, 180_000, 'Timeout');
+    } else throw new Error(`Unknown eval argument '${arg}'.`);
+  }
+
+  if (limit !== null && limit > (sweep ? EVAL_SWEEP_LIMIT_MAX : EVAL_LIMIT_MAX)) {
+    throw new Error(`Model limit must not exceed ${sweep ? EVAL_SWEEP_LIMIT_MAX : EVAL_LIMIT_MAX} for this mode.`);
+  }
+  if (modelFilter && !/^[a-z0-9][a-z0-9._:-]{0,199}$/i.test(modelFilter)) {
+    throw new Error('Model must be a valid canonical model ID.');
   }
 
   if (!dryRun && !calibrate && !unscored && !frontier && !sweep && !modelFilter) {
@@ -183,14 +202,12 @@ function isRateLimitAbort(reason?: string): boolean {
 async function fetchLiveModels(): Promise<LeaderboardModel[]> {
   if (process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() && process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
     const supabase = getSupabaseAdminClient();
-    const { data, error } = await supabase
+    return readAllBenchmarkRows<LeaderboardModel>('Failed reading v_leaderboard_models', (from, to) => supabase
       .from('v_leaderboard_models')
       .select('*')
-      .order('freebench_score', { ascending: false, nullsFirst: false });
-    if (error) {
-      throw new Error(`Failed reading v_leaderboard_models: ${error.message}`);
-    }
-    return (data ?? []) as LeaderboardModel[];
+      .order('freebench_score', { ascending: false, nullsFirst: false })
+      .order('canonical_id')
+      .range(from, to));
   }
 
   const siteUrl = getSiteUrl();
@@ -202,23 +219,21 @@ async function fetchLiveModels(): Promise<LeaderboardModel[]> {
   return payload.models ?? [];
 }
 
-function needsEvalOrCodeRegrade(m: LeaderboardModel): boolean {
-  if (m.fb_eval_score == null) return true;
-  return (
-    m.fb_eval_coding === 0 &&
-    ((m.fb_eval_tools ?? 0) >= 50 || (m.fb_eval_reasoning ?? 0) >= 50)
-  );
+function needsCurrentEval(model: LeaderboardModel, seedTag: string): boolean {
+  return model.fb_eval_score == null ||
+    model.fb_eval_version !== `${FB_EVAL_SUITE_VERSION}:${seedTag}`;
 }
 
 function prioritizeFrontierModels(
   models: LeaderboardModel[],
-  providerFilter: ProviderSlug | null
+  providerFilter: ProviderSlug | null,
+  seedTag: string,
 ): LeaderboardModel[] {
   return [...models]
     .filter(
       (m) =>
         typeof m.freebench_score === 'number' &&
-        needsEvalOrCodeRegrade(m) &&
+        needsCurrentEval(m, seedTag) &&
         rankEligibleOfferings(m.providers, providerFilter).length > 0
     )
     .sort((a, b) => (b.freebench_score ?? 0) - (a.freebench_score ?? 0));
@@ -226,16 +241,17 @@ function prioritizeFrontierModels(
 
 function prioritizeSweepModels(
   models: LeaderboardModel[],
-  providerFilter: ProviderSlug | null
+  providerFilter: ProviderSlug | null,
+  seedTag: string,
 ): LeaderboardModel[] {
-  const frontier = prioritizeFrontierModels(models, providerFilter);
+  const frontier = prioritizeFrontierModels(models, providerFilter, seedTag);
   const stealth = prioritizeUnscoredModels(models).filter(
-    (m) => needsEvalOrCodeRegrade(m) && rankEligibleOfferings(m.providers, providerFilter).length > 0
+    (m) => needsCurrentEval(m, seedTag) && rankEligibleOfferings(m.providers, providerFilter).length > 0
   );
   const regradeFallback = [...models]
     .filter(
       (m) =>
-        needsEvalOrCodeRegrade(m) && rankEligibleOfferings(m.providers, providerFilter).length > 0
+        needsCurrentEval(m, seedTag) && rankEligibleOfferings(m.providers, providerFilter).length > 0
     )
     .sort((a, b) => (b.fb_eval_tools ?? 0) - (a.fb_eval_tools ?? 0));
   const seen = new Set<string>();
@@ -260,24 +276,22 @@ function selectStratifiedAnchors(
       (item): item is { model: LeaderboardModel; offering: ProviderOffering } =>
         item.offering !== null
     )
-    .sort((a, b) => (b.model.freebench_score ?? 0) - (a.model.freebench_score ?? 0));
+    .sort((a, b) =>
+      (b.model.freebench_score ?? 0) - (a.model.freebench_score ?? 0) ||
+      a.model.canonical_id.localeCompare(b.model.canonical_id)
+    );
 
-  const unscored = eligible.filter((item) => item.model.fb_eval_score == null);
-  const scored = eligible.filter((item) => item.model.fb_eval_score != null);
-  const ordered = [...unscored, ...scored];
-
-  if (ordered.length <= limit) return ordered;
+  if (eligible.length <= limit) return eligible;
 
   const selected: Array<{ model: LeaderboardModel; offering: ProviderOffering }> = [];
-  const pool = unscored.length >= limit ? unscored : ordered;
   for (let i = 0; i < limit; i += 1) {
-    const idx = Math.round((i * (pool.length - 1)) / Math.max(1, limit - 1));
-    const candidate = pool[idx];
+    const idx = Math.round((i * (eligible.length - 1)) / Math.max(1, limit - 1));
+    const candidate = eligible[idx];
     if (candidate && !selected.some((s) => s.model.canonical_id === candidate.model.canonical_id)) {
       selected.push(candidate);
     }
   }
-  for (const fallback of ordered) {
+  for (const fallback of eligible) {
     if (!selected.some((s) => s.model.canonical_id === fallback.model.canonical_id)) {
       selected.push(fallback);
     }
@@ -296,177 +310,44 @@ async function revalidateLeaderboard(canonicalIds: string[]): Promise<void> {
   if (!hasSiteConfig || !secret) return;
 
   const siteUrl = getSiteUrl();
-  await fetch(`${siteUrl}/api/revalidate`, {
+  const response = await fetch(`${siteUrl}/api/revalidate`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${secret}`,
     },
     body: JSON.stringify({ canonicalIds }),
-  }).catch(() => { });
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!response.ok) throw new Error(`Scores saved, but site revalidation returned HTTP ${response.status}`);
 }
 
-async function persistEvalRunRows(summaries: ModelEvalSummary[]): Promise<void> {
-  if (summaries.length === 0) return;
+async function persistEvalRun(summary: ModelEvalSummary): Promise<void> {
   const supabase = getSupabaseAdminClient();
-  const runRows = summaries.map((s) => ({
-    canonical_id: s.canonicalId,
-    provider_slug: s.providerSlug,
-    provider_model_id: s.providerModelId,
-    suite_version: s.suiteVersion,
-    seed_tag: s.seedTag,
-    overall_score: s.overallScore,
-    coding_score: s.pillarScores.coding,
-    tools_score: s.pillarScores.tools,
-    if_score: s.pillarScores.if,
-    reasoning_score: s.pillarScores.reasoning,
-    passed_count: s.passedCount,
-    total_count: s.totalCount,
-    avg_latency_ms: s.avgLatencyMs,
-    prompt_results: s.promptResults,
-    evaluated_at: s.evaluatedAt,
-  }));
-  const { error: runErr } = await supabase.from('eval_runs').insert(runRows);
-  if (runErr) throw new Error(`eval_runs insert failed: ${runErr.message}`);
+  const run = {
+    canonical_id: summary.canonicalId,
+    provider_slug: summary.providerSlug,
+    provider_model_id: summary.providerModelId,
+    suite_version: summary.suiteVersion,
+    seed_tag: summary.seedTag,
+    overall_score: summary.overallScore,
+    coding_score: summary.pillarScores.coding,
+    tools_score: summary.pillarScores.tools,
+    if_score: summary.pillarScores.if,
+    reasoning_score: summary.pillarScores.reasoning,
+    passed_count: summary.passedCount,
+    total_count: summary.totalCount,
+    avg_latency_ms: summary.avgLatencyMs,
+    prompt_results: summary.promptResults,
+    evaluated_at: summary.evaluatedAt,
+    source_revision: process.env.GITHUB_SHA || null,
+    workflow_run_id: process.env.GITHUB_RUN_ID || null,
+    workflow_run_attempt: process.env.GITHUB_RUN_ATTEMPT || null,
+  };
+
+  const { error } = await supabase.rpc('record_fb_eval_run', { p_run: run });
+  if (error) throw new Error('Eval persistence failed: ' + error.message);
 }
-
-async function persistEvalSummaries(
-  summaries: ModelEvalSummary[],
-  options: { revalidate?: boolean } = {}
-): Promise<void> {
-  if (summaries.length === 0) return;
-  const supabase = getSupabaseAdminClient();
-
-  await persistEvalRunRows(summaries);
-
-  const scoreRows = summaries.flatMap((s) => [
-    {
-      canonical_id: s.canonicalId,
-      source: 'freebench_eval',
-      metric_key: 'fb_eval_score',
-      score: s.overallScore,
-      release_tag: `${s.suiteVersion}:${s.seedTag}`,
-      raw_model_name: s.providerModelId,
-      measured_at: s.evaluatedAt,
-    },
-    {
-      canonical_id: s.canonicalId,
-      source: 'freebench_eval',
-      metric_key: 'fb_eval_coding',
-      score: s.pillarScores.coding,
-      release_tag: `${s.suiteVersion}:${s.seedTag}`,
-      raw_model_name: s.providerModelId,
-      measured_at: s.evaluatedAt,
-    },
-    {
-      canonical_id: s.canonicalId,
-      source: 'freebench_eval',
-      metric_key: 'fb_eval_tools',
-      score: s.pillarScores.tools,
-      release_tag: `${s.suiteVersion}:${s.seedTag}`,
-      raw_model_name: s.providerModelId,
-      measured_at: s.evaluatedAt,
-    },
-    {
-      canonical_id: s.canonicalId,
-      source: 'freebench_eval',
-      metric_key: 'fb_eval_if',
-      score: s.pillarScores.if,
-      release_tag: `${s.suiteVersion}:${s.seedTag}`,
-      raw_model_name: s.providerModelId,
-      measured_at: s.evaluatedAt,
-    },
-    {
-      canonical_id: s.canonicalId,
-      source: 'freebench_eval',
-      metric_key: 'fb_eval_reasoning',
-      score: s.pillarScores.reasoning,
-      release_tag: `${s.suiteVersion}:${s.seedTag}`,
-      raw_model_name: s.providerModelId,
-      measured_at: s.evaluatedAt,
-    },
-  ]);
-
-  const { error: scoreErr } = await supabase
-    .from('benchmark_scores')
-    .upsert(scoreRows, { onConflict: 'canonical_id,source,metric_key' });
-  if (scoreErr) throw new Error(`benchmark_scores upsert failed: ${scoreErr.message}`);
-
-  const canonicalIds = summaries.map((s) => s.canonicalId);
-  const [{ data: existingModels, error: existingErr }, { data: externalScores, error: extErr }] =
-    await Promise.all([
-      supabase
-        .from('models')
-        .select('canonical_id, context_window, supports_tools, agentic_coding_score')
-        .in('canonical_id', canonicalIds),
-      supabase
-        .from('benchmark_scores')
-        .select('canonical_id, metric_key, score')
-        .in('canonical_id', canonicalIds)
-        .neq('source', 'freebench_eval'),
-    ]);
-  if (existingErr) throw new Error(`models lookup failed: ${existingErr.message}`);
-  if (extErr) throw new Error(`benchmark_scores lookup failed: ${extErr.message}`);
-  const existingById = new Map(
-    (existingModels ?? []).map((row) => [row.canonical_id as string, row])
-  );
-  const externalById = new Map<string, Record<string, number>>();
-  for (const row of externalScores ?? []) {
-    const cid = row.canonical_id as string;
-    const key = row.metric_key as string;
-    const val = Number(row.score);
-    if (!Number.isFinite(val)) continue;
-    const map = externalById.get(cid) ?? {};
-    map[key] = val;
-    externalById.set(cid, map);
-  }
-
-  for (const s of summaries) {
-    const existing = existingById.get(s.canonicalId);
-    const ext = externalById.get(s.canonicalId) ?? {};
-    const hasExternalCore =
-      ext.swebench_verified != null ||
-      ext.aider_polyglot != null ||
-      ext.livebench_coding != null ||
-      ext.bfcl_overall != null;
-    const fallbackAgenticScore =
-      existing && (existing.agentic_coding_score === null || !hasExternalCore)
-        ? computeAgenticCodingScore({
-            swebenchVerified: ext.swebench_verified ?? null,
-            aiderPolyglot: ext.aider_polyglot ?? null,
-            livebenchCoding: ext.livebench_coding ?? null,
-            bfclOverall: ext.bfcl_overall ?? null,
-            livebenchReasoning: ext.livebench_reasoning ?? null,
-            contextWindow: (existing.context_window as number | null) ?? null,
-            supportsTools: (existing.supports_tools as boolean | null) ?? null,
-            fbEvalCoding: s.pillarScores.coding,
-            fbEvalTools: s.pillarScores.tools,
-            fbEvalReasoning: s.pillarScores.reasoning,
-          })
-        : null;
-
-    const { error: updErr } = await supabase
-      .from('models')
-      .update({
-        fb_eval_score: s.overallScore,
-        fb_eval_coding: s.pillarScores.coding,
-        fb_eval_tools: s.pillarScores.tools,
-        fb_eval_if: s.pillarScores.if,
-        fb_eval_reasoning: s.pillarScores.reasoning,
-        fb_eval_version: `${s.suiteVersion}:${s.seedTag}`,
-        fb_eval_measured_at: s.evaluatedAt,
-        ...(fallbackAgenticScore !== null ? { agentic_coding_score: fallbackAgenticScore } : {}),
-        updated_at: new Date().toISOString(),
-      })
-      .eq('canonical_id', s.canonicalId);
-    if (updErr) throw new Error(`models update failed (${s.canonicalId}): ${updErr.message}`);
-  }
-
-  if (options.revalidate !== false) {
-    await revalidateLeaderboard(summaries.map((s) => s.canonicalId));
-  }
-}
-
 async function main(): Promise<void> {
   loadEnvLocal();
   const flags = parseFlags(process.argv);
@@ -501,6 +382,8 @@ async function main(): Promise<void> {
     return;
   }
 
+  if (flags.write) getSupabaseAdminClient();
+
   const activeProviders = PREFERRED_EVAL_PROVIDERS.filter((slug) => hasEvalCredentials(slug));
   out(`Active eval providers: ${activeProviders.join(', ') || 'none'}`);
 
@@ -508,7 +391,7 @@ async function main(): Promise<void> {
   const candidates: LeaderboardModel[] = [];
   const maxTargets = flags.modelFilter
     ? 1
-    : flags.limit ?? (flags.sweep ? 25 : flags.calibrate ? 8 : 3);
+    : flags.limit ?? (flags.sweep ? EVAL_SWEEP_LIMIT_MAX : flags.calibrate ? EVAL_LIMIT_MAX : 3);
 
   if (flags.modelFilter) {
     const found = models.find((m) => m.canonical_id === flags.modelFilter);
@@ -516,7 +399,8 @@ async function main(): Promise<void> {
       throw new Error(`Model '${flags.modelFilter}' not found in live catalog`);
     }
     if (rankEligibleOfferings(found.providers, flags.providerFilter).length === 0) {
-      throw new Error(`No eligible Direct API credentials for '${flags.modelFilter}'`);
+      reportOutcome('no_eligible', { candidates: 0, completed: 0, aborted: 0 });
+      throw new Error(`No eligible Direct API credentials for '${flags.modelFilter}'.`);
     }
     candidates.push(found);
   } else if (flags.calibrate) {
@@ -524,28 +408,35 @@ async function main(): Promise<void> {
       candidates.push(anchor.model);
     }
   } else if (flags.frontier) {
-    candidates.push(...prioritizeFrontierModels(models, flags.providerFilter));
+    candidates.push(...prioritizeFrontierModels(models, flags.providerFilter, flags.seedTag));
   } else if (flags.sweep) {
-    candidates.push(...prioritizeSweepModels(models, flags.providerFilter));
+    candidates.push(...prioritizeSweepModels(models, flags.providerFilter, flags.seedTag));
   } else {
-    candidates.push(...prioritizeUnscoredModels(models));
+    candidates.push(...prioritizeUnscoredModels(models).filter((model) =>
+      rankEligibleOfferings(model.providers, flags.providerFilter).length > 0
+    ));
   }
 
   if (candidates.length === 0) {
     out('No eligible models matched the criteria/credentials.');
+    reportOutcome('no_eligible', { candidates: 0, completed: 0, aborted: 0 });
     return;
   }
+
+  candidates.splice(maxTargets);
+  const selectedCandidateCount = candidates.length;
 
   out(
     `\nRunning FB-Eval ${FB_EVAL_SUITE_VERSION} (seed=${flags.seedTag}, prompts=${suite.length}, target=${maxTargets})...\n`
   );
 
-  const summaries: ModelEvalSummary[] = [];
+  const summaries: CompletedModelEvalSummary[] = [];
   const abortedSummaries: ModelEvalSummary[] = [];
+  let abortedCount = 0;
   const anchorPairs: Array<{
     canonicalId: string;
     freebenchScore: number;
-    evalSummary: ModelEvalSummary;
+    evalSummary: CompletedModelEvalSummary;
   }> = [];
   const startedAt = Date.now();
   const maxDurationMs = flags.maxMinutes * 60_000;
@@ -595,11 +486,13 @@ async function main(): Promise<void> {
       );
 
       if (summary.aborted) {
+        abortedCount += 1;
         out(`   ABORTED (${summary.abortReason ?? 'provider error'})`);
         if (flags.write && summary.promptResults.length > 0) {
-          await persistEvalRunRows([summary]);
+          await persistEvalRun(summary);
           abortedSummaries.push(summary);
-          out(`   Recorded aborted attempt (${summary.promptResults.length}/${summary.totalCount} attempted) in eval_runs.`);
+          const attemptedCount = summary.promptResults.filter((result) => result.attempted !== false).length;
+          out(`   Recorded aborted attempt (${attemptedCount}/${summary.totalCount} attempted) in eval_runs.`);
         }
         if (isRateLimitAbort(summary.abortReason)) {
           cooledDownProviders.add(offering.provider_slug);
@@ -635,7 +528,7 @@ async function main(): Promise<void> {
         }
       }
       if (flags.write) {
-        await persistEvalSummaries([summary], { revalidate: false });
+        await persistEvalRun(summary);
         out(`   Persisted ${summary.canonicalId} to Supabase.`);
       }
       break;
@@ -667,6 +560,18 @@ async function main(): Promise<void> {
     );
   } else {
     out('\nDry/local mode: pass --write to persist results to Supabase.');
+  }
+  const runStatus = classifyEvalRunOutcome({
+    candidateCount: selectedCandidateCount,
+    completedCount: summaries.length,
+  });
+  reportOutcome(runStatus, {
+    candidates: selectedCandidateCount,
+    completed: summaries.length,
+    aborted: abortedCount,
+  });
+  if (runStatus === 'aborted') {
+    throw new Error('FB-Eval selected eligible candidates but produced no completed results.');
   }
 }
 

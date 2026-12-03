@@ -9,6 +9,8 @@ import {
   resolveEvalMaxTokens,
 } from '@/lib/evals/runner';
 import { classifyEvalRunStatus } from '@/lib/evals/status';
+import { aggregateEvalScores } from '@/lib/evals/aggregate';
+import { EVAL_DEADLINE_MESSAGE } from '@/lib/evals/types';
 import {
   extractCodeBlock,
   extractJsonPayload,
@@ -63,6 +65,44 @@ describe('FB-Eval v2 Frontier Suite, Multi-Turn, Sandbox & Correlation', () => {
         }
       }
     }
+  });
+
+  it('keeps a measured zero distinct from incomplete or duplicated grades', () => {
+    const suite = buildEvalSuite('2026-12');
+    const results = suite.map((prompt) => ({
+      promptId: prompt.id,
+      pillar: prompt.pillar,
+      passed: prompt.pillar !== 'coding',
+      score: prompt.pillar === 'coding' ? 0 : 1,
+      latencyMs: 5,
+      detail: 'Graded response',
+    }));
+    expect(aggregateEvalScores(suite, results)).toEqual({
+      overallScore: 65,
+      pillarScores: { coding: 0, tools: 100, if: 100, reasoning: 100 },
+    });
+
+    const [first, second, ...remaining] = results;
+    if (!first || !second) throw new Error('Missing grading fixtures');
+    const skipped = {
+      ...first,
+      attempted: false as const,
+      detail: 'Provider request failed',
+      error: EVAL_DEADLINE_MESSAGE,
+    };
+    const partial = [skipped, second, ...remaining];
+    expect(aggregateEvalScores(suite, partial)).toMatchObject({
+      overallScore: null,
+      pillarScores: { coding: null, tools: 100, if: 100, reasoning: 100 },
+    });
+    expect(classifyEvalRunStatus({ total_count: suite.length, prompt_results: partial })).toMatchObject({
+      status: 'timed_out',
+      attemptedCount: suite.length - 1,
+    });
+    expect(classifyEvalRunStatus({
+      total_count: suite.length,
+      prompt_results: [second, second, ...remaining],
+    }).status).toBe('aborted');
   });
 
   it('produces distinct parameterized prompts and answers across monthly seed tags', () => {
@@ -185,6 +225,8 @@ describe('FB-Eval v2 Frontier Suite, Multi-Turn, Sandbox & Correlation', () => {
     expect(groqSummary.passedCount).toBe(2);
     expect(groqSummary.pillarScores.coding).toBe(100);
     expect(groqSummary.pillarScores.tools).toBe(100);
+    expect(groqSummary.pillarScores.if).toBeNull();
+    expect(groqSummary.overallScore).toBeNull();
 
     const googleSummary = await evaluateModel(
       { canonical_id: 'gemini-2.5-flash', provider_slug: 'google', provider_model_id: 'gemini-2.5-flash' },
@@ -223,8 +265,31 @@ describe('FB-Eval v2 Frontier Suite, Multi-Turn, Sandbox & Correlation', () => {
       suite,
       { seedTag: '2026-11', delayMs: 0, maxDurationMs: 5, env: { GROQ_API_KEY: 'test-key' } }
     );
-    expect(summary.aborted).toBe(true);
-    expect(summary.abortReason).toContain('Per-model time budget exceeded');
+    expect(summary).toMatchObject({ aborted: true, abortReason: 'Per-model time budget exceeded' });
+    expect(summary.overallScore).toBeNull();
+    expect(summary.pillarScores).toEqual({ coding: null, tools: null, if: null, reasoning: null });
+  });
+
+  it.each([
+    ['gemini-3-flash-preview', { thinkingLevel: 'LOW' }],
+    ['gemini-2.5-flash', { thinkingBudget: 4096 }],
+    ['gemini-2.0-flash', undefined],
+  ] as const)('uses the supported thinking setting for %s', async (modelId, expectedConfig) => {
+    const prompt = buildEvalSuite('2026-12')[0];
+    if (!prompt) throw new Error('Missing eval prompt');
+    const provider = vi.fn(async (_url: string, _init: RequestInit) => {
+      return Response.json({ candidates: [{ content: { parts: [{ text: prompt.referenceAnswer }] } }] });
+    });
+    vi.stubGlobal('fetch', provider);
+    const summary = await evaluateModel(
+      { canonical_id: modelId, provider_slug: 'google', provider_model_id: modelId },
+      [prompt],
+      { seedTag: '2026-12', delayMs: 0, env: { GOOGLE_AI_API_KEY: 'test-key' } }
+    );
+    expect(summary.passedCount).toBe(1);
+    expect(provider).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(String(provider.mock.calls[0]?.[1].body));
+    expect(body.generationConfig.thinkingConfig).toEqual(expectedConfig);
   });
 
   it.each(['in-flight request', 'provider retry delay'])('enforces one model deadline during %s', async (scenario) => {

@@ -1,4 +1,5 @@
 import { fetchTextWithTimeout, formatErrorMessage } from '@/lib/providers/http';
+import { parseBenchmarkPercentage } from './percentage';
 import {
   getBenchmarksConfig,
   type BenchmarkObservation,
@@ -67,11 +68,8 @@ export function parseAiderPolyglotYaml(
 
   for (const entry of entries) {
     const rawName = (entry.model || entry.dirname || '').trim();
-    const rawRate = entry.pass_rate_2;
-    if (!rawName || !rawRate) continue;
-
-    const score = Number(rawRate.replace(/%/g, '').trim());
-    if (!Number.isFinite(score) || score < 0 || score > 100) continue;
+    const score = parseBenchmarkPercentage(entry.pass_rate_2);
+    if (!rawName || score === null) continue;
 
     const rounded = Math.round(score * 100) / 100;
     const prev = bestByModel.get(rawName);

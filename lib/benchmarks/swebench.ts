@@ -1,4 +1,5 @@
 import { fetchJsonWithTimeout, formatErrorMessage } from '@/lib/providers/http';
+import { parseBenchmarkPercentage } from './percentage';
 import {
   getBenchmarksConfig,
   type BenchmarkObservation,
@@ -67,15 +68,9 @@ export function parseSweBenchJson(
           : '';
     if (!rawName) continue;
 
-    const rawScore = entry.resolved ?? entry.percent_resolved;
     const parsedScore =
-      typeof rawScore === 'number'
-        ? rawScore
-        : typeof rawScore === 'string'
-          ? Number(rawScore.replace(/%/g, '').trim())
-          : Number.NaN;
-
-    if (!Number.isFinite(parsedScore) || parsedScore < 0 || parsedScore > 100) continue;
+      parseBenchmarkPercentage(entry.resolved) ?? parseBenchmarkPercentage(entry.percent_resolved);
+    if (parsedScore === null) continue;
     const rounded = Math.round(parsedScore * 100) / 100;
     const prev = bestByModel.get(rawName);
     if (prev === undefined || rounded > prev) {

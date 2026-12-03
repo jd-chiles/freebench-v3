@@ -1,7 +1,7 @@
 import { strToU8, zipSync } from 'fflate';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { parseAiderPolyglotYaml } from '@/lib/benchmarks/aider';
-import { parseBfclCsv } from '@/lib/benchmarks/bfcl';
+import { parseBfclCsv, pollBfcl } from '@/lib/benchmarks/bfcl';
 import { parseEpochZipBuffer } from '@/lib/benchmarks/epoch';
 import { parseLiveBenchData } from '@/lib/benchmarks/livebench';
 import { parseSweBenchJson } from '@/lib/benchmarks/swebench';
@@ -63,6 +63,54 @@ describe('Benchmark Parsers', () => {
         release_tag: 'bfcl-test',
       },
     ]);
+  });
+
+  it('keeps LiveBench Coding separate from Agentic Coding and omits an incomplete Global score', () => {
+    const csv = [
+      'model,code_gen,code_debug,agentic,logic',
+      'complete,80,70,100,0',
+      'incomplete,80,70,,50',
+      'invalid,80,70,101,50',
+    ].join('\n');
+
+    const observations = parseLiveBenchData(csv, {
+      Coding: ['code_gen', 'code_debug'],
+      'Agentic Coding': ['agentic'],
+      Reasoning: ['logic'],
+    }, '2026_06_25');
+    const scores = (model: string, metric: string) =>
+      observations.filter((row) => row.raw_model_name === model && row.metric_key === metric)
+        .map((row) => row.score);
+
+    expect(scores('complete', 'livebench_coding')).toEqual([75]);
+    expect(scores('complete', 'livebench_reasoning')).toEqual([0]);
+    expect(scores('complete', 'livebench_global')).toEqual([58.33]);
+    expect(scores('incomplete', 'livebench_global')).toEqual([]);
+    expect(scores('invalid', 'livebench_global')).toEqual([]);
+  });
+
+  it('does not mark the BFCL feed as refreshed when it produces no observations', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response('Rank,Model,Overall Acc\n1,Missing,N/A'),
+    );
+    try {
+      const result = await pollBfcl();
+      expect(result).toMatchObject({ source: 'bfcl', ok: false, observations: [] });
+    } finally {
+      fetchMock.mockRestore();
+    }
+  });
+
+  it('rejects malformed percentages while retaining genuine zeros in external benchmarks', () => {
+    const csv = 'Model,Overall Acc\nMalformed,8%5\nOutlier,105%\nZero,0%';
+    expect(parseBfclCsv(csv).map((row) => row.raw_model_name)).toEqual(['Zero']);
+    expect(parseSweBenchJson([
+      { name: 'Blank', resolved: ' ' },
+      { name: 'Empty percent', resolved: '%' },
+      { name: 'Zero', resolved: 0 },
+    ]).map((row) => row.raw_model_name)).toEqual(['Zero']);
+    const yaml = '- model: Blank\n  pass_rate_2: "%"\n- model: Zero\n  pass_rate_2: 0.0';
+    expect(parseAiderPolyglotYaml(yaml).map((row) => row.raw_model_name)).toEqual(['Zero']);
   });
 
   it('parses Aider Polyglot YAML and keeps highest pass_rate_2 per model', () => {

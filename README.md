@@ -10,7 +10,7 @@ FreeBench continuously tracks free developer endpoints across **15 providers**, 
 
 - **Live Free-Tier Leaderboard:** Filters for *Always Free*, *Direct API*, *Zero Data Training*, *Tool Calling*, *Vision*, *Open Weights*, and *1M+ Context*, plus *Stealth & Unranked Radar* and *Session Viability* badges (`Full Agent Loop` / `Short Tasks` / `1-Shot Chat`).
 - **Zero-Config Local 429 Failover Proxy (`freebench proxy`):** Runs locally at `http://127.0.0.1:4141/v1`, auto-detects your free Direct API keys, routes `freebench/auto` (or `freebench/coding`, `freebench/reasoning`, `freebench/math`, `freebench/tools`) by live benchmarks + canary health, and automatically rotates on HTTP `429`/`503`/timeouts with full SSE streaming.
-- **FB-Eval v2 Deterministic Self-Eval (`/eval`):** 20 monthly-seeded prompts across **Coding (30%)**, **Tool Calling (25%)**, **IFEval (15%)**, and **Reasoning (30%)** graded inside an isolated Node VM sandbox at `temperature: 0` — kept strictly separate from third-party `freebench_score`.
+- **FB-Eval v2 (`/eval`):** 20 prompts seeded by month across **Coding (35%)**, **Tool Calling (20%)**, **IFEval (15%)**, and **Reasoning (30%)**. FreeBench deterministically grades the responses, which can vary between provider calls even at `temperature: 0`. The third-party `freebench_score` uses its own benchmark inputs.
 - **Multi-Provider Stack Builder (`/stack`):** Generates copy-ready configs for **Local Proxy**, **LiteLLM**, **OpenCode**, **TypeScript SDK**, and `.env.example` excluding harness-only tiers from Direct API failover.
 - **Public API, CLI & MCP Server:** `/api/v1/models`, `/api/v1/route`, `/llms.txt`, `freebench` CLI, and `freebench-mcp` stdio MCP server.
 
@@ -65,7 +65,9 @@ npm run build:cli
 
 ### Scoring Methodology
 - **FreeBench Composite (`0–100`):** `40% Epoch ECI + 35% LiveBench Global + 25% BFCL Overall` with cross-pillar z-score standardization and Bayesian shrinkage (`λ = 0.25`) for partial coverage.
-- **FB-Eval v2:** Independent deterministic score stored alongside `freebench_score` without altering third-party rankings.
+- **FB-Eval v2:** A score covers a specific suite version, monthly seed, model, and provider. An incomplete run remains in history with no overall score and can’t replace a published result. Compare results from the same suite version and seed.
+
+Apply the reviewed pending SQL migrations before running the updated evaluation and benchmark writers. They make incomplete aggregates nullable, publish completed results in a single database transaction, and protect benchmark scores from stale concurrent writes. See the [infrastructure runbook](docs/INFRASTRUCTURE.md) for the production workflow.
 
 ---
 
@@ -73,7 +75,7 @@ npm run build:cli
 
 1. Copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY`.
    FreeBench publishes discovery links under `https://www.freebench.org`, including when Vercel supplies its built-in project hostname. Set `SITE_URL` to your own origin for a local or self-hosted installation.
-2. Apply SQL migrations in `supabase/migrations/` (`0001` through `0004`).
+2. Apply the SQL migrations in `supabase/migrations/` in version order to the local database.
 3. Verify before committing:
    ```bash
    npm run typecheck

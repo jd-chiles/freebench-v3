@@ -6,9 +6,14 @@ on:
   workflow_dispatch:
     inputs:
       limit:
-        description: 'Max drafts to generate and notify'
+        description: 'Max drafts to generate and notify (1 to 5)'
         required: false
         default: '3'
+        type: string
+
+concurrency:
+  group: freebench-social
+  cancel-in-progress: false
 
 jobs:
   social-digest:
@@ -23,6 +28,7 @@ jobs:
       - run: npm ci
       - name: Generate & notify X post drafts
         env:
+          SOCIAL_LIMIT: ${{ inputs.limit }}
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           SITE_URL: ${{ secrets.SITE_URL }}
@@ -31,4 +37,10 @@ jobs:
           BLUESKY_HANDLE: ${{ secrets.BLUESKY_HANDLE }}
           BLUESKY_APP_PASSWORD: ${{ secrets.BLUESKY_APP_PASSWORD }}
           BLUESKY_AUTOPOST: ${{ secrets.BLUESKY_AUTOPOST }}
-        run: npx tsx scripts/social.ts --limit=${{ github.event.inputs.limit || '3' }} --write --notify
+        run: |
+          limit=${SOCIAL_LIMIT:-3}
+          if [[ ! "$limit" =~ ^[1-9][0-9]*$ ]] || (( ${#limit} > 1 )) || (( limit > 5 )); then
+            echo 'The draft limit must be a positive whole number no greater than 5.' >&2
+            exit 1
+          fi
+          npx tsx scripts/social.ts "--limit=$limit" --write --notify

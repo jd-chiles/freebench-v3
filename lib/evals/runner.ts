@@ -2,14 +2,14 @@ import { formatErrorMessage } from '@/lib/providers/http';
 import { getProvidersConfig } from '@/lib/providers/types';
 import { endEvalGeneration, initLangfuseTracing, startEvalGeneration } from './langfuse';
 import type { ProviderSlug } from '@/lib/supabase/types';
+import { aggregateEvalScores } from './aggregate';
 import {
   EVAL_DEADLINE_MESSAGE,
-  EVAL_PILLAR_WEIGHTS,
   FB_EVAL_SUITE_VERSION,
   type AnchorPoint,
   type CalibrationReport,
+  type CompletedModelEvalSummary,
   type EvalMessage,
-  type EvalPillar,
   type EvalPrompt,
   type EvalTurnCaller,
   type ModelEvalSummary,
@@ -80,7 +80,7 @@ export function buildCalibrationReport(
   anchors: ReadonlyArray<{
     canonicalId: string;
     freebenchScore: number;
-    evalSummary: ModelEvalSummary;
+    evalSummary: CompletedModelEvalSummary;
   }>
 ): CalibrationReport {
   const points: AnchorPoint[] = anchors.map((a) => ({
@@ -171,10 +171,12 @@ function buildCompletionRequest(
         parts: [{ text: m.content }],
       }));
     const modelPath = encodeURIComponent(target.provider_model_id);
-    const isThinking = isReasoningModelId(target.provider_model_id);
-    const effectiveMaxTokens = isThinking
-      ? Math.max(resolveEvalMaxTokens(target.provider_model_id, maxTokens), 16_384)
-      : maxTokens;
+    const modelId = target.provider_model_id.toLowerCase();
+    const thinkingConfig = modelId.startsWith('gemini-3')
+      ? { thinkingLevel: 'LOW' }
+      : modelId.startsWith('gemini-2.5-')
+        ? { thinkingBudget: 4096 }
+        : undefined;
     return {
       url: `https://generativelanguage.googleapis.com/v1beta/models/${modelPath}:generateContent?key=${encodeURIComponent(
         apiKey
@@ -187,8 +189,8 @@ function buildCompletionRequest(
           contents,
           generationConfig: {
             temperature: 0,
-            maxOutputTokens: effectiveMaxTokens,
-            ...(isThinking ? { thinkingConfig: { thinkingBudget: 4096 } } : {}),
+            maxOutputTokens: thinkingConfig ? Math.max(maxTokens, 16_384) : maxTokens,
+            thinkingConfig,
           },
         }),
       },
@@ -356,7 +358,6 @@ export async function callModelMessages(
     try {
       if (remainingEvalMs(deadlineAt) === 0) throw new EvalDeadlineError();
       const res = await fetch(req.url, { ...req.init, signal: controller.signal });
-      const latencyMs = Date.now() - startedAt;
 
       if ((res.status === 429 || res.status === 503) && attempt < 4) {
         const bodyText = await res.text().catch(() => '');
@@ -371,6 +372,7 @@ export async function callModelMessages(
       }
 
       const json = (await res.json()) as unknown;
+      const latencyMs = Date.now() - startedAt;
       if (remainingEvalMs(deadlineAt) === 0) throw new EvalDeadlineError();
       const text = req.extractText(json);
       const data = json as {
@@ -425,10 +427,6 @@ export async function callModelForEval(
     traceMetadata,
     deadlineAt,
   );
-}
-
-function round2(n: number): number {
-  return Math.round(n * 100) / 100;
 }
 
 /**
@@ -489,6 +487,7 @@ export async function evaluateModel(
         latencyMs: 0,
         detail: 'Provider request failed',
         error: EVAL_DEADLINE_MESSAGE,
+        attempted: false,
       });
       aborted = true;
       abortReason = EVAL_DEADLINE_MESSAGE;
@@ -554,6 +553,7 @@ export async function evaluateModel(
       const isModelToolUseError =
         /\bHTTP\s+400\b/i.test(errMsg) && /tool_use_failed/i.test(errMsg);
       if (isModelToolUseError) {
+        consecutiveErrors = 0;
         promptResults.push({
           promptId: prompt.id,
           pillar: prompt.pillar,
@@ -593,37 +593,33 @@ export async function evaluateModel(
     abortReason = firstProviderError ?? `${providerErrorCount} intermittent provider failure(s)`;
   }
 
-  const pillars: EvalPillar[] = ['coding', 'tools', 'if', 'reasoning'];
-  const pillarScores = {} as Record<EvalPillar, number>;
-  for (const pillar of pillars) {
-    const items = promptResults.filter((r) => r.pillar === pillar);
-    const mean = items.length > 0 ? items.reduce((s, r) => s + r.score, 0) / items.length : 0;
-    pillarScores[pillar] = round2(mean * 100);
-  }
-
-  const overallScore = round2(
-    pillars.reduce((acc, p) => acc + pillarScores[p] * EVAL_PILLAR_WEIGHTS[p], 0)
-  );
+  const scores = aggregateEvalScores(suite, promptResults);
   const passedCount = promptResults.filter((r) => r.passed).length;
   const avgLatencyMs =
     latencies.length > 0
       ? Math.round(latencies.reduce((s, v) => s + v, 0) / latencies.length)
       : null;
 
-  return {
+  const run = {
     canonicalId: target.canonical_id,
     providerSlug: target.provider_slug,
     providerModelId: target.provider_model_id,
     suiteVersion: FB_EVAL_SUITE_VERSION,
     seedTag: options.seedTag,
-    overallScore,
-    pillarScores,
     passedCount,
     totalCount: suite.length,
     avgLatencyMs,
     promptResults,
     evaluatedAt: new Date().toISOString(),
-    aborted,
-    abortReason,
   };
+  if (aborted || scores.overallScore === null) {
+    return {
+      ...run,
+      overallScore: null,
+      pillarScores: scores.pillarScores,
+      aborted: true,
+      abortReason: abortReason ?? 'Incomplete benchmark coverage',
+    };
+  }
+  return { ...run, ...scores, aborted: false };
 }
