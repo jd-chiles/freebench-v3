@@ -269,9 +269,10 @@ function selectStratifiedAnchors(
   if (ordered.length <= limit) return ordered;
 
   const selected: Array<{ model: LeaderboardModel; offering: ProviderOffering }> = [];
+  const pool = unscored.length >= limit ? unscored : ordered;
   for (let i = 0; i < limit; i += 1) {
-    const idx = Math.round((i * (unscored.length > 0 ? unscored.length - 1 : ordered.length - 1)) / Math.max(1, limit - 1));
-    const candidate = (unscored.length >= limit ? unscored : ordered)[idx];
+    const idx = Math.round((i * (pool.length - 1)) / Math.max(1, limit - 1));
+    const candidate = pool[idx];
     if (candidate && !selected.some((s) => s.model.canonical_id === candidate.model.canonical_id)) {
       selected.push(candidate);
     }
@@ -392,23 +393,50 @@ async function persistEvalSummaries(
   if (scoreErr) throw new Error(`benchmark_scores upsert failed: ${scoreErr.message}`);
 
   const canonicalIds = summaries.map((s) => s.canonicalId);
-  const { data: existingModels, error: existingErr } = await supabase
-    .from('models')
-    .select('canonical_id, context_window, supports_tools, agentic_coding_score')
-    .in('canonical_id', canonicalIds);
+  const [{ data: existingModels, error: existingErr }, { data: externalScores, error: extErr }] =
+    await Promise.all([
+      supabase
+        .from('models')
+        .select('canonical_id, context_window, supports_tools, agentic_coding_score')
+        .in('canonical_id', canonicalIds),
+      supabase
+        .from('benchmark_scores')
+        .select('canonical_id, metric_key, score')
+        .in('canonical_id', canonicalIds)
+        .neq('source', 'freebench_eval'),
+    ]);
   if (existingErr) throw new Error(`models lookup failed: ${existingErr.message}`);
+  if (extErr) throw new Error(`benchmark_scores lookup failed: ${extErr.message}`);
   const existingById = new Map(
     (existingModels ?? []).map((row) => [row.canonical_id as string, row])
   );
+  const externalById = new Map<string, Record<string, number>>();
+  for (const row of externalScores ?? []) {
+    const cid = row.canonical_id as string;
+    const key = row.metric_key as string;
+    const val = Number(row.score);
+    if (!Number.isFinite(val)) continue;
+    const map = externalById.get(cid) ?? {};
+    map[key] = val;
+    externalById.set(cid, map);
+  }
 
   for (const s of summaries) {
     const existing = existingById.get(s.canonicalId);
+    const ext = externalById.get(s.canonicalId) ?? {};
+    const hasExternalCore =
+      ext.swebench_verified != null ||
+      ext.aider_polyglot != null ||
+      ext.livebench_coding != null ||
+      ext.bfcl_overall != null;
     const fallbackAgenticScore =
-      existing && existing.agentic_coding_score === null
+      existing && (existing.agentic_coding_score === null || !hasExternalCore)
         ? computeAgenticCodingScore({
-            livebenchCoding: null,
-            bfclOverall: null,
-            livebenchReasoning: null,
+            swebenchVerified: ext.swebench_verified ?? null,
+            aiderPolyglot: ext.aider_polyglot ?? null,
+            livebenchCoding: ext.livebench_coding ?? null,
+            bfclOverall: ext.bfcl_overall ?? null,
+            livebenchReasoning: ext.livebench_reasoning ?? null,
             contextWindow: (existing.context_window as number | null) ?? null,
             supportsTools: (existing.supports_tools as boolean | null) ?? null,
             fbEvalCoding: s.pillarScores.coding,

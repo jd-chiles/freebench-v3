@@ -17,13 +17,13 @@ export const metadata: Metadata = pageMetadata(
 
 const PILLARS = [
   {
-    title: 'Coding (30%)',
+    title: 'Coding (35%)',
     icon: Code2,
     color: 'text-cyan-400',
     desc: '6 frontier JS/TS implementation & debugging tasks executed inside an isolated Node VM sandbox with hidden unit assertions.',
   },
   {
-    title: 'Tool Calling (25%)',
+    title: 'Tool Calling (20%)',
     icon: Wrench,
     color: 'text-amber-400',
     desc: '4 multi-turn pagination, error recovery, dependency-DAG, and policy triage tool orchestration tasks.',
@@ -45,7 +45,7 @@ const PILLARS = [
 export default async function EvalExplorerPage() {
   const [{ models }, runs] = await Promise.all([
     getLeaderboardData(),
-    getEvalRuns(100),
+    getEvalRuns(250),
   ]);
 
   const modelMap = Object.fromEntries(

@@ -25,9 +25,6 @@ interface EvalExplorerClientProps {
  */
 export function EvalExplorerClient({ runs, modelMap }: EvalExplorerClientProps) {
   const [showAllRuns, setShowAllRuns] = useState(false);
-  const [expandedRunId, setExpandedRunId] = useState<number | null>(
-    runs[0]?.id ?? null
-  );
 
   const visibleRuns = useMemo(() => {
     const base = showAllRuns
@@ -35,8 +32,18 @@ export function EvalExplorerClient({ runs, modelMap }: EvalExplorerClientProps) 
       : Array.from(
           runs
             .reduce((map, run) => {
-              if (!map.has(run.canonical_id)) {
+              const existing = map.get(run.canonical_id);
+              if (!existing) {
                 map.set(run.canonical_id, run);
+              } else {
+                const existingCompleted =
+                  classifyEvalRunStatus(existing).status === 'completed';
+                const currentCompleted =
+                  classifyEvalRunStatus(run).status === 'completed';
+                // Prefer newest completed run over a newer aborted retry
+                if (!existingCompleted && currentCompleted) {
+                  map.set(run.canonical_id, run);
+                }
               }
               return map;
             }, new Map<string, EvalRunRecord>())
@@ -50,6 +57,10 @@ export function EvalExplorerClient({ runs, modelMap }: EvalExplorerClientProps) 
       return Number(b.overall_score) - Number(a.overall_score);
     });
   }, [runs, showAllRuns]);
+
+  const [expandedRunId, setExpandedRunId] = useState<number | null>(
+    () => visibleRuns[0]?.id ?? null
+  );
 
   if (runs.length === 0) {
     return (

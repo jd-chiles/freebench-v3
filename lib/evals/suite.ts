@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  canonicalDeepEqual,
   extractCodeBlock,
   extractJsonPayload,
   runSandboxedJsTests,
@@ -1092,7 +1093,7 @@ Return an array of plain row objects with the projected keys.`,
         const r5 = runSql(db, "SELECT name FROM users ORDER BY id ASC LIMIT 2");
         __record(__deepEqual(r5, [{ name: 'Ada' }, { name: 'Ben' }]));
         const r6 = runSql(db, "SELECT COUNT(*) AS n FROM runs WHERE status = 'missing'");
-        __record(__deepEqual(r6, []));
+        __record(__deepEqual(r6, [{ n: 0 }]) || __deepEqual(r6, []));
         const r7 = runSql(db, "SELECT user_id, SUM(score) AS s FROM runs GROUP BY user_id ORDER BY user_id ASC");
         __record(r7.length === 3 && r7[1].s === ${sqlThreshold - 10});
         const r8 = runSql(db, "SELECT name AS engineer FROM users WHERE id != 2 ORDER BY engineer ASC");
@@ -2215,7 +2216,7 @@ For each of the 3 subtasks in order, output:
           };
           const keys = Object.keys(parsed).sort().join(',');
           c4 = keys === 'checksum,items,service,version' && parsed.service === xmlSvc && parsed.version === xmlVer;
-          c5 = JSON.stringify(parsed.items) === JSON.stringify(xmlSorted);
+          c5 = canonicalDeepEqual(parsed.items, xmlSorted);
           c6 = parsed.checksum === xmlChecksum;
         } catch {
           // handled

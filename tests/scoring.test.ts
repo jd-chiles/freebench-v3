@@ -114,5 +114,18 @@ describe('Composite & Agentic Coding Scoring', () => {
       fbEvalReasoning: 85,
     });
     expect(fbDisallowed).toBeNull();
+
+    // Full 3-pillar FB-Eval-only model with 100/100/100 + 200k context must NOT be shrunk toward 50
+    const fbPerfect = computeAgenticCodingScore({
+      livebenchCoding: null,
+      bfclOverall: null,
+      livebenchReasoning: null,
+      contextWindow: 200000,
+      supportsTools: true,
+      fbEvalCoding: 100,
+      fbEvalTools: 100,
+      fbEvalReasoning: 100,
+    });
+    expect(fbPerfect).toBe(100);
   });
 });

@@ -9,7 +9,12 @@ import {
   resolveEvalMaxTokens,
 } from '@/lib/evals/runner';
 import { classifyEvalRunStatus } from '@/lib/evals/status';
-import { extractCodeBlock, runSandboxedJsTests } from '@/lib/evals/sandbox';
+import {
+  extractCodeBlock,
+  extractJsonPayload,
+  runSandboxedJsTests,
+  stripThinkingTags,
+} from '@/lib/evals/sandbox';
 import { buildEvalSuite } from '@/lib/evals/suite';
 
 describe('FB-Eval v2 Frontier Suite, Multi-Turn, Sandbox & Correlation', () => {
@@ -332,5 +337,73 @@ describe('FB-Eval v2 Frontier Suite, Multi-Turn, Sandbox & Correlation', () => {
         ],
       }).status
     ).toBe('completed');
+  });
+
+  it('strips orphan </think> closers, handles TS type annotations in sandbox, and extracts valid JSON over prose arrays', async () => {
+    expect(stripThinkingTags('Internal reasoning step 1...\n</think>\n{"ok":true}')).toBe(
+      '{"ok":true}'
+    );
+    expect(stripThinkingTags('<thought>plan</thought>42')).toBe('42');
+
+    // TypeScript type annotations in candidate code should strip cleanly instead of crashing with SyntaxError
+    const tsRes = await runSandboxedJsTests(
+      'function add(a: number, b: number): number { return a + b; }\nfunction swap(obj: { a: number; b: number }): { b: number; a: number } { return { b: obj.b, a: obj.a }; }',
+      '__record(add(2, 3) === 5);\n__record(__deepEqual(swap({ a: 1, b: 2 }), { a: 1, b: 2 }));',
+      1000
+    );
+    expect(tsRes).toMatchObject({ passed: true, passedTests: 2, totalTests: 2 });
+
+    // extractJsonPayload skips prose arrays [12, 15] and grabs the JSON object
+    expect(
+      extractJsonPayload('Given piles [12, 15, 19], the optimal move is {"pile": 2, "take": 3}.')
+    ).toBe('{"pile": 2, "take": 3}');
+
+    // extractGeminiResponseText does not fall back to raw thought:true monologue
+    expect(
+      extractGeminiResponseText({
+        candidates: [{ content: { parts: [{ thought: true, text: 'unfinished thought' }] } }],
+      })
+    ).toBe('');
+  });
+
+  it('marks intermittent non-consecutive provider failures as aborted so they never overwrite good scores', async () => {
+    let callNum = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        callNum += 1;
+        // Prompt #1 fails with 500, Prompt #2 succeeds -> intermittent provider error
+        if (callNum === 1) {
+          return new Response('upstream error', { status: 500 });
+        }
+        return Response.json({ choices: [{ message: { content: 'ok' } }] });
+      })
+    );
+
+    const fullSuite = buildEvalSuite('2026-12');
+    const twoPrompts = [fullSuite[0]!, fullSuite[1]!];
+    const summary = await evaluateModel(
+      {
+        canonical_id: 'test-model',
+        provider_slug: 'nvidia',
+        provider_model_id: 'deepseek-ai/deepseek-v3.2',
+      },
+      twoPrompts,
+      {
+        seedTag: '2026-12',
+        delayMs: 0,
+        env: { NVIDIA_API_KEY: 'nv-key' },
+      }
+    );
+
+    expect(summary.aborted).toBe(true);
+    expect(
+      classifyEvalRunStatus({
+        total_count: summary.totalCount,
+        prompt_results: summary.promptResults,
+      }).status
+    ).not.toBe('completed');
+    expect(isReasoningModelId('deepseek-ai/deepseek-v3.2')).toBe(true);
+    expect(isReasoningModelId('z-ai/glm-4.5-air')).toBe(true);
   });
 });

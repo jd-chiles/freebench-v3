@@ -319,6 +319,13 @@ export default async function ModelDetailPage({
               Code {formatScore(model.fb_eval_coding)} · Tools {formatScore(model.fb_eval_tools)} ·
               IFEval {formatScore(model.fb_eval_if)} · Logic {formatScore(model.fb_eval_reasoning)}
             </div>
+            {latestEvalRun &&
+            classifyEvalRunStatus(latestEvalRun).status !== 'completed' ? (
+              <div className="mt-2 font-mono text-[11px] text-amber-300">
+                Latest re-eval attempt on {latestEvalRun.provider_slug} did not complete (
+                {classifyEvalRunStatus(latestEvalRun).label}); retaining last completed score above.
+              </div>
+            ) : null}
             {latestEvalRun && Array.isArray(latestEvalRun.prompt_results) ? (
               <PromptBreakdownToggle
                 results={latestEvalRun.prompt_results}
@@ -330,23 +337,42 @@ export default async function ModelDetailPage({
         ) : latestEvalRun ? (
           (() => {
             const statusInfo = classifyEvalRunStatus(latestEvalRun);
+            const isCompleted = statusInfo.status === 'completed';
             return (
-              <div className="mt-4 rounded-xl border border-amber-500/35 bg-amber-500/10 p-4">
+              <div
+                className={`mt-4 rounded-xl border p-4 ${
+                  isCompleted
+                    ? 'border-violet-500/30 bg-violet-500/10'
+                    : 'border-amber-500/35 bg-amber-500/10'
+                }`}
+              >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <span className="font-mono text-xs font-semibold text-amber-200">
+                    <span
+                      className={`font-mono text-xs font-semibold ${
+                        isCompleted ? 'text-violet-200' : 'text-amber-200'
+                      }`}
+                    >
                       FB-Eval {latestEvalRun.suite_version} · {statusInfo.label} on{' '}
                       {latestEvalRun.provider_slug}
                     </span>
                     <Link
                       href="/eval"
-                      className="font-mono text-[11px] text-amber-300 hover:underline"
+                      className={`font-mono text-[11px] hover:underline ${
+                        isCompleted ? 'text-violet-300' : 'text-amber-300'
+                      }`}
                     >
                       Explorer →
                     </Link>
                   </div>
-                  <span className="font-mono text-xs font-semibold text-amber-200">
-                    {statusInfo.attemptedCount}/{latestEvalRun.total_count} attempted
+                  <span
+                    className={`font-mono text-xs font-semibold ${
+                      isCompleted ? 'text-violet-100' : 'text-amber-200'
+                    }`}
+                  >
+                    {isCompleted
+                      ? `${Number(latestEvalRun.overall_score).toFixed(1)} (${latestEvalRun.passed_count}/${latestEvalRun.total_count})`
+                      : `${statusInfo.attemptedCount}/${latestEvalRun.total_count} attempted`}
                   </span>
                 </div>
                 {statusInfo.abortReason ? (

@@ -276,7 +276,7 @@ export function computeAgenticCodingScore(input: AgenticCodingInput): number | n
   if (totalWeight <= 0) return null;
 
   const weightedSum = pillars.reduce((sum, p) => sum + p.value * p.weight, 0);
-  if (totalWeight < 0.5) {
+  if (hasExternalCoreSignal && totalWeight < 0.5) {
     const missingWeight = Math.max(0, 1 - totalWeight);
     const priorMean = config.scoring.prior_mean;
     return roundTwo((weightedSum + 0.15 * missingWeight * priorMean) / (totalWeight + 0.15 * missingWeight));

@@ -104,7 +104,7 @@ export function buildCalibrationReport(
 }
 
 const REASONING_MODEL_REGEX =
-  /gemini-|kimi-k3|kimi-k2\.5|kimi-k2-thinking|deepseek-r1|deepseek-v4|deepseek-reasoner|qwen3|qwen-3|qwq|gpt-oss|glm-5|step-|cogito|nemotron.*reasoning|thinking|reasoning|reasoner|(?:^|[/:_-])o[134](?:-|$)/i;
+  /gemini-|kimi-k3|kimi-k2\.5|kimi-k2-thinking|deepseek-r1|deepseek-v3\.[12]|deepseek-v4|deepseek-reasoner|qwen3|qwen-3|qwq|gpt-oss|glm-5|glm-4\.[567]|glm-z1|minimax-m[12]|magistral|nemotron-(?:super|ultra|.*reasoning)|hunyuan-t1|exaone-deep|step-|cogito|thinking|reasoning|reasoner|(?:^|[/:_-])o[134](?:-|$)/i;
 
 const REASONING_MIN_MAX_TOKENS = 12_288;
 
@@ -141,7 +141,7 @@ export function extractGeminiResponseText(json: unknown): string {
   if (answerParts.length > 0) {
     return answerParts.map((p) => p.text ?? '').join('');
   }
-  return parts.map((p) => p.text ?? '').join('');
+  return '';
 }
 
 interface ProviderCompletionCall {
@@ -171,7 +171,10 @@ function buildCompletionRequest(
         parts: [{ text: m.content }],
       }));
     const modelPath = encodeURIComponent(target.provider_model_id);
-    const effectiveMaxTokens = resolveEvalMaxTokens(target.provider_model_id, maxTokens);
+    const isThinking = isReasoningModelId(target.provider_model_id);
+    const effectiveMaxTokens = isThinking
+      ? Math.max(resolveEvalMaxTokens(target.provider_model_id, maxTokens), 16_384)
+      : maxTokens;
     return {
       url: `https://generativelanguage.googleapis.com/v1beta/models/${modelPath}:generateContent?key=${encodeURIComponent(
         apiKey
@@ -182,7 +185,11 @@ function buildCompletionRequest(
         body: JSON.stringify({
           ...(systemMsg ? { systemInstruction: { parts: [{ text: systemMsg.content }] } } : {}),
           contents,
-          generationConfig: { temperature: 0, maxOutputTokens: effectiveMaxTokens },
+          generationConfig: {
+            temperature: 0,
+            maxOutputTokens: effectiveMaxTokens,
+            ...(isThinking ? { thinkingConfig: { thinkingBudget: 4096 } } : {}),
+          },
         }),
       },
       extractText: extractGeminiResponseText,
@@ -211,8 +218,13 @@ function buildCompletionRequest(
         }),
       },
       extractText: (json) => {
-        const data = json as { result?: { response?: string } };
-        return data.result?.response ?? '';
+        const data = json as {
+          result?: {
+            response?: string;
+            choices?: Array<{ message?: { content?: string | null } }>;
+          };
+        };
+        return data.result?.response ?? data.result?.choices?.[0]?.message?.content ?? '';
       },
     };
   }
@@ -255,9 +267,7 @@ function buildCompletionRequest(
       const data = json as {
         choices?: Array<{
           message?: {
-            content?: string | Array<{ text?: string }> | null;
-            reasoning_content?: string | null;
-            reasoning?: string | null;
+            content?: string | Array<{ type?: string; text?: string }> | null;
           };
         }>;
       };
@@ -265,10 +275,13 @@ function buildCompletionRequest(
       const content = msg?.content;
       if (typeof content === 'string' && content.trim().length > 0) return content;
       if (Array.isArray(content)) {
-        const joined = content.map((part) => part.text ?? '').join('');
+        const joined = content
+          .filter((part) => part.type !== 'thinking' && part.type !== 'reasoning')
+          .map((part) => part.text ?? '')
+          .join('');
         if (joined.trim().length > 0) return joined;
       }
-      return msg?.reasoning_content ?? msg?.reasoning ?? '';
+      return '';
     },
   };
 }
@@ -457,6 +470,8 @@ export async function evaluateModel(
   const promptResults: PromptRunResult[] = [];
   const latencies: number[] = [];
   let consecutiveErrors = 0;
+  let providerErrorCount = 0;
+  let firstProviderError: string | undefined;
   let aborted = false;
   let abortReason: string | undefined;
 
@@ -465,6 +480,16 @@ export async function evaluateModel(
       await sleep(Math.min(delayMs, remainingEvalMs(deadlineAt)));
     }
     if (remainingEvalMs(deadlineAt) === 0) {
+      const remainingPrompt = suite[i]!;
+      promptResults.push({
+        promptId: remainingPrompt.id,
+        pillar: remainingPrompt.pillar,
+        passed: false,
+        score: 0,
+        latencyMs: 0,
+        detail: 'Provider request failed',
+        error: EVAL_DEADLINE_MESSAGE,
+      });
       aborted = true;
       abortReason = EVAL_DEADLINE_MESSAGE;
       break;
@@ -542,6 +567,8 @@ export async function evaluateModel(
       }
 
       consecutiveErrors += 1;
+      providerErrorCount += 1;
+      if (!firstProviderError) firstProviderError = errMsg;
       promptResults.push({
         promptId: prompt.id,
         pillar: prompt.pillar,
@@ -559,6 +586,11 @@ export async function evaluateModel(
         break;
       }
     }
+  }
+
+  if (!aborted && providerErrorCount > 0) {
+    aborted = true;
+    abortReason = firstProviderError ?? `${providerErrorCount} intermittent provider failure(s)`;
   }
 
   const pillars: EvalPillar[] = ['coding', 'tools', 'if', 'reasoning'];
