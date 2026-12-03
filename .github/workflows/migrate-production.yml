@@ -1,0 +1,231 @@
+name: Plan or apply Supabase production migrations
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_project_ref:
+        description: Type wekfapdtdzkaudkymrpb to confirm the fixed production target
+        required: true
+        type: string
+      apply:
+        description: Apply the verified migrations after the dry-run plan
+        required: true
+        type: boolean
+        default: false
+      confirm_sha:
+        description: For apply runs, type the SHA from the reviewed dry-run plan
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-production-migrations
+  cancel-in-progress: false
+
+jobs:
+  migrations:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      EXPECTED_PROJECT_REF: wekfapdtdzkaudkymrpb
+      APPLY_MIGRATIONS: ${{ inputs.apply }}
+      CONFIRM_PROJECT_REF: ${{ inputs.confirm_project_ref }}
+      CONFIRM_SHA: ${{ inputs.confirm_sha }}
+    steps:
+      - name: Validate target and dispatch
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
+            echo "Dispatch this workflow from main only." >&2
+            exit 1
+          fi
+          if [[ "$CONFIRM_PROJECT_REF" != "$EXPECTED_PROJECT_REF" ]]; then
+            echo "Project confirmation did not match the fixed production target." >&2
+            exit 1
+          fi
+          if [[ -n "$CONFIRM_SHA" && "$CONFIRM_SHA" != "$GITHUB_SHA" ]]; then
+            echo "The confirmed SHA does not match this workflow run." >&2
+            exit 1
+          fi
+          if [[ "$APPLY_MIGRATIONS" == "true" && "$CONFIRM_SHA" != "$GITHUB_SHA" ]]; then
+            echo "Apply requires the exact SHA from the reviewed dry-run plan." >&2
+            exit 1
+          fi
+          echo "Target: $EXPECTED_PROJECT_REF"
+          echo "Checked-out workflow SHA: $GITHUB_SHA"
+          echo "Apply requested: $APPLY_MIGRATIONS"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Verify checkout and migration files
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python - <<'PY'
+          from pathlib import Path
+          import sys
+
+          expected = [
+              "0001_initial_schema.sql",
+              "0002_wave2_schema.sql",
+              "0003_wave3_schema.sql",
+              "0004_fb_eval_v1.sql",
+              "0005_social_queue.sql",
+              "0006_eval_incomplete_scores.sql",
+              "0007_sync_publication_races.sql",
+          ]
+          actual = sorted(path.name for path in Path("supabase/migrations").glob("*.sql"))
+          if actual != expected:
+              print("Local migration files differ from the reviewed 0001-0007 sequence.", file=sys.stderr)
+              print(f"Expected: {expected}", file=sys.stderr)
+              print(f"Found:    {actual}", file=sys.stderr)
+              sys.exit(1)
+          print("Checked out the dispatched SHA and found the reviewed 0001-0007 sequence.")
+          PY
+
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 2.101.0
+
+      - name: Check Supabase credential is configured
+        shell: bash
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$SUPABASE_ACCESS_TOKEN" ]]; then
+            echo "Configure the SUPABASE_ACCESS_TOKEN repository secret before dispatching this workflow." >&2
+            exit 1
+          fi
+
+      - name: Link the fixed project and inspect migration history
+        shell: bash
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          set -euo pipefail
+          supabase link --project-ref "$EXPECTED_PROJECT_REF" --yes
+          linked_ref=$(tr -d '\r\n' < supabase/.temp/project-ref)
+          if [[ "$linked_ref" != "$EXPECTED_PROJECT_REF" ]]; then
+            echo "Linked project differs from the verified production target." >&2
+            exit 1
+          fi
+          supabase migration list --linked > "$RUNNER_TEMP/migration-list-before.txt"
+          python - "$RUNNER_TEMP/migration-list-before.txt" <<'PY'
+          from pathlib import Path
+          import re
+          import sys
+
+          output = Path(sys.argv[1]).read_text(encoding="utf-8")
+          expected_local = [f"{n:04d}" for n in range(1, 8)]
+          expected_remote = [f"{n:04d}" for n in range(1, 5)]
+          rows = []
+          for line in output.splitlines():
+              if not re.search(r"[│|]", line):
+                  continue
+              cells = [cell.strip() for cell in re.split(r"[│|]", line)]
+              if len(cells) < 3:
+                  continue
+              local = cells[0] if re.fullmatch(r"\d{4,}", cells[0]) else ""
+              remote = cells[1] if re.fullmatch(r"\d{4,}", cells[1]) else ""
+              if local or remote:
+                  rows.append((local, remote))
+          local_versions = [local for local, _ in rows if local]
+          remote_versions = [remote for _, remote in rows if remote]
+          if local_versions != expected_local or remote_versions != expected_remote:
+              print("Remote migration history did not match the approved state; stopping before dry-run/apply.", file=sys.stderr)
+              print(f"Expected local:  {expected_local}", file=sys.stderr)
+              print(f"Observed local:  {local_versions}", file=sys.stderr)
+              print(f"Expected remote: {expected_remote}", file=sys.stderr)
+              print(f"Observed remote: {remote_versions}", file=sys.stderr)
+              sys.exit(1)
+          print(f"Verified remote migration history: {remote_versions}")
+          PY
+
+      - name: Dry-run and verify the exact pending plan
+        shell: bash
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          set -euo pipefail
+          supabase db push --linked --dry-run > "$RUNNER_TEMP/migration-dry-run.txt" 2>&1
+          python - "$RUNNER_TEMP/migration-dry-run.txt" <<'PY'
+          from pathlib import Path
+          import re
+          import sys
+
+          output = Path(sys.argv[1]).read_text(encoding="utf-8")
+          expected = [
+              "0005_social_queue.sql",
+              "0006_eval_incomplete_scores.sql",
+              "0007_sync_publication_races.sql",
+          ]
+          if "Would push these migrations:" not in output:
+              print("Supabase CLI did not report a pending migration plan.", file=sys.stderr)
+              sys.exit(1)
+          planned = re.findall(r"^\s*\W\s+(\d{4,}_[A-Za-z0-9_-]+\.sql)\s*$", output, re.MULTILINE)
+          if planned != expected:
+              print("Dry-run plan differed from the approved sequence; stopping.", file=sys.stderr)
+              print(f"Expected: {expected}", file=sys.stderr)
+              print(f"Observed: {planned}", file=sys.stderr)
+              sys.exit(1)
+          print("Dry-run plan matches 0005, 0006, 0007 in order.")
+          import os
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              summary.write("## Production migration plan\n\n")
+              summary.write("- Target: `wekfapdtdzkaudkymrpb`\n")
+              summary.write("- Checked-out SHA: `" + os.environ["GITHUB_SHA"] + "`\n")
+              summary.write("- Pending migrations: `0005`, `0006`, `0007`\n")
+              summary.write("- Apply input: `" + os.environ["APPLY_MIGRATIONS"] + "`\n")
+          PY
+
+      - name: Apply the approved migration sequence
+        if: inputs.apply
+        shell: bash
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: supabase db push --linked --yes
+
+      - name: Verify all migrations are recorded remotely
+        if: inputs.apply
+        shell: bash
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          set -euo pipefail
+          supabase migration list --linked > "$RUNNER_TEMP/migration-list-after.txt"
+          python - "$RUNNER_TEMP/migration-list-after.txt" <<'PY'
+          from pathlib import Path
+          import re
+          import sys
+
+          output = Path(sys.argv[1]).read_text(encoding="utf-8")
+          expected = [f"{n:04d}" for n in range(1, 8)]
+          rows = []
+          for line in output.splitlines():
+              if not re.search(r"[│|]", line):
+                  continue
+              cells = [cell.strip() for cell in re.split(r"[│|]", line)]
+              if len(cells) < 3:
+                  continue
+              local = cells[0] if re.fullmatch(r"\d{4,}", cells[0]) else ""
+              remote = cells[1] if re.fullmatch(r"\d{4,}", cells[1]) else ""
+              if local or remote:
+                  rows.append((local, remote))
+          local_versions = [local for local, _ in rows if local]
+          remote_versions = [remote for _, remote in rows if remote]
+          if local_versions != expected or remote_versions != expected:
+              print("Post-apply migration history verification failed.", file=sys.stderr)
+              print(f"Local:  {local_versions}", file=sys.stderr)
+              print(f"Remote: {remote_versions}", file=sys.stderr)
+              sys.exit(1)
+          print(f"Verified all remote migrations: {remote_versions}")
+          PY
