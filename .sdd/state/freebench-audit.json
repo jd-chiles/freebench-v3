@@ -1,0 +1,30 @@
+{
+  "created_at": "2026-12-03T08:10:23Z",
+  "history": [
+    {
+      "at": "2026-12-03T08:10:23Z",
+      "from": null,
+      "to": "draft"
+    },
+    {
+      "at": "2026-12-03T08:11:16Z",
+      "from": "draft",
+      "to": "specified"
+    },
+    {
+      "at": "2026-12-03T08:11:16Z",
+      "from": "specified",
+      "to": "planned"
+    },
+    {
+      "at": "2026-12-03T08:11:25Z",
+      "from": "planned",
+      "to": "implementing"
+    }
+  ],
+  "schema_version": 1,
+  "slug": "freebench-audit",
+  "stage": "implementing",
+  "title": "FreeBench audit",
+  "updated_at": "2026-12-03T08:11:25Z"
+}
