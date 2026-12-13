@@ -1,0 +1,1 @@
+{"artifacts": [], "command": "npm test -- --reporter=dot", "outcome": "passed", "recorded_at": "2026-12-13T00:00:20Z", "requirements": ["REQ-001", "REQ-002", "REQ-003"], "summary": "196 tests in 27 files including CLI prompt classification, version parity and guide URLs"}

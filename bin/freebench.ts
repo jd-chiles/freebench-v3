@@ -383,14 +383,14 @@ async function main(): Promise<void> {
     }
 
     if (!route.recommended) {
-      process.stdout.write(`No free model matched task="${task}".\n`);
+      process.stdout.write(`No free model matched task="${route.task}". Check provider and context filters.\n`);
       process.exitCode = 1;
       return;
     }
 
     const r = route.recommended;
     process.stdout.write(
-      `Recommended (${task}, via ${source}):\n  ${r.display_name} -> ${r.provider_slug}:${r.provider_model_id}\n  Base URL: ${r.base_url}\n  Env Var:  ${r.env_var}\n  Limits:   ${r.rpm_limit} | ${r.rpd_limit} | ${r.session_viability}\n`
+      `Recommended (${route.task}, via ${source}):\n  Strategy: ${route.strategy} | Fallbacks: ${route.fallbacks.length}\n  ${r.display_name} -> ${r.provider_slug}:${r.provider_model_id}\n  Base URL: ${r.base_url}\n  Env Var:  ${r.env_var}\n  Limits:   ${r.rpm_limit} | ${r.rpd_limit} | ${r.session_viability}\n`
     );
     if (route.fallbacks.length > 0) {
       process.stdout.write('\nFallbacks:\n');

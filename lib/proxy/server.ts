@@ -27,6 +27,7 @@ import type {
 } from '@/lib/router';
 import type { LeaderboardModel, ProviderSlug } from '@/lib/supabase/types';
 import { APP_VERSION } from '@/lib/version';
+import { checkAgentResponse } from './agent-response';
 
 export interface ProxyServerOptions {
   models: LeaderboardModel[];
@@ -449,7 +450,6 @@ export function createFreeBenchProxyServer(
           signal: controller.signal,
         });
 
-        const ttftMs = Math.max(1, nowFn() - callStartedMs);
         quotaTracker.recordRateLimitHeaders(slug, selectedKey ?? null, upstreamRes.headers);
 
         if (!upstreamRes.ok) {
@@ -516,6 +516,10 @@ export function createFreeBenchProxyServer(
           };
         }
 
+        const response = Array.isArray(openAiBody.tools) && openAiBody.tools.length
+          ? await checkAgentResponse(upstreamRes, openAiBody.stream === true)
+          : upstreamRes;
+        const ttftMs = Math.max(1, nowFn() - callStartedMs);
         cooldowns.markSuccess(slug, candidate.offering.provider_model_id, ttftMs);
         enqueueHealthReport(slug, candidate.offering.provider_model_id, true, ttftMs, 200);
         reliabilitySaver?.schedule();
@@ -523,7 +527,7 @@ export function createFreeBenchProxyServer(
         return {
           ok: true,
           candidate,
-          response: upstreamRes,
+          response,
           ttftMs,
           hopIndex,
         };
@@ -969,8 +973,9 @@ export function createFreeBenchProxyServer(
       });
       sendJson(res, 503, {
         error: {
-          message:
-            'No healthy free-tier direct API routes match your prompt requirements and reliability floor.',
+          message: options.configuredProviders.length
+            ? 'No healthy free-tier direct API routes match your prompt requirements and reliability floor.'
+            : 'No configured providers match. Check provider keys and the proxy provider filter.',
           type: 'freebench_no_healthy_routes',
           detected_task: plan.analysis.task,
           required_context: plan.analysis.requiredContextWindow,

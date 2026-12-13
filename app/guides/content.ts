@@ -58,8 +58,8 @@ export const GUIDES: readonly Guide[] = [
     slug: 'hermes',
     agent: 'Hermes Agent',
     title: 'How to Use Free Models in Hermes Agent',
-    summary: 'Connect Hermes Agent to an OpenRouter free model, run a one-shot check and verify which model handles tools and background requests.',
-    access: 'Use an OpenRouter key and an eligible :free model in Hermes Agent. Choose a named model if you want to reproduce a run. The OpenRouter free router can select a different model on later requests.',
+    summary: 'Run Hermes Agent through the local FreeBench proxy with tool calling and failover, or connect directly to OpenRouter.',
+    access: 'Choose a local FreeBench route or a named OpenRouter :free model. A local proxy forwards prompts and tool results to upstream providers. Only allow providers you trust with that data.',
     reviewed: '2026-12-01',
     steps: [
       {
@@ -76,6 +76,16 @@ export const GUIDES: readonly Guide[] = [
         detail: 'In a scratch directory, replace author/model:free with the OpenRouter model ID. The provider and model arguments make the test independent of your default model selection.',
         command: 'hermes chat --oneshot --provider openrouter --model "author/model:free" -q "Reply with OK without using tools."',
       },
+      {
+        title: 'Alternatively, preview a tool-capable FreeBench route',
+        detail: 'From a FreeBench checkout with dependencies installed, set GROQ_API_KEY locally or replace groq with a configured provider. Use a comma-separated list for provider failover. This preview uses the bundled catalog and sends no inference request. Check for a primary and a backup, then remove --dry-run and leave the proxy running.',
+        command: 'npm run proxy -- --provider=groq --tools --always-free --offline --dry-run',
+      },
+      {
+        title: 'Test the proxy with a real file read',
+        detail: 'In another terminal on the same machine, create a disposable directory containing a public sample.txt with a unique phrase. Run the command there. The local key is a placeholder. This step uses upstream quota. Confirm the phrase and check the proxy log for both turns. Review any separately configured Hermes background models.',
+        command: 'hermes chat --oneshot --provider custom --base-url http://127.0.0.1:4141/v1 --api-key local --model freebench/auto -t file -q "Use read_file to read sample.txt and repeat its contents."',
+      },
     ],
     verification: 'Check the request in your OpenRouter activity and confirm the model and billed amount. To check tool use, ask Hermes to read a public test file in a disposable directory and confirm the output against the file. Review the upstream data policy before providing private code, memory or file contents.',
     fallback: 'If a model rejects tools, select a free endpoint that advertises tool calling and run the file-read check again. A different free model may help when a single upstream is saturated. For an exhausted OpenRouter account quota, wait for the reset or use a verified route from a separate provider.',
@@ -90,6 +100,7 @@ export const GUIDES: readonly Guide[] = [
       { label: 'OpenRouter upstream logging and retention policies', href: 'https://openrouter.ai/docs/guides/privacy/provider-logging' },
     ],
     related: [
+      { label: 'Local proxy setup and fallback options', href: '/proxy' },
       { label: 'OpenRouter model access and limits', href: '/providers/openrouter' },
       { label: 'Compare free models for tool calling', href: '/best/tool-calling' },
     ],
@@ -130,6 +141,29 @@ export const GUIDES: readonly Guide[] = [
     related: [
       { label: 'Kilo Gateway model access and limits', href: '/providers/kilo' },
       { label: 'Compare models for agentic coding', href: '/best/agentic-coding' },
+    ],
+  },
+  {
+    slug: 'vercel-ai-gateway',
+    agent: 'Vercel AI Gateway',
+    title: 'Vercel AI Gateway free tier: which models qualify for $5 a month?',
+    summary: 'Search eligible model IDs, check your team’s $5 monthly AI Gateway credit and plan a shared budget for coding and benchmarks.',
+    access: 'Vercel gives free-tier teams $5 in monthly inference credits starting with their first Gateway request. Buying credits ends the monthly grant. Eligible models consume credits at listed rates.',
+    reviewed: '2026-12-12',
+    steps: [
+      { title: 'Check your team', detail: 'Confirm the free tier and remaining balance in AI Gateway. Bring your own key requires the paid tier.' },
+      { title: 'Match the exact ID', detail: 'Use the Free Tier filter in the directory below. For example, google/gemini-2.5-flash-lite and alibaba/qwen3-coder-next qualified at review. Check input and output rates separately.' },
+      { title: 'Budget across all clients', detail: 'For a target under $3, plan for $2.50 total per month across benchmarks, retries and interactive traffic. Reserve room for in-flight requests. If you cannot enforce the limit, keep inference off.' },
+    ],
+    verification: 'FreeBench only lists this offer. Its router and benchmarks send no requests to Vercel AI Gateway. A search here uses no credits.',
+    fallback: 'Each model has rate limits. On HTTP 429, pause and check usage before retrying. Avoid switching to a paid fallback.',
+    sources: [
+      { label: 'Live Free Tier directory', href: 'https://vercel.com/ai-gateway/models?freeTier=true' },
+      { label: 'AI Gateway pricing and eligibility', href: 'https://vercel.com/docs/ai-gateway/pricing' },
+    ],
+    related: [
+      { label: 'Preview a free route locally', href: '/proxy' },
+      { label: 'Compare coding models', href: '/best/agentic-coding' },
     ],
   },
 ];

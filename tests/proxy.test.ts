@@ -652,3 +652,66 @@ describe('local failover proxy', () => {
     expect(chain.map((c) => c.offering.provider_slug)).toEqual(['groq', 'nvidia']);
   });
 });
+describe('Hermes tool loop', () => {
+  const tools = [{ type: 'function', function: { name: 'lookup', parameters: { type: 'object' } } }];
+  const call = { id: 'call_1', type: 'function', function: { name: 'lookup', arguments: '{}' } };
+  const messages = [{ role: 'user', content: 'look up the current value' }];
+  const json = (message: object) => Response.json({ choices: [{ message }] });
+  const sse = (data: string) => new Response(data, { headers: { 'Content-Type': 'text/event-stream' } });
+
+  it.each(['empty', 'broken arguments', 'error event', 'empty stream', 'wrong format', 'no providers'])(
+    'handles %s without leaking a failed attempt to the agent', async scenario => {
+      const stream = ['error event', 'empty stream', 'wrong format'].includes(scenario);
+      const requests: Record<string, unknown>[] = [];
+      const proxy = createFreeBenchProxyServer({
+        models: ['groq', 'cerebras'].map((slug, i) => makeModel({
+          canonical_id: slug, agentic_coding_score: 90 - i,
+          providers: [makeOffering({ provider_slug: slug as ProviderOffering['provider_slug'], provider_model_id: slug })],
+        })),
+        catalogSource: 'test', port: 0, refreshIntervalMs: 0,
+        configuredProviders: scenario === 'no providers' ? [] : ['groq', 'cerebras'],
+        env: { GROQ_API_KEY: 'mock', CEREBRAS_API_KEY: 'mock' },
+        fetchFn: async (_, init) => {
+          requests.push(JSON.parse(String(init?.body)));
+          if (requests.length === 1) {
+            if (scenario === 'error event') return sse('data: {"choices":[{"delta":{"role":"assistant"}}]}\r\n\r\ndata: {"error":{"message":"busy"}}\r\n\r\n');
+            if (scenario === 'empty stream') return sse('data: [DONE]\n\n');
+            if (scenario === 'broken arguments') return json({ tool_calls: [{ ...call, function: { name: 'lookup', arguments: '{' } }] });
+            return json({ content: null });
+          }
+          if (requests.length > 2) return json({ content: '42' });
+          if (!stream) return json({ tool_calls: [call] });
+          return sse('data: {"choices":[{"delta":{"role":"assistant"}}]}\n\ndata: ' +
+            JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, ...call }] } }] }) + '\n\ndata: [DONE]\n\n');
+        },
+      });
+      const { baseUrl } = await proxy.start();
+      const post = (body: object) => fetch(baseUrl + '/chat/completions', {
+        method: 'POST', body: JSON.stringify({ model: 'freebench/auto', tools, ...body }),
+      });
+      try {
+        const first = await post({ messages, stream });
+        if (scenario === 'no providers') {
+          expect(requests).toHaveLength(0);
+          expect(first.status).toBe(503);
+          return;
+        }
+        const answer = await first.text();
+        expect(first.status).toBe(200);
+        expect(first.headers.get('x-freebench-failovers')).toBe('1');
+        expect(answer).toContain('call_1');
+        expect(answer).not.toContain('busy');
+        if (stream) {
+          expect(answer).toContain('"role":"assistant"');
+          expect(answer).toContain('[DONE]');
+        }
+        const history = [...messages, { role: 'assistant', content: null, tool_calls: [call] },
+          { role: 'tool', tool_call_id: call.id, content: '42' }];
+        expect(await (await post({ messages: history })).text()).toContain('42');
+        expect(requests[2]).toMatchObject({ messages: history, tools });
+      } finally {
+        await proxy.stop();
+      }
+    }
+  );
+});

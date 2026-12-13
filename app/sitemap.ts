@@ -1,3 +1,4 @@
+import { GUIDES, guideHref } from './guides/content';
 import type { MetadataRoute } from 'next';
 import { getLeaderboardData, TASK_DEFINITIONS } from '@/lib/data/queries';
 import { getProvidersConfig } from '@/lib/providers/types';
@@ -16,7 +17,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   const paths = [
     '/', '/stack', '/proxy', '/eval', '/pulse', '/changelog', '/compare', '/status',
-    '/models', '/providers', '/guides', '/guides/opencode', '/guides/hermes', '/guides/kilo',
+    '/models', '/providers', '/guides', ...GUIDES.map(guideHref),
     '/benchmarks', '/research', '/research/free-llm-availability',
     ...TASK_DEFINITIONS.map(({ slug }) => `/best/${slug}`),
     ...Object.keys(getProvidersConfig()).map((slug) => `/providers/${slug}`),

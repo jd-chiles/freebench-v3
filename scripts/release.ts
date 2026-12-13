@@ -26,6 +26,12 @@ export function bumpSemver(current: string, bump: string): string {
 function updateJsonVersion(filePath: string, nextVersion: string, dryRun: boolean): void {
   const raw = fs.readFileSync(filePath, 'utf8');
   const parsed = JSON.parse(raw) as Record<string, unknown>;
+  if (path.basename(filePath) === 'package-lock.json') {
+    const packages = parsed.packages as Record<string, { version: string }>;
+    const root = packages?.[''];
+    if (!root) throw new Error('Missing root package in package-lock.json');
+    root.version = nextVersion;
+  }
   parsed.version = nextVersion;
   if (!dryRun) {
     fs.writeFileSync(filePath, `${JSON.stringify(parsed, null, 2)}\n`, 'utf8');
@@ -69,6 +75,7 @@ function main(): void {
   const current = (JSON.parse(fs.readFileSync(rootPkgPath, 'utf8')) as { version: string }).version;
   const next = bumpSemver(current, bumpArg);
 
+  updateJsonVersion(path.resolve(process.cwd(), 'package-lock.json'), next, dryRun);
   updateJsonVersion(rootPkgPath, next, dryRun);
   updateJsonVersion(cliPkgPath, next, dryRun);
   updateChangelog(changelogPath, next, dryRun);
@@ -77,7 +84,7 @@ function main(): void {
     `${dryRun ? '[dry-run] ' : ''}Version bumped: v${current} -> v${next}\n`
   );
   process.stdout.write(
-    `\nNext steps:\n  git add package.json packages/cli/package.json CHANGELOG.md\n  git commit -m "chore(release): v${next}"\n  git tag -a v${next} -m "Release v${next}"\n  git push origin main --follow-tags\n`
+    `\nNext steps:\n  git add package.json package-lock.json packages/cli/package.json CHANGELOG.md\n  git commit -m "chore(release): v${next}"\n  git tag -a v${next} -m "Release v${next}"\n  git push origin main --follow-tags\n`
   );
 }
 

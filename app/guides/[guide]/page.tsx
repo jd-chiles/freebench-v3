@@ -1,3 +1,4 @@
+import { GatewayModels } from '../GatewayModels';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { JsonLd } from '@/components/JsonLd';
@@ -62,6 +63,8 @@ export default async function GuidePage(props: GuidePageProps) {
           Vendor documentation reviewed <time dateTime={guide.reviewed}>{guide.reviewed}</time>. Use the checks below to validate your account and model.
         </p>
       </header>
+
+      {guide.slug === 'vercel-ai-gateway' && <GatewayModels />}
 
       <section className="space-y-3" aria-labelledby="setup-steps">
         <h2 id="setup-steps" className="text-lg font-semibold text-zinc-100">Setup steps</h2>

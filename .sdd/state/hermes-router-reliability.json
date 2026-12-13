@@ -1,0 +1,40 @@
+{
+  "created_at": "2026-12-13T00:33:34Z",
+  "history": [
+    {
+      "at": "2026-12-13T00:33:34Z",
+      "from": null,
+      "to": "draft"
+    },
+    {
+      "at": "2026-12-13T00:34:04Z",
+      "from": "draft",
+      "to": "specified"
+    },
+    {
+      "at": "2026-12-13T00:34:04Z",
+      "from": "specified",
+      "to": "planned"
+    },
+    {
+      "at": "2026-12-13T00:34:04Z",
+      "from": "planned",
+      "to": "implementing"
+    },
+    {
+      "at": "2026-12-13T00:43:12Z",
+      "from": "implementing",
+      "to": "verifying"
+    },
+    {
+      "at": "2026-12-13T00:43:28Z",
+      "from": "verifying",
+      "to": "complete"
+    }
+  ],
+  "schema_version": 1,
+  "slug": "hermes-router-reliability",
+  "stage": "complete",
+  "title": "Hermes router reliability",
+  "updated_at": "2026-12-13T00:43:28Z"
+}

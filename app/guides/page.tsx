@@ -3,7 +3,7 @@ import { pageMetadata } from '@/lib/seo';
 import { GUIDES, guideHref } from './content';
 
 const title = 'Free AI Coding Setup Guides';
-const description = 'Set up free AI models in OpenCode, Hermes Agent or Kilo Code. Compare provider access, check costs and test model and tool compatibility.';
+const description = 'Set up free AI models in OpenCode, Hermes Agent or Kilo Code, and check Vercel AI Gateway free credits. Compare provider access, check costs and test model and tool compatibility.';
 
 export const metadata = pageMetadata('/guides', title, description);
 
@@ -15,7 +15,7 @@ export default function GuidesPage() {
         <p className="text-sm leading-relaxed text-zinc-400">{description}</p>
       </header>
 
-      <ul className="grid gap-4 md:grid-cols-3">
+      <ul className="grid gap-4 md:grid-cols-2">
         {GUIDES.map((guide) => (
           <li key={guide.slug} className="space-y-2 rounded-lg border border-zinc-800 bg-zinc-900/40 p-4">
             <h2 className="text-base font-semibold">

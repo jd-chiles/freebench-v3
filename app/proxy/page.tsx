@@ -93,6 +93,7 @@ export default async function LocalProxyPage() {
     (p) => p.access_mode !== 'harness_only'
   ).length;
 
+  const previewCommand = 'npx freebench route agentic-coding --always-free --offline';
   const simpleLaunchCommand = 'npx freebench proxy';
   const presetLaunchCommand =
     'npx freebench proxy --task=agentic-coding --always-free --zero-training';
@@ -139,6 +140,19 @@ export default async function LocalProxyPage() {
             best model across {directApiCount} free providers ({models.length} live models).
           </p>
         </div>
+
+        <section className="space-y-3 rounded-lg border border-emerald-500/30 bg-emerald-950/20 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-semibold text-zinc-100">Preview a coding route before adding keys</h2>
+            <CopyButton text={previewCommand} label="Copy preview" />
+          </div>
+          <pre className="overflow-x-auto text-sm text-emerald-300"><code>{previewCommand}</code></pre>
+          <p className="text-sm text-zinc-300">
+            See the recommended model, key name and fallbacks from the bundled catalog. No inference runs.
+            The first npx launch may download the CLI. For monthly credits,{' '}
+            <Link className="text-emerald-300 underline" href="/guides/vercel-ai-gateway">check Vercel’s eligible models</Link>.
+          </p>
+        </section>
 
         {/* Visual 3-Step Flow Diagram */}
         <div className="grid gap-3 pt-1 md:grid-cols-3">

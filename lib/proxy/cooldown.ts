@@ -155,7 +155,7 @@ export function buildGen2CascadePlan(
       };
 
   return planCascade(
-    models,
+    options.configuredProviders.length ? models : [],
     analysis,
     {
       requestedModel: options.requestedModel,

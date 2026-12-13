@@ -19,6 +19,9 @@ describe('Semantic Versioning & Release Parity', () => {
 
     expect(SEMVER_REGEX.test(APP_VERSION)).toBe(true);
     expect(APP_VERSION).toBe(rootPkg.version);
+    const lock = JSON.parse(fs.readFileSync('package-lock.json', 'utf8'));
+    expect(lock.version).toBe(APP_VERSION);
+    expect(lock.packages[''].version).toBe(APP_VERSION);
     expect(cliPkg.version).toBe(rootPkg.version);
     expect(APP_VERSION_TAG).toBe(`v${rootPkg.version}`);
     expect(APP_USER_AGENT).toBe(`FreeBench/${rootPkg.version}`);
