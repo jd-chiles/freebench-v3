@@ -1,0 +1,11 @@
+{"artifacts": [], "command": "npm.cmd test", "outcome": "passed", "recorded_at": "2026-12-15T03:30:16Z", "requirements": ["REQ-001"], "summary": "214 tests in 30 suites including scheduling and status boundaries"}
+{"artifacts": [], "command": "npm.cmd run eval:dry", "outcome": "passed", "recorded_at": "2026-12-15T03:30:16Z", "requirements": ["REQ-002"], "summary": "20 of 20 reference solutions passed"}
+{"artifacts": [], "command": "npm.cmd run build:cli", "outcome": "passed", "recorded_at": "2026-12-15T03:30:16Z", "requirements": ["REQ-002"], "summary": "CLI and MCP built"}
+{"artifacts": [], "command": "npm.cmd pack --dry-run ./packages/cli", "outcome": "passed", "recorded_at": "2026-12-15T03:30:17Z", "requirements": ["REQ-002"], "summary": "Five files, 815.5 kB"}
+{"artifacts": [], "command": "npm.cmd run benchmark:router -- --iterations=25", "outcome": "passed", "recorded_at": "2026-12-15T03:30:17Z", "requirements": ["REQ-002"], "summary": "Offline benchmark exited successfully"}
+{"artifacts": [], "command": "git diff --check", "outcome": "passed", "recorded_at": "2026-12-15T03:30:18Z", "requirements": ["REQ-003"], "summary": "No whitespace errors"}
+{"artifacts": [], "command": "npm.cmd audit", "outcome": "passed", "recorded_at": "2026-12-15T03:30:18Z", "requirements": ["REQ-004"], "summary": "Zero vulnerabilities"}
+{"artifacts": [], "command": "npm.cmd run typecheck", "outcome": "passed", "recorded_at": "2026-12-15T03:30:18Z", "requirements": ["REQ-004"], "summary": "No diagnostics"}
+{"artifacts": [], "command": "npm.cmd run lint", "outcome": "passed", "recorded_at": "2026-12-15T03:30:19Z", "requirements": ["REQ-004"], "summary": "ESLint passed"}
+{"artifacts": [], "command": "npm.cmd ci --dry-run --ignore-scripts --no-audit --no-fund", "outcome": "passed", "recorded_at": "2026-12-15T03:30:19Z", "requirements": ["REQ-004"], "summary": "Lockfile dry run completed"}
+{"artifacts": [], "command": "npm.cmd run build", "outcome": "passed", "recorded_at": "2026-12-15T03:30:33Z", "requirements": ["REQ-003"], "summary": "Next production build generated 67 of 67 pages"}

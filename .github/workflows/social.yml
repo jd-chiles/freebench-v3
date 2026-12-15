@@ -15,6 +15,9 @@ concurrency:
   group: freebench-social
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
   social-digest:
     runs-on: ubuntu-latest

@@ -19,7 +19,8 @@ export default async function ModelsPage() {
         <h1 className="text-2xl font-bold text-zinc-50 sm:text-3xl">Free AI Model Catalog</h1>
         <p className="max-w-2xl text-sm text-zinc-400">
           Browse listed models and open a profile for provider-specific model IDs, access
-          terms and benchmark evidence. For task rankings, see the{' '}
+          terms and benchmark evidence. This catalog includes endpoints that the routing API
+          filters out by default because of reliability concerns. For task rankings, see the{' '}
           <Link className="text-emerald-300 underline" href="/">FreeBench leaderboard</Link>.
         </p>
         {isDemoData && <p className="text-sm text-amber-300">Showing the bundled seed snapshot. Check the provider for current access.</p>}

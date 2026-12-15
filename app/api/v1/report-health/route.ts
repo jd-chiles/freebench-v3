@@ -17,6 +17,7 @@ const ReportHealthSchema = z.object({
   reports: z.array(HealthReportItemSchema).min(1).max(20),
 });
 
+const pending = new Set<string>();
 const REPORT_COOLDOWN_MS = 60_000;
 const recentHealthByKey = new Map<string, number>();
 
@@ -47,7 +48,7 @@ export async function POST(request: Request) {
 
   const providersConfig = getProvidersConfig();
   for (const item of parsed.data.reports) {
-    if (!(item.provider_slug in providersConfig)) {
+    if (!Object.hasOwn(providersConfig, item.provider_slug)) {
       return NextResponse.json(
         { error: `Unknown provider_slug: ${item.provider_slug}` },
         { status: 400, headers: CORS_HEADERS }
@@ -67,17 +68,18 @@ export async function POST(request: Request) {
     error_message: string | null;
     probed_at: string;
   }> = [];
+  const keys = new Set<string>();
   let deduplicated = 0;
   const probedAt = new Date(now).toISOString();
 
   for (const item of parsed.data.reports) {
     const dedupKey = `${ip}:${item.provider_slug}:${item.provider_model_id}`;
     const lastSeen = recentHealthByKey.get(dedupKey);
-    if (lastSeen && now - lastSeen < REPORT_COOLDOWN_MS) {
+    if (keys.has(dedupKey) || (lastSeen && now - lastSeen < REPORT_COOLDOWN_MS)) {
       deduplicated += 1;
       continue;
     }
-    recentHealthByKey.set(dedupKey, now);
+    keys.add(dedupKey);
     acceptedRows.push({
       provider_slug: item.provider_slug,
       provider_model_id: item.provider_model_id,
@@ -103,6 +105,10 @@ export async function POST(request: Request) {
   }
 
   if (acceptedRows.length > 0) {
+    if ([...keys].some(key => pending.has(key))) {
+      return NextResponse.json({ error: 'Report in progress' }, { status: 409, headers: CORS_HEADERS });
+    }
+    for (const key of keys) pending.add(key);
     try {
       const client =
         process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() &&
@@ -110,11 +116,17 @@ export async function POST(request: Request) {
           ? getSupabaseAdminClient()
           : getSupabaseAnonClient();
 
-      if (client) {
-        await client.from('endpoint_probes').insert(acceptedRows);
-      }
+      if (!client) throw new Error('No storage');
+      const { error } = await client.from('endpoint_probes').insert(acceptedRows);
+      if (error) throw error;
+      for (const key of keys) recentHealthByKey.set(key, Date.now());
     } catch {
-      // Gracefully degrade when database is not configured or RLS restricts anon inserts.
+      return NextResponse.json(
+        { error: 'Unable to store reports', accepted: 0 },
+        { status: 503, headers: CORS_HEADERS }
+      );
+    } finally {
+      for (const key of keys) pending.delete(key);
     }
   }
 

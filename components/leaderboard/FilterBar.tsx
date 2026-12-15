@@ -336,7 +336,19 @@ export function FilterBar({
             <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-zinc-700 bg-zinc-900 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
               /
             </kbd>
-          ) : null}
+          ) : (
+            <button
+              type="button"
+              aria-label="Clear search"
+              className="absolute right-1 top-1/2 -translate-y-1/2 px-2 py-1 text-zinc-300"
+              onClick={() => {
+                onChange({ ...filters, query: '' });
+                searchInputRef.current?.focus();
+              }}
+            >
+              ×
+            </button>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -476,7 +488,7 @@ export function FilterBar({
                     type="search"
                     value={providerQuery}
                     onChange={(e) => setProviderQuery(e.target.value)}
-                    placeholder="Search 15 providers..."
+                    placeholder={`Search ${providerSlugs.length} providers...`}
                     aria-label="Search providers"
                     className="w-full rounded-md border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-100 placeholder-zinc-400 focus:border-emerald-500 focus:outline-none"
                   />

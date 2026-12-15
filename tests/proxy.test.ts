@@ -11,6 +11,7 @@ import {
 import { createFreeBenchProxyServer } from '@/lib/proxy/server';
 import { buildUpstreamChatRequest, detectConfiguredProviders } from '@/lib/proxy/upstream';
 import { buildFallbackStack } from '@/lib/snippets/stack-generator';
+import { GUIDES } from '@/app/guides/content';
 import type { LeaderboardModel, ProviderOffering } from '@/lib/supabase/types';
 
 function makeOffering(overrides: Partial<ProviderOffering>): ProviderOffering {
@@ -66,6 +67,53 @@ function makeModel(overrides: Partial<LeaderboardModel>): LeaderboardModel {
 }
 
 describe('local failover proxy', () => {
+  it('documents provider discovery and avoids pinning Hermes to one upstream', () => {
+    const hermes = GUIDES.find((guide) => guide.slug === 'hermes');
+    expect(hermes).toBeDefined();
+    const setup = hermes!.steps.find((step) => step.title.includes('preview'))!;
+    expect(setup.command).toContain('--always-free --dry-run');
+    expect(setup.command).not.toContain('--provider=');
+    expect(setup.detail).toContain('detects configured providers');
+    expect(hermes!.steps.find((step) => step.title.includes('Start the local'))?.command)
+      .toBe('npm run proxy -- --tools --always-free');
+    expect(hermes!.steps.find((step) => step.title.includes('real file read'))?.command)
+      .toContain('127.0.0.1:4141/v1');
+  });
+
+  it('bounds a request with the configured total deadline', async () => {
+    let upstreamCalls = 0;
+    const proxy = createFreeBenchProxyServer({
+      models: [makeModel({ providers: [makeOffering({ provider_model_id: 'slow-route' })] })],
+      catalogSource: 'test',
+      configuredProviders: ['groq'],
+      port: 0,
+      refreshIntervalMs: 0,
+      requestTimeoutMs: 10_000,
+      maxTotalRequestMs: 2_000,
+      env: { GROQ_API_KEY: 'mock' },
+      fetchFn: async (_url, init) => {
+        upstreamCalls += 1;
+        return await new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+        });
+      },
+    });
+    const { baseUrl } = await proxy.start();
+    const startedAt = Date.now();
+    try {
+      const response = await fetch(`${baseUrl}/chat/completions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: 'freebench/auto', messages: [{ role: 'user', content: 'hello' }] }),
+      });
+      expect(response.status).toBe(502);
+      expect(upstreamCalls).toBe(1);
+      expect(Date.now() - startedAt).toBeLessThan(3_500);
+    } finally {
+      await proxy.stop();
+    }
+  });
+
   it('detects direct API providers (including anonymous Pollinations & Kilo) and excludes harness-only providers', () => {
     const detected = detectConfiguredProviders({
       GROQ_API_KEY: 'gsk-123',

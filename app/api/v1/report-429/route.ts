@@ -9,6 +9,7 @@ const Report429Schema = z.object({
   provider_model_id: z.string().min(1).max(200),
 });
 
+const pending = new Set<string>();
 const REPORT_COOLDOWN_MS = 60_000;
 const GLOBAL_BURST_DEDUP_MS = 15_000;
 const recentReportsByKey = new Map<string, number>();
@@ -32,7 +33,7 @@ export async function POST(request: Request) {
   }
 
   const providersConfig = getProvidersConfig();
-  if (!(parsed.data.provider_slug in providersConfig)) {
+  if (!Object.hasOwn(providersConfig, parsed.data.provider_slug)) {
     return NextResponse.json({ error: 'Unknown provider_slug' }, { status: 400 });
   }
 
@@ -42,7 +43,10 @@ export async function POST(request: Request) {
   if (lastSeen && now - lastSeen < REPORT_COOLDOWN_MS) {
     return NextResponse.json({ ok: true, deduplicated: true });
   }
-  recentReportsByKey.set(dedupKey, now);
+  if (pending.has(dedupKey)) {
+    return NextResponse.json({ error: 'Report in progress' }, { status: 409 });
+  }
+  pending.add(dedupKey);
 
   if (recentReportsByKey.size > 1_000) {
     for (const [key, ts] of recentReportsByKey.entries()) {
@@ -60,28 +64,32 @@ export async function POST(request: Request) {
       client = getSupabaseAnonClient();
     }
 
-    if (client) {
-      // Cross-instance burst deduplication using idx_rate_limit_reports_lookup
-      const burstSinceIso = new Date(now - GLOBAL_BURST_DEDUP_MS).toISOString();
-      const { data: recentRows } = await client
-        .from('rate_limit_reports')
-        .select('id')
-        .eq('provider_slug', parsed.data.provider_slug)
-        .eq('provider_model_id', parsed.data.provider_model_id)
-        .gte('reported_at', burstSinceIso)
-        .limit(1);
+    if (!client) throw new Error('No storage');
+    // Cross-instance burst deduplication using idx_rate_limit_reports_lookup
+    const burstSinceIso = new Date(now - GLOBAL_BURST_DEDUP_MS).toISOString();
+    const { data: recentRows, error: lookupError } = await client
+      .from('rate_limit_reports')
+      .select('id')
+      .eq('provider_slug', parsed.data.provider_slug)
+      .eq('provider_model_id', parsed.data.provider_model_id)
+      .gte('reported_at', burstSinceIso)
+      .limit(1);
 
-      if (Array.isArray(recentRows) && recentRows.length > 0) {
-        return NextResponse.json({ ok: true, deduplicated: true });
-      }
-
-      await client.from('rate_limit_reports').insert({
-        provider_slug: parsed.data.provider_slug,
-        provider_model_id: parsed.data.provider_model_id,
-      });
+    if (lookupError) throw lookupError;
+    if (Array.isArray(recentRows) && recentRows.length > 0) {
+      return NextResponse.json({ ok: true, deduplicated: true });
     }
+
+    const { error } = await client.from('rate_limit_reports').insert({
+      provider_slug: parsed.data.provider_slug,
+      provider_model_id: parsed.data.provider_model_id,
+    });
+    if (error) throw error;
+    recentReportsByKey.set(dedupKey, Date.now());
   } catch {
-    // Gracefully degrade when database is not configured in local/seed mode.
+    return NextResponse.json({ error: 'Unable to store report' }, { status: 503 });
+  } finally {
+    pending.delete(dedupKey);
   }
 
   return NextResponse.json({ ok: true });

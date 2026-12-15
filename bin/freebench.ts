@@ -92,6 +92,7 @@ Options:
   --tools                Require tool/function-calling support
   --min-context=<n>      Minimum context window (e.g. 128000)
   --provider=<a,b>       Comma-separated provider slugs to allow
+  --max-failovers=<n>    Maximum upstream calls per request (default: 6 or provider count, max: 32)
   --report-429           Opt-in: anonymously report upstream HTTP 429s to FreeBench
   --report-health        Opt-in: anonymously share endpoint ok/fail & TTFT telemetry
   --no-state             Disable persisting reliability state to ~/.freebench/
@@ -139,6 +140,7 @@ async function runProxyCommand(args: string[]): Promise<void> {
   let report429 = process.env.FREEBENCH_REPORT_429 === '1';
   let reportHealth = process.env.FREEBENCH_REPORT_HEALTH === '1';
   let providerFilter: ProviderSlug[] | null = null;
+  let maxFailovers: number | undefined;
 
   for (const arg of args) {
     if (arg === 'proxy') continue;
@@ -188,6 +190,14 @@ async function runProxyCommand(args: string[]): Promise<void> {
         return;
       }
       minContext = Math.floor(n);
+    } else if (arg.startsWith('--max-failovers=')) {
+      const n = Number(arg.slice('--max-failovers='.length));
+      if (!Number.isInteger(n) || n < 1 || n > 32) {
+        process.stderr.write(`Invalid --max-failovers value (1-32): ${arg}\n`);
+        process.exitCode = 1;
+        return;
+      }
+      maxFailovers = n;
     } else if (arg.startsWith('--provider=')) {
       providerFilter = arg
         .slice('--provider='.length)
@@ -205,6 +215,7 @@ async function runProxyCommand(args: string[]): Promise<void> {
   const configuredProviders = providerFilter
     ? detected.filter((slug) => providerFilter.includes(slug))
     : detected;
+  const defaultAttemptBudget = Math.min(32, Math.max(6, configuredProviders.length));
 
   const { models, source } = await loadModels(offline);
 
@@ -224,6 +235,7 @@ async function runProxyCommand(args: string[]): Promise<void> {
         zeroTrainingOnly,
         toolsOnly,
         minContext,
+        maxCandidates: 40,
       },
       tracker
     );
@@ -232,7 +244,7 @@ async function runProxyCommand(args: string[]): Promise<void> {
     );
     process.stdout.write(`FreeBench Proxy Dry-Run (catalog: ${source})\n`);
     process.stdout.write(`  Configured Providers: ${keyCounts.join(', ') || 'none'}\n`);
-    process.stdout.write(`  Strategy: ${plan.strategy} | Pruned Dead: ${plan.prunedCount}\n`);
+    process.stdout.write(`  Strategy: ${plan.strategy} | Attempt Budget: ${maxFailovers ?? defaultAttemptBudget} | Pruned Dead: ${plan.prunedCount}\n`);
     for (const [idx, c] of plan.candidates.entries()) {
       process.stdout.write(
         `  ${idx + 1}. [${c.role}] ${c.displayName} -> ${c.offering.provider_slug}:${c.offering.provider_model_id} (score=${c.scores.total})\n`
@@ -255,6 +267,7 @@ async function runProxyCommand(args: string[]): Promise<void> {
     zeroTrainingOnly,
     toolsOnly,
     minContext,
+    maxFailovers,
     host,
     port,
     report429,

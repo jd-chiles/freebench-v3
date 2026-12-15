@@ -12,7 +12,7 @@ See the [Sprint 1 findings](../../../freebench-sprint-1-audit.md) and [Sprint 2 
 
 ## Compatibility, configuration, security, and migration notes
 
-The production migration ledger currently ends at 0004. Migrations 0005 through 0007 need validation through the dedicated GitHub Actions path before the dependent app and jobs are deployed. The local staging environment uses a temporary network-isolated Postgres container. Hosted Supabase stays on its Free allocation.
+The recorded CLI migration advanced production through 0007. Confirm the current ledger before planning any further changes. The dedicated Actions path still needs authenticated verification. The local staging environment uses a temporary network-isolated Postgres container. Hosted Supabase stays on its Free allocation.
 
 ## Limitations
 

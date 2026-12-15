@@ -1,0 +1,11 @@
+{"artifacts": [], "command": "npm.cmd run typecheck", "outcome": "passed", "recorded_at": "2026-12-15T05:38:46Z", "requirements": ["REQ-001"], "summary": "No diagnostics"}
+{"artifacts": [], "command": "npm.cmd run lint", "outcome": "passed", "recorded_at": "2026-12-15T05:38:47Z", "requirements": ["REQ-001"], "summary": "ESLint passed"}
+{"artifacts": [], "command": "npm.cmd audit", "outcome": "passed", "recorded_at": "2026-12-15T05:38:47Z", "requirements": ["REQ-001"], "summary": "Zero reported vulnerabilities"}
+{"artifacts": [], "command": "node scripts/smoke-audit.mjs --browser", "outcome": "passed", "recorded_at": "2026-12-15T05:38:47Z", "requirements": ["REQ-002"], "summary": "Chromium and WebKit, 375 768 1440, search compare and stack passed"}
+{"artifacts": [], "command": "npm.cmd test", "outcome": "passed", "recorded_at": "2026-12-15T05:38:48Z", "requirements": ["REQ-003"], "summary": "218 tests in 31 files including simulated database failures and retries"}
+{"artifacts": [], "command": "npm.cmd run build", "outcome": "passed", "recorded_at": "2026-12-15T05:38:48Z", "requirements": ["REQ-004"], "summary": "67 pages with seed configuration and local fonts"}
+{"artifacts": [], "command": "node scripts/smoke-audit.mjs --browser", "outcome": "passed", "recorded_at": "2026-12-15T05:38:48Z", "requirements": ["REQ-004"], "summary": "61 sitemap routes and feeds, seven API and page checks"}
+{"artifacts": [], "command": "npm.cmd run eval:dry", "outcome": "passed", "recorded_at": "2026-12-15T05:38:49Z", "requirements": ["REQ-005"], "summary": "Reference suite passed"}
+{"artifacts": [], "command": "npm.cmd run benchmark:router -- --iterations=25", "outcome": "passed", "recorded_at": "2026-12-15T05:38:49Z", "requirements": ["REQ-005"], "summary": "Offline planning passed"}
+{"artifacts": [], "command": "npm.cmd pack --dry-run ./packages/cli", "outcome": "passed", "recorded_at": "2026-12-15T05:38:49Z", "requirements": ["REQ-006"], "summary": "Five files, 260.9 kB"}
+{"artifacts": [], "command": "npx.cmd --yes --package=node@20 node scripts/smoke-mcp.mjs", "outcome": "passed", "recorded_at": "2026-12-15T05:38:50Z", "requirements": ["REQ-006"], "summary": "Initialized and listed three tools on Node 20"}

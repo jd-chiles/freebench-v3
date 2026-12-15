@@ -1,3 +1,4 @@
+import { preferAvailable, providerCooldown, recentFailures, scheduledBatch } from '@/lib/evals/scheduling';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
@@ -59,13 +60,15 @@ function out(line: string): void {
 }
 
 function reportOutcome(status: string, counts: { candidates: number; completed: number; aborted: number }): void {
+  const batch = process.env.FB_EVAL_BATCH;
+  const prefix = batch === 'frontier' || batch === 'unscored' ? batch + '_' : '';
   const message = `FB-Eval status: ${status} | candidates=${counts.candidates}, completed=${counts.completed}, aborted=${counts.aborted}`;
   out(message);
   if (process.env.GITHUB_OUTPUT) {
-    fs.appendFileSync(process.env.GITHUB_OUTPUT, `status=${status}\ncandidates=${counts.candidates}\ncompleted=${counts.completed}\naborted=${counts.aborted}\n`);
+    fs.appendFileSync(process.env.GITHUB_OUTPUT, `${prefix}status=${status}\n${prefix}candidates=${counts.candidates}\n${prefix}completed=${counts.completed}\n${prefix}aborted=${counts.aborted}\n`);
   }
   if (process.env.GITHUB_STEP_SUMMARY) {
-    fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### FB-Eval\n\n${message}\n`);
+    fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### FB-Eval ${prefix.slice(0, -1)}\n\n${message}\n`);
   }
 }
 
@@ -193,10 +196,17 @@ function pickBestOffering(
   return rankEligibleOfferings(offerings, providerFilter)[0] ?? null;
 }
 
-function isRateLimitAbort(reason?: string): boolean {
-  return Boolean(
-    reason && /\bHTTP\s+(401|402)\b|429|rate.?limit|quota|payment_method_required/i.test(reason)
-  );
+async function loadRecentFailures(): Promise<Set<string>> {
+  const since = new Date(Date.now() - 24 * 60 * 60_000).toISOString();
+  const { data, error } = await getSupabaseAdminClient()
+    .from('eval_runs')
+    .select('provider_slug,provider_model_id,overall_score')
+    .gte('evaluated_at', since)
+    .order('evaluated_at', { ascending: false })
+    .order('id', { ascending: false })
+    .limit(500);
+  if (error) throw new Error('Failed reading recent evaluation history: ' + error.message);
+  return recentFailures(data);
 }
 
 async function fetchLiveModels(): Promise<LeaderboardModel[]> {
@@ -307,7 +317,10 @@ async function revalidateLeaderboard(canonicalIds: string[]): Promise<void> {
       process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim()
   );
   const secret = process.env.REVALIDATE_SECRET?.trim();
-  if (!hasSiteConfig || !secret) return;
+  if (!hasSiteConfig || !secret) {
+    if (process.env.GITHUB_ACTIONS === 'true') throw new Error('Missing eval revalidation configuration');
+    return;
+  }
 
   const siteUrl = getSiteUrl();
   const response = await fetch(`${siteUrl}/api/revalidate`, {
@@ -423,8 +436,12 @@ async function main(): Promise<void> {
     return;
   }
 
-  candidates.splice(maxTargets);
-  const selectedCandidateCount = candidates.length;
+  const scheduled = flags.write && process.env.GITHUB_EVENT_NAME === 'schedule' && !flags.modelFilter && !flags.calibrate;
+  const failures = scheduled ? await loadRecentFailures() : new Set<string>();
+  const batch = scheduled
+    ? scheduledBatch(candidates, (model) => rankEligibleOfferings(model.providers, flags.providerFilter), failures, maxTargets)
+    : candidates.slice(0, maxTargets);
+  const selectedCandidateCount = batch.length;
 
   out(
     `\nRunning FB-Eval ${FB_EVAL_SUITE_VERSION} (seed=${flags.seedTag}, prompts=${suite.length}, target=${maxTargets})...\n`
@@ -444,7 +461,7 @@ async function main(): Promise<void> {
   let attempts = 0;
   const maxAttempts = flags.sweep ? Math.max(maxTargets * 3, 40) : Math.max(maxTargets * 5, 16);
 
-  for (const model of candidates) {
+  for (const model of batch) {
     if (summaries.length >= maxTargets || attempts >= maxAttempts) break;
     if (Date.now() - startedAt >= maxDurationMs) {
       out(`\nSoft time budget reached (${flags.maxMinutes}m); stopping cleanly.`);
@@ -458,7 +475,7 @@ async function main(): Promise<void> {
     );
     if (offerings.length === 0) continue;
 
-    for (const offering of offerings) {
+    for (const offering of preferAvailable(offerings, failures)) {
       if (attempts >= maxAttempts) break;
       const remainingMs = maxDurationMs - (Date.now() - startedAt);
       if (remainingMs < 60_000) {
@@ -487,14 +504,19 @@ async function main(): Promise<void> {
 
       if (summary.aborted) {
         abortedCount += 1;
-        out(`   ABORTED (${summary.abortReason ?? 'provider error'})`);
+        const category = summary.abortReason.match(/\bHTTP \d{3}\b/)?.[0]
+          ?? (/time budget|timed out/i.test(summary.abortReason) ? 'timeout' : 'provider error');
+        out(`   ABORTED (${category})`);
+        if (process.env.GITHUB_STEP_SUMMARY) {
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- ${offering.provider_slug} aborted (${category})\n`);
+        }
         if (flags.write && summary.promptResults.length > 0) {
           await persistEvalRun(summary);
           abortedSummaries.push(summary);
           const attemptedCount = summary.promptResults.filter((result) => result.attempted !== false).length;
           out(`   Recorded aborted attempt (${attemptedCount}/${summary.totalCount} attempted) in eval_runs.`);
         }
-        if (isRateLimitAbort(summary.abortReason)) {
+        if (providerCooldown(summary.abortReason)) {
           cooledDownProviders.add(offering.provider_slug);
           out(`   Cooling down provider '${offering.provider_slug}' for remainder of run.`);
         }

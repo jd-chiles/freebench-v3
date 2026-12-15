@@ -27,14 +27,14 @@ export function NewsletterSignup() {
         body: JSON.stringify({ email: email.trim(), sourcePath: pathname }),
       });
 
-      if (!res.ok) {
-        const body = (await res.json().catch(() => null)) as { error?: string } | null;
+      const body = await res.json().catch(() => null);
+      if (!res.ok || body?.mode !== 'live' || body.ok !== true) {
         throw new Error(body?.error || 'Subscription failed');
       }
 
       recordJourney({ action: 'newsletter_subscribed' });
       setStatus('done');
-      setMessage('Subscribed to the weekly Free LLM Radar.');
+      setMessage('You’re on the Free LLM Radar list.');
       setEmail('');
       trackEvent('newsletter_subscribed', { source_path: pathname });
     } catch (error) {
@@ -48,10 +48,10 @@ export function NewsletterSignup() {
     <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-4">
       <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-zinc-200">
         <Mail className="h-3.5 w-3.5 text-emerald-400" />
-        <span>Weekly Free LLM Radar</span>
+        <span>Free LLM Radar</span>
       </div>
       <p className="mt-1 text-xs text-zinc-400">
-        New zero-cost model drops, deprecated endpoints, and rank changes every week.
+        New zero-cost model drops, deprecated endpoints, and rank changes.
       </p>
       <form onSubmit={handleSubmit} className="mt-3 flex gap-2">
         <input
@@ -61,7 +61,7 @@ export function NewsletterSignup() {
           onChange={(e) => setEmail(e.target.value)}
           placeholder="dev@company.com"
           aria-label="Email address"
-          className="w-full rounded-md border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-100 placeholder-zinc-500 focus:border-emerald-500 focus:outline-none"
+          className="min-w-0 w-full rounded-md border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-100 placeholder-zinc-500 focus:border-emerald-500 focus:outline-none"
         />
         <button
           type="submit"
@@ -81,7 +81,7 @@ export function NewsletterSignup() {
         </button>
       </form>
       {message ? (
-        <p
+        <p role="status"
           className={`mt-2 text-[11px] ${
             status === 'error' ? 'text-rose-400' : 'text-emerald-400'
           }`}

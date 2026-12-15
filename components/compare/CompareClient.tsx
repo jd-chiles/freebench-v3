@@ -257,13 +257,13 @@ export function CompareClient({ allModels, initialIds }: CompareClientProps) {
     <div className="space-y-4">
       {/* Add model + share link bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-800 bg-zinc-900/50 p-3">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
           <select
             value={candidateId}
             onChange={(e) => setCandidateId(e.target.value)}
             disabled={selectedIds.length >= 4}
             aria-label="Add model to comparison"
-            className="rounded-md border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-100 focus:border-emerald-500 focus:outline-none"
+            className="min-w-0 max-w-full rounded-md border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-100 focus:border-emerald-500 focus:outline-none"
           >
             <option value="">
               {selectedIds.length >= 4 ? 'Max 4 models selected' : 'Select a model to add...'}

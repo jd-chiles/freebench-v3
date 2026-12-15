@@ -1,3 +1,4 @@
+import { appendFileSync } from 'node:fs';
 import {
   pollAiderPolyglot,
   pollBfcl,
@@ -47,6 +48,7 @@ import { computeCohortCompositeScores } from '@/lib/scoring/composite';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 import type { SyncErrorLogEntry } from '@/lib/supabase/types';
 import { APP_VERSION_TAG } from '@/lib/version';
+import { shouldFailSyncProcess } from '@/lib/sync/result';
 
 interface CliFlags {
   dryRun: boolean;
@@ -57,6 +59,7 @@ interface CliFlags {
   withProbes: boolean;
   benchmarksIfStale: boolean;
   forceBenchmarks: boolean;
+  failOnPartial: boolean;
 }
 
 interface ModelBatchRow {
@@ -104,6 +107,7 @@ function parseFlags(argv: string[]): CliFlags {
     withProbes: args.has('--with-probes'),
     benchmarksIfStale: args.has('--benchmarks-if-stale'),
     forceBenchmarks: args.has('--force-benchmarks'),
+    failOnPartial: args.has('--fail-on-partial'),
   };
 }
 
@@ -227,23 +231,22 @@ async function triggerIsrRevalidation(canonicalIds: string[]): Promise<void> {
       process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim()
   );
   const secret = process.env.REVALIDATE_SECRET?.trim();
-  if (!hasSiteConfig || !secret) return;
-
-  const siteUrl = getSiteUrl();
-  try {
-    const response = await fetch(`${siteUrl}/api/revalidate`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${secret}`,
-      },
-      body: JSON.stringify({ canonicalIds }),
-    });
-    logLine(`[ISR] Revalidation HTTP ${response.status}`);
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    logLine(`[ISR] Revalidation skipped/failed: ${msg}`);
+  if (!hasSiteConfig || !secret) {
+    if (process.env.GITHUB_ACTIONS === 'true') throw new Error('Missing sync revalidation configuration');
+    return;
   }
+
+  const response = await fetch(`${getSiteUrl()}/api/revalidate`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${secret}`,
+    },
+    body: JSON.stringify({ canonicalIds }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!response.ok) throw new Error(`Revalidation returned HTTP ${response.status}`);
+  logLine(`[ISR] Revalidation HTTP ${response.status}`);
 }
 
 function mergeModelBatchEntry(
@@ -1094,6 +1097,14 @@ async function main(): Promise<void> {
       .eq('is_available', true);
     assertNoError(activeCountErr, 'Failed counting active offerings');
 
+    try {
+      await triggerIsrRevalidation([...touchedCanonicalIds]);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Revalidation failed';
+      errorLog.push({ source: 'orchestrator', error: message });
+      logLine(`[ISR] ${message}`);
+    }
+
     const finalStatus =
       errorLog.length === 0
         ? 'success'
@@ -1116,11 +1127,17 @@ async function main(): Promise<void> {
       .eq('id', syncRunId);
     assertNoError(finishErr, 'Failed finalizing sync_runs');
 
-    await triggerIsrRevalidation([...touchedCanonicalIds]);
-
     logLine(
       `[Sync Complete] status=${finalStatus} providers_ok=${providersSucceeded} providers_failed=${providersFailed} active_models=${activeCount ?? 0} benchmarks_updated=${benchmarksUpdated} pulse_items=${pulseItemsAdded}`
     );
+    if (process.env.GITHUB_STEP_SUMMARY) {
+      appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+        `### Sync ${finalStatus}\nProviders succeeded: ${providersSucceeded}, failed: ${providersFailed}. ` +
+        `Updated benchmarks: ${benchmarksUpdated}. Pulse items: ${pulseItemsAdded}. Errors: ${errorLog.length}.\n`);
+    }
+    if (shouldFailSyncProcess(flags.failOnPartial, finalStatus)) {
+      process.exitCode = 1;
+    }
   } catch (error) {
     const message = formatErrorMessage(error);
     errorLog.push({ source: 'orchestrator', error: message });

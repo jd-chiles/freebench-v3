@@ -1,4 +1,4 @@
-import { filterModelsForTask } from '@/lib/data/queries';
+import { filterModelsForTask } from '@/lib/data/task-filter';
 import {
   computeSessionViability,
   resolveEffectiveLimits,

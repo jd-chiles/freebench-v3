@@ -11,6 +11,9 @@ on:
         default: false
         type: boolean
 
+permissions:
+  contents: read
+
 jobs:
   benchmarks:
     runs-on: ubuntu-latest
@@ -48,7 +51,7 @@ jobs:
           BLUESKY_APP_PASSWORD: ${{ secrets.BLUESKY_APP_PASSWORD }}
         run: |
           if [[ "$FORCE_BENCHMARKS" == true ]]; then
-            npx tsx scripts/sync.ts --force-benchmarks
+            npx tsx scripts/sync.ts --force-benchmarks --fail-on-partial
           else
-            npx tsx scripts/sync.ts --benchmarks-if-stale
+            npx tsx scripts/sync.ts --benchmarks-if-stale --fail-on-partial
           fi

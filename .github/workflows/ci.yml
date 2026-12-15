@@ -2,8 +2,15 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'codex/production-polish']
   pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   verify:
@@ -19,4 +26,17 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
+      - run: npm run benchmark:router -- --iterations=25
+      - run: npm run eval:dry
+      - run: npm run build:cli
+      - name: Verify offline CLI and package
+        working-directory: packages/cli
+        run: |
+          node dist/freebench.mjs --version
+          node dist/freebench.mjs route --offline
+          node dist/freebench.mjs proxy --help
+          npm pack --dry-run
+      - run: node scripts/smoke-mcp.mjs
       - run: npm run build
+      - run: npx playwright install --with-deps chromium webkit
+      - run: node scripts/smoke-audit.mjs --browser

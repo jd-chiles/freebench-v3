@@ -1,4 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { reportingClient } from './reporting-client';
+
+vi.mock('@/lib/supabase/client', () => ({ getSupabaseAnonClient: () => reportingClient }));
+vi.mock('@/lib/supabase/admin', () => ({ getSupabaseAdminClient: () => reportingClient }));
 import { POST as reportHealthPost } from '@/app/api/v1/report-health/route';
 import {
   computeProviderHealthSummaries,

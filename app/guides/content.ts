@@ -78,16 +78,21 @@ export const GUIDES: readonly Guide[] = [
       },
       {
         title: 'Alternatively, preview a tool-capable FreeBench route',
-        detail: 'From a FreeBench checkout with dependencies installed, set GROQ_API_KEY locally or replace groq with a configured provider. Use a comma-separated list for provider failover. This preview uses the bundled catalog and sends no inference request. Check for a primary and a backup, then remove --dry-run and leave the proxy running.',
-        command: 'npm run proxy -- --provider=groq --tools --always-free --offline --dry-run',
+        detail: 'From a FreeBench checkout with dependencies installed, configure credentials for the direct API providers you want to use. The proxy detects configured providers, ranks eligible free tool-capable routes and fails over across the candidate pool. This preview fetches the current catalog and sends no inference request. The default attempt budget is at least six and grows with the configured provider pool, up to 32; --max-failovers can set a smaller or larger limit.',
+        command: 'npm run proxy -- --tools --always-free --dry-run',
+      },
+      {
+        title: 'Start the local free-only provider pool',
+        detail: 'Run the live proxy in a separate terminal and leave it running. It uses the current catalog and tries eligible providers detected from your local environment. Each request is bounded by the configured attempt budget and a two-minute total deadline.',
+        command: 'npm run proxy -- --tools --always-free',
       },
       {
         title: 'Test the proxy with a real file read',
-        detail: 'In another terminal on the same machine, create a disposable directory containing a public sample.txt with a unique phrase. Run the command there. The local key is a placeholder. This step uses upstream quota. Confirm the phrase and check the proxy log for both turns. Review any separately configured Hermes background models.',
+        detail: 'Start the local proxy with all configured direct API providers and the free-only filter. In another terminal, create a disposable directory containing a public sample.txt with a unique phrase, then ask Hermes to read it. Each upstream attempt uses that provider account quota. Check proxy logs to confirm the winner and failovers. Review any separately configured Hermes background models.',
         command: 'hermes chat --oneshot --provider custom --base-url http://127.0.0.1:4141/v1 --api-key local --model freebench/auto -t file -q "Use read_file to read sample.txt and repeat its contents."',
       },
     ],
-    verification: 'Check the request in your OpenRouter activity and confirm the model and billed amount. To check tool use, ask Hermes to read a public test file in a disposable directory and confirm the output against the file. Review the upstream data policy before providing private code, memory or file contents.',
+    verification: 'Ask Hermes to read a public test file in a disposable directory and confirm the output against the file. Check the proxy log for the selected provider and any failovers. Review each upstream data policy before providing private code, memory or file contents.',
     fallback: 'If a model rejects tools, select a free endpoint that advertises tool calling and run the file-read check again. A different free model may help when a single upstream is saturated. For an exhausted OpenRouter account quota, wait for the reset or use a verified route from a separate provider.',
     sources: [
       { label: 'Hermes Agent installation', href: 'https://hermes-agent.nousresearch.com/docs/getting-started/installation' },

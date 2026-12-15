@@ -6,6 +6,7 @@ const child = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start
     NEXT_PUBLIC_SUPABASE_URL: '',
     NEXT_PUBLIC_SUPABASE_ANON_KEY: '',
     SUPABASE_SERVICE_ROLE_KEY: '',
+    REVALIDATE_SECRET: 'local-fixture',
   },
   stdio: ['ignore', 'pipe', 'pipe'],
   windowsHide: true,
@@ -45,7 +46,23 @@ try {
   const evalPage = await fetch(endpoint + '/eval');
   assert.equal(evalPage.status, 200);
   assert.match(await evalPage.text(), /FB-Eval/);
-  console.log('6 passed: seed models, eligible GET route, filtered models, invalid GET route, invalid POST route, eval page');
+  const denied = await fetch(endpoint + '/api/revalidate', { method: 'POST' });
+  assert.equal(denied.status, 401);
+  const sitemap = await (await fetch(endpoint + '/sitemap.xml')).text();
+  const paths = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(match => new URL(match[1]).pathname);
+  assert.ok(paths.includes('/models') && paths.some(path => path.startsWith('/models/')));
+  assert.equal(new Set(paths).size, paths.length);
+  for (const path of [...paths, '/feed.xml', '/llms.txt', '/social', '/methodology']) {
+    const response = await fetch(endpoint + path);
+    assert.equal(response.status, 200, path);
+    assert.ok((await response.text()).length > 0, path);
+  }
+  console.log(`Verified ${paths.length} sitemap entries, feeds, social and methodology`);
+  if (process.argv.includes('--browser')) {
+    const { checkSite } = await import('./browser-smoke.mjs');
+    await checkSite(endpoint);
+  }
+  console.log('7 passed: revalidation denied, seed models, eligible GET route, filtered models, invalid GET route, invalid POST route, eval page');
 } finally {
   child.kill();
 }

@@ -1,7 +1,11 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { reportingClient } from './reporting-client';
+
+vi.mock('@/lib/supabase/client', () => ({ getSupabaseAnonClient: () => reportingClient }));
+vi.mock('@/lib/supabase/admin', () => ({ getSupabaseAdminClient: () => reportingClient }));
 import { GET as routeGetHandler, POST as routePostHandler } from '@/app/api/v1/route/route';
 import { POST as report429PostHandler } from '@/app/api/v1/report-429/route';
 import { filterApiModels, selectBestRoute, selectDynamicRoute } from '@/lib/api/router';
@@ -9,6 +13,7 @@ import { anthropicToOpenAiRequest } from '@/lib/proxy/anthropic';
 import { KeyPoolAndQuotaTracker, parseResetDurationMs } from '@/lib/proxy/quota';
 import { createFreeBenchProxyServer } from '@/lib/proxy/server';
 import { getProviderApiKeys } from '@/lib/proxy/upstream';
+import { getProvidersConfig } from '@/lib/providers/types';
 import { buildFallbackStack } from '@/lib/snippets/stack-generator';
 import {
   ReliabilityEngine,
@@ -74,6 +79,27 @@ function makeModel(overrides: Partial<LeaderboardModel>): LeaderboardModel {
 }
 
 describe('Gen 2 Auto Router', () => {
+  it('keeps provider-diverse candidates beyond the six-route planning default', () => {
+    const providers = Object.entries(getProvidersConfig())
+      .filter(([, config]) => config.access_mode === 'direct_api')
+      .slice(0, 9)
+      .map(([slug]) => slug as ProviderOffering['provider_slug']);
+    const models = providers.map((slug, index) => makeModel({
+      canonical_id: `pool-model-${index}`,
+      providers: [makeOffering({ provider_slug: slug, provider_model_id: `route-${index}` })],
+    }));
+    const plan = planCascade(
+      models,
+      analyzePrompt({ messages: [{ role: 'user', content: 'Write a coding agent plan' }] }),
+      { configuredProviders: providers, maxCandidates: 40 },
+      new ReliabilityEngine()
+    );
+
+    expect(plan.candidates.length).toBeGreaterThan(6);
+    expect(new Set(plan.candidates.map((candidate) => candidate.offering.provider_slug)).size)
+      .toBeGreaterThan(6);
+  });
+
   it('requires verified context capacity for an explicit minimum', () => {
     const unknown = makeModel({
       canonical_id: 'unknown-context',
@@ -199,7 +225,7 @@ describe('Gen 2 Auto Router', () => {
   });
 
   it('quarantines endpoints whose live rolling success rate drops below 20% and isolates per-model 429s', () => {
-    let now = 1_000_000;
+    const now = 1_000_000;
     const engine = new ReliabilityEngine({}, () => now);
 
     // 5 failures in a row on openrouter:flaky-model:free
@@ -618,7 +644,7 @@ describe('Gen 2 Auto Router', () => {
     expect(parseResetDurationMs('1m30s')).toBe(90_000);
     expect(parseResetDurationMs('500ms')).toBe(500);
 
-    let now = 5_000_000;
+    const now = 5_000_000;
     const tracker = new KeyPoolAndQuotaTracker(() => now);
     const headers = new Headers({
       'x-ratelimit-remaining-requests': '0',

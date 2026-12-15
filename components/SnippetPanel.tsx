@@ -147,7 +147,7 @@ export function SnippetPanel({ providers, canonicalId }: SnippetPanelProps) {
           provider_model_id: activeProvider.provider_model_id,
         }),
       });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      if (!response.ok || (await response.json()).ok !== true) throw new Error('Report failed');
       setReport429State('reported');
     } catch {
       setReport429State('error');

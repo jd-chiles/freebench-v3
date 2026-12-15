@@ -57,25 +57,22 @@ export async function POST(request: Request) {
     }
   }
 
-  const supabase = getSupabaseAnonClient();
-  if (!supabase) {
-    return NextResponse.json({ ok: true, mode: 'demo' });
-  }
-
-  const { error } = await supabase.from('newsletter_subscribers').upsert(
-    {
+  try {
+    const supabase = getSupabaseAnonClient();
+    if (!supabase) {
+      return NextResponse.json(
+        { error: 'Signups are unavailable in preview mode.', mode: 'demo' },
+        { status: 503 }
+      );
+    }
+    // Anonymous subscribers have INSERT permission only. Never update an existing address.
+    const { error } = await supabase.from('newsletter_subscribers').insert({
       email: parsed.data.email.toLowerCase(),
       source_path: sanitizeSourcePath(parsed.data.sourcePath),
-    },
-    { onConflict: 'email' }
-  );
-
-  if (error) {
-    return NextResponse.json(
-      { error: 'Unable to save subscription right now.' },
-      { status: 500 }
-    );
+    });
+    if (error && error.code !== '23505') throw error;
+    return NextResponse.json({ ok: true, mode: 'live' });
+  } catch {
+    return NextResponse.json({ error: 'Unable to save subscription right now.' }, { status: 503 });
   }
-
-  return NextResponse.json({ ok: true, mode: 'live' });
 }

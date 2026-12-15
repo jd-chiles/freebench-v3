@@ -1,0 +1,1 @@
+The router needed independent limits for discovery breadth, upstream calls and total elapsed time. Preserve provider diversity while keeping both calls and elapsed time bounded, then prove key rotation and explicit low attempt budgets still behave as before. Operational partial-result status must be reflected in CI exit status only after useful results have been persisted.

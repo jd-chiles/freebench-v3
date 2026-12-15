@@ -30,6 +30,9 @@ concurrency:
   cancel-in-progress: false
   queue: max
 
+permissions:
+  contents: read
+
 jobs:
   fb-eval:
     runs-on: ubuntu-latest
@@ -70,9 +73,9 @@ jobs:
         run: |
           if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
             set +e
-            npx tsx scripts/eval.ts --frontier --limit=2 --delay=1500 --max-minutes=12 --write
+            FB_EVAL_BATCH=frontier npx tsx scripts/eval.ts --frontier --limit=2 --delay=1500 --max-minutes=12 --write
             frontier_status=$?
-            npx tsx scripts/eval.ts --unscored --limit=4 --delay=1500 --max-minutes=12 --write
+            FB_EVAL_BATCH=unscored npx tsx scripts/eval.ts --unscored --limit=4 --delay=1500 --max-minutes=12 --write
             unscored_status=$?
             if (( frontier_status != 0 || unscored_status != 0 )); then
               exit 1

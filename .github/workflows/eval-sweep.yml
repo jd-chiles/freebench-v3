@@ -16,6 +16,9 @@ concurrency:
   cancel-in-progress: false
   queue: max
 
+permissions:
+  contents: read
+
 jobs:
   sweep:
     runs-on: ubuntu-latest
@@ -67,6 +70,7 @@ jobs:
           LANGFUSE_SECRET_KEY: ${{ secrets.LANGFUSE_SECRET_KEY }}
           LANGFUSE_BASE_URL: ${{ secrets.LANGFUSE_BASE_URL }}
         run: |
+          echo "## Provider $EVAL_PROVIDER" >> "$GITHUB_STEP_SUMMARY"
           limit=${EVAL_LIMIT:-4}
           if [[ ! "$limit" =~ ^[1-9][0-9]*$ ]] || (( ${#limit} > 1 )) || (( limit > 4 )); then
             echo 'The model limit must be a positive whole number no greater than 4.' >&2

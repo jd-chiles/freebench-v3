@@ -44,6 +44,7 @@ export interface ProxyServerOptions {
   host?: string;
   port?: number;
   maxFailovers?: number;
+  maxTotalRequestMs?: number;
   requestTimeoutMs?: number;
   refreshIntervalMs?: number;
   report429?: boolean;
@@ -188,6 +189,7 @@ interface UpstreamAttemptError {
 
 interface RequestAttemptBudget {
   remaining: number;
+  deadlineAt: number;
 }
 
 /**
@@ -205,8 +207,13 @@ export function createFreeBenchProxyServer(
   const host = options.host ?? '127.0.0.1';
   const port = options.port ?? 4141;
   const defaultTask = options.defaultTask ?? 'agentic-coding';
-  const maxFailovers = Math.max(1, options.maxFailovers ?? 6);
+  // Keep a broad candidate pool so diversity is not lost to the attempt cap.
+  const maxFailovers = Math.min(
+    32,
+    Math.max(1, options.maxFailovers ?? Math.max(6, options.configuredProviders.length))
+  );
   const maxRequestTimeoutMs = Math.max(2_000, options.requestTimeoutMs ?? 45_000);
+  const maxTotalRequestMs = Math.max(2_000, options.maxTotalRequestMs ?? 120_000);
   const refreshIntervalMs = options.refreshIntervalMs ?? 15 * 60_000;
   const env = options.env ?? process.env;
   const fetchFn = options.fetchFn ?? fetch;
@@ -302,7 +309,9 @@ export function createFreeBenchProxyServer(
         provider_slug: providerSlug,
         provider_model_id: modelId,
       }),
-    }).catch(() => {});
+    }).then(response => {
+      if (!response.ok) lastReported429.delete(key);
+    }).catch(() => lastReported429.delete(key));
   }
 
   async function flushHealthReports(): Promise<void> {
@@ -316,12 +325,15 @@ export function createFreeBenchProxyServer(
       typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
         ? AbortSignal.timeout(5_000)
         : undefined;
-    await fetchFn(reportHealthUrl, {
+    const response = await fetchFn(reportHealthUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       signal,
       body: JSON.stringify({ reports: batch }),
-    }).catch(() => {});
+    }).catch(() => null);
+    if (!response?.ok) {
+      for (const item of batch) lastReportedHealth.delete(`${item.provider_slug}:${item.provider_model_id}`);
+    }
   }
 
   function enqueueHealthReport(
@@ -384,13 +396,15 @@ export function createFreeBenchProxyServer(
     budget?: RequestAttemptBudget
   ): Promise<UpstreamAttemptSuccess | UpstreamAttemptError> {
     const slug = candidate.offering.provider_slug;
-    if (budget && budget.remaining <= 0) {
+    if (budget && (budget.remaining <= 0 || budget.deadlineAt <= nowFn())) {
       return {
         ok: false,
         provider: slug,
         model: candidate.offering.provider_model_id,
         status: 503,
-        detail: 'Request upstream attempt budget exhausted',
+        detail: budget.deadlineAt <= nowFn()
+          ? 'Request total time budget exhausted'
+          : 'Request upstream attempt budget exhausted',
         budgetExhausted: true,
       };
     }
@@ -418,7 +432,11 @@ export function createFreeBenchProxyServer(
         };
       }
 
-      const hopTimeout = Math.min(maxRequestTimeoutMs, candidate.hopTimeoutMs);
+      const hopTimeout = Math.min(
+        maxRequestTimeoutMs,
+        candidate.hopTimeoutMs,
+        budget ? Math.max(1, budget.deadlineAt - nowFn()) : Number.POSITIVE_INFINITY
+      );
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), hopTimeout);
       const onExternalAbort = () => controller.abort();
@@ -426,13 +444,15 @@ export function createFreeBenchProxyServer(
 
       const callStartedMs = nowFn();
       try {
-        if (budget && budget.remaining <= 0) {
+        if (budget && (budget.remaining <= 0 || budget.deadlineAt <= nowFn())) {
           return {
             ok: false,
             provider: slug,
             model: candidate.offering.provider_model_id,
             status: 503,
-            detail: 'Request upstream attempt budget exhausted',
+            detail: budget.deadlineAt <= nowFn()
+              ? 'Request total time budget exhausted'
+              : 'Request upstream attempt budget exhausted',
             budgetExhausted: true,
           };
         }
@@ -932,7 +952,10 @@ export function createFreeBenchProxyServer(
     }
   ): Promise<void> {
     const startedMs = nowFn();
-    const attemptBudget: RequestAttemptBudget = { remaining: maxFailovers };
+    const attemptBudget: RequestAttemptBudget = {
+      remaining: maxFailovers,
+      deadlineAt: startedMs + maxTotalRequestMs,
+    };
     const plan = buildGen2CascadePlan(
       activeModels,
       {
@@ -945,7 +968,7 @@ export function createFreeBenchProxyServer(
         toolsOnly: options.toolsOnly,
         minContext: options.minContext,
         openAiBody: params.openAiBody,
-        maxCandidates: maxFailovers,
+        maxCandidates: 40,
       },
       cooldowns
     );
@@ -1040,7 +1063,7 @@ export function createFreeBenchProxyServer(
     }
 
     // Sequential diverse cascade failover across remaining healthy candidates
-    const candidates = plan.candidates.slice(0, maxFailovers);
+    const candidates = plan.candidates;
     for (let idx = startIdx; idx < candidates.length; idx += 1) {
       if (attemptBudget.remaining <= 0) break;
       const candidate = candidates[idx]!;
@@ -1060,6 +1083,7 @@ export function createFreeBenchProxyServer(
         return;
       }
       attempts.push(result);
+      if (result.budgetExhausted) break;
     }
 
     stats.failedRequests += 1;

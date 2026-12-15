@@ -81,7 +81,10 @@ Apply the reviewed pending SQL migrations before running the updated evaluation 
    npm run typecheck
    npm run lint
    npm test
+   npm run benchmark:router
    ```
+
+The router benchmark replays a pinned offline catalog and reports route-planning p50/p95, selected catalog quality, shortlist regret, fallback depth, and provider-filter behavior. It does not call model providers or measure generated-answer quality; see [`docs/router-benchmark.md`](docs/router-benchmark.md).
 
 ---
 

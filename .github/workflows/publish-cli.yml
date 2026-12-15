@@ -14,6 +14,8 @@ on:
 
 jobs:
   publish-cli:
+    if: github.event_name == 'push' || github.ref == 'refs/heads/main'
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -24,7 +26,7 @@ jobs:
         with:
           node-version: '22'
           cache: 'npm'
-          registry-url: 'https://registry.npmjs.org'
+      - run: npm install --global npm@11
       - run: npm ci
       - name: Verify tag matches packages/cli/package.json
         if: startsWith(github.ref, 'refs/tags/v')
@@ -38,18 +40,17 @@ jobs:
       - run: npm run build:cli
       - name: Smoke test bundled CLI
         run: |
+          node scripts/smoke-mcp.mjs
           node packages/cli/dist/freebench.mjs --version
           node packages/cli/dist/freebench.mjs route --offline
           node packages/cli/dist/freebench.mjs proxy --help
       - name: Publish packages/cli to npm
         working-directory: packages/cli
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          DRY_RUN: ${{ inputs.dry_run }}
         run: |
-          if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
+          if [[ "$DRY_RUN" == "true" ]]; then
             npm publish --access public --dry-run
-          elif [ -z "$NODE_AUTH_TOKEN" ]; then
-            echo "NPM_TOKEN secret not configured; skipping automatic npm publish."
           else
             npm publish --access public
           fi

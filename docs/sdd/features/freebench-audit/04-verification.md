@@ -10,3 +10,5 @@
 - REQ-008: Verify docs against workflow and project metadata.
 - REQ-009: Run tests, lint, typecheck, build and confirm CI SHA.
 - REQ-010: Record size, egress and compute headroom before hosted changes.
+
+The offline router benchmark reports planning latency and catalog-score behavior against a snapshot SHA. It validates route selection and filters without provider calls. It does not satisfy live inference quality, success-rate, or p95 latency measurements; collect those in an approved staging replay with pinned prompts and endpoints.
