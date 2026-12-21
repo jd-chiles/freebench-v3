@@ -8,6 +8,7 @@ import { pollGroq } from '@/lib/providers/groq';
 import { fetchJsonWithTimeout, shouldApplyDeactivation } from '@/lib/providers/http';
 import { pollKilo } from '@/lib/providers/kilo';
 import { pollMistral } from '@/lib/providers/mistral';
+import { pollProviderBySlug } from '@/lib/providers';
 import { pollNvidia } from '@/lib/providers/nvidia';
 import { pollOpenCode } from '@/lib/providers/opencode';
 import { pollOpenRouter } from '@/lib/providers/openrouter';
@@ -25,6 +26,15 @@ function jsonResponse(body: unknown, status: number = 200): Response {
 }
 
 describe('Provider Pollers', () => {
+  it('does not poll Mistral as a free inference provider', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const result = await pollProviderBySlug('mistral');
+    expect(result).toMatchObject({ ok: false, provider_slug: 'mistral' });
+    expect(result.error).toContain('Unknown provider slug');
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
+  });
+
   const originalEnv = { ...process.env };
 
   beforeEach(() => {

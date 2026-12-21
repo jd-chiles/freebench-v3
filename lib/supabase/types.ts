@@ -16,7 +16,7 @@ export type ProviderSlug =
   | 'siliconflow'
   | 'zai';
 
-export type FreeTierType = 'always_free' | 'trial_credit';
+export type FreeTierType = 'always_free' | 'trial_credit' | 'paid_only';
 
 export type AccessMode = 'direct_api' | 'harness_only';
 

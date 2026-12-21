@@ -130,7 +130,7 @@ export const TASK_DEFINITIONS: readonly TaskDefinition[] = [
     title: 'Best Always-Free LLMs (No One-Time Trial Credits)',
     shortLabel: 'Always Free',
     description:
-      'Ongoing recurring free-tier LLM APIs (OpenRouter, Groq, Google AI Studio, Cloudflare, Mistral, SambaNova) — excludes one-time trial credits.',
+      'Ongoing recurring free-tier LLM APIs (OpenRouter, Groq, Google AI Studio, Cloudflare, SambaNova and others) — excludes trial keys and paid-only API access.',
     heroQuestion: 'What is the best always-free LLM API with ongoing free limits?',
     faqAnswerPrefix:
       'Filtered strictly to recurring always-free provider tiers, excluding one-time signup credits like Cerebras $5 trial credit.',
@@ -143,7 +143,7 @@ export const TASK_DEFINITIONS: readonly TaskDefinition[] = [
       'Privacy-safe free LLM APIs excluding providers that train on free-tier prompts.',
     heroQuestion: 'What is the best free LLM that does not train on my data?',
     faqAnswerPrefix:
-      'Filtered strictly to provider offerings with trains_on_data = false (automatically excluding Google AI Studio free tier and Mistral Free mode).',
+      'Filtered strictly to provider offerings with trains_on_data = false (automatically excluding Google AI Studio free tier where applicable).',
   },
   {
     slug: 'open-weights',

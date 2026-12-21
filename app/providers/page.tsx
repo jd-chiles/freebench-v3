@@ -86,7 +86,7 @@ export default async function ProvidersPage() {
                       <Link href={`/providers/${slug}`} className="text-emerald-300 hover:underline">{provider.display_name}</Link>
                     </th>
                     <td className="px-4 py-3">
-                      {slug === 'opencode' ? 'Limited-time free listings' : provider.tier_type === 'trial_credit' ? 'Trial credit' : 'Recurring free tier'}
+                      {slug === 'opencode' ? 'Limited-time free listings' : provider.tier_type === 'paid_only' ? 'Paid API only' : provider.tier_type === 'trial_credit' ? 'Trial access' : 'Recurring free tier'}
                       <span className="block text-xs text-zinc-400">
                         {provider.access_mode === 'harness_only' ? `In ${provider.harness_name ?? provider.display_name}` : 'Direct API'}
                       </span>

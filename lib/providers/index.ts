@@ -6,7 +6,6 @@ import { pollGoogle } from './google';
 import { pollGroq } from './groq';
 import { formatErrorMessage } from './http';
 import { pollKilo } from './kilo';
-import { pollMistral } from './mistral';
 import { pollNvidia } from './nvidia';
 import { pollOpenCode } from './opencode';
 import { pollOpenRouter } from './openrouter';
@@ -28,7 +27,6 @@ export {
   pollCerebras,
   pollNvidia,
   pollCloudflare,
-  pollMistral,
   pollSambaNova,
   pollCohere,
   pollChutes,
@@ -50,7 +48,6 @@ const POLLER_ENTRIES: ReadonlyArray<{
   { slug: 'cerebras', run: pollCerebras },
   { slug: 'nvidia', run: pollNvidia },
   { slug: 'cloudflare', run: pollCloudflare },
-  { slug: 'mistral', run: pollMistral },
   { slug: 'sambanova', run: pollSambaNova },
   { slug: 'cohere', run: pollCohere },
   { slug: 'chutes', run: pollChutes },
@@ -59,7 +56,7 @@ const POLLER_ENTRIES: ReadonlyArray<{
 ];
 
 /**
- * Executes all 15 provider pollers concurrently via `Promise.allSettled`.
+ * Executes all 15 recurring-free and trial provider pollers concurrently via `Promise.allSettled`.
  */
 export async function pollAllProviders(): Promise<ProviderPollResult[]> {
   const settled = await Promise.allSettled(POLLER_ENTRIES.map((entry) => entry.run()));

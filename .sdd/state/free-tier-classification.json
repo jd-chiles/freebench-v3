@@ -1,0 +1,40 @@
+{
+  "created_at": "2026-12-21T21:10:48Z",
+  "history": [
+    {
+      "at": "2026-12-21T21:10:48Z",
+      "from": null,
+      "to": "draft"
+    },
+    {
+      "at": "2026-12-21T21:19:55Z",
+      "from": "draft",
+      "to": "specified"
+    },
+    {
+      "at": "2026-12-21T21:19:55Z",
+      "from": "specified",
+      "to": "planned"
+    },
+    {
+      "at": "2026-12-21T21:19:56Z",
+      "from": "planned",
+      "to": "implementing"
+    },
+    {
+      "at": "2026-12-21T21:24:14Z",
+      "from": "implementing",
+      "to": "verifying"
+    },
+    {
+      "at": "2026-12-21T21:24:14Z",
+      "from": "verifying",
+      "to": "complete"
+    }
+  ],
+  "schema_version": 1,
+  "slug": "free-tier-classification",
+  "stage": "complete",
+  "title": "Correct free inference tier classifications",
+  "updated_at": "2026-12-21T21:24:14Z"
+}

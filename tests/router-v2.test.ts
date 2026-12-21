@@ -79,6 +79,16 @@ function makeModel(overrides: Partial<LeaderboardModel>): LeaderboardModel {
 }
 
 describe('Gen 2 Auto Router', () => {
+  it('excludes paid-only API offerings from recurring-free route filters', () => {
+    const paidModel = makeModel({
+      providers: [makeOffering({ provider_slug: 'mistral', tier_type: 'paid_only' })],
+    });
+
+    expect(filterApiModels([paidModel], new URLSearchParams('always_free=1'))).toEqual([]);
+    expect(filterApiModels([paidModel], new URLSearchParams()).map((model) => model.canonical_id))
+      .toEqual([paidModel.canonical_id]);
+  });
+
   it('keeps provider-diverse candidates beyond the six-route planning default', () => {
     const providers = Object.entries(getProvidersConfig())
       .filter(([, config]) => config.access_mode === 'direct_api')
