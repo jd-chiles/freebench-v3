@@ -15,6 +15,11 @@ const research = [
     description: 'Inspect dated source category results, model-match coverage, and downloadable evidence. These results are shown separately from FreeBench scores and routing.',
   },
   {
+    href: '/research/benchmark-evidence/bfcl',
+    title: 'BFCL V4 tool-use evidence snapshot',
+    description: 'Review dated function-calling and agentic category results, model-match coverage, source attribution, and freshness limits.',
+  },
+  {
     href: '/research/free-llm-availability',
     title: 'Free LLM API availability',
     description: 'Compare successful requests, HTTP 429s, and latency measurements from rotating endpoint probes. Download the underlying observations.',

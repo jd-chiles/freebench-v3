@@ -18,7 +18,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const paths = [
     '/', '/stack', '/proxy', '/eval', '/pulse', '/changelog', '/compare', '/status',
     '/models', '/providers', '/guides', ...GUIDES.map(guideHref),
-    '/benchmarks', '/research', '/research/free-llm-availability', '/research/benchmark-evidence',
+    '/benchmarks', '/research', '/research/free-llm-availability', '/research/benchmark-evidence', '/research/benchmark-evidence/bfcl',
     ...TASK_DEFINITIONS.map(({ slug }) => `/best/${slug}`),
     ...Object.keys(getProvidersConfig()).map((slug) => `/providers/${slug}`),
     ...models.map((model) => `/models/${encodeURIComponent(model.canonical_id)}`),
