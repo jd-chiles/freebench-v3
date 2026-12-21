@@ -76,4 +76,8 @@ jobs:
             echo 'The model limit must be a positive whole number no greater than 4.' >&2
             exit 1
           fi
-          npx tsx scripts/eval.ts --sweep "--provider=$EVAL_PROVIDER" "--limit=$limit" --delay=1500 --max-minutes=25 --write
+          allow_empty=()
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            allow_empty+=(--allow-empty)
+          fi
+          npx tsx scripts/eval.ts --sweep "--provider=$EVAL_PROVIDER" "--limit=$limit" --delay=1500 --max-minutes=25 --write "${allow_empty[@]}"

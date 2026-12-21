@@ -48,7 +48,7 @@ import { computeCohortCompositeScores } from '@/lib/scoring/composite';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 import type { SyncErrorLogEntry } from '@/lib/supabase/types';
 import { APP_VERSION_TAG } from '@/lib/version';
-import { shouldFailSyncProcess } from '@/lib/sync/result';
+import { resolveSyncFinalStatus, shouldFailSyncProcess } from '@/lib/sync/result';
 
 interface CliFlags {
   dryRun: boolean;
@@ -1105,12 +1105,7 @@ async function main(): Promise<void> {
       logLine(`[ISR] ${message}`);
     }
 
-    const finalStatus =
-      errorLog.length === 0
-        ? 'success'
-        : providersSucceeded > 0 || benchmarksUpdated > 0 || pulseItemsAdded > 0
-          ? 'partial'
-          : 'failed';
+    const finalStatus = resolveSyncFinalStatus(errorLog, providersSucceeded > 0 || benchmarksUpdated > 0 || pulseItemsAdded > 0);
 
     const { error: finishErr } = await supabase
       .from('sync_runs')

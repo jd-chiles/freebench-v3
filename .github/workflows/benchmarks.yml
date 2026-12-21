@@ -50,8 +50,12 @@ jobs:
           BLUESKY_HANDLE: ${{ secrets.BLUESKY_HANDLE }}
           BLUESKY_APP_PASSWORD: ${{ secrets.BLUESKY_APP_PASSWORD }}
         run: |
+          strict_flag=()
+          if [[ "$GITHUB_EVENT_NAME" != schedule ]]; then
+            strict_flag+=(--fail-on-partial)
+          fi
           if [[ "$FORCE_BENCHMARKS" == true ]]; then
-            npx tsx scripts/sync.ts --force-benchmarks --fail-on-partial
+            npx tsx scripts/sync.ts --force-benchmarks "${strict_flag[@]}"
           else
-            npx tsx scripts/sync.ts --benchmarks-if-stale --fail-on-partial
+            npx tsx scripts/sync.ts --benchmarks-if-stale "${strict_flag[@]}"
           fi

@@ -14,6 +14,7 @@ import {
   parseBoundedInteger,
   parseBoundedLimit,
   SOCIAL_LIMIT_MAX,
+  shouldFailOnEmptyEval,
 } from '@/lib/evals/cli';
 
 describe('evaluation dispatch bounds and run outcomes', () => {
@@ -92,5 +93,12 @@ describe('evaluation dispatch bounds and run outcomes', () => {
     [{ candidateCount: 3, completedCount: 3 }, 'completed'],
   ] as const)('classifies run outcomes as %s', (counts, expected) => {
     expect(classifyEvalRunOutcome(counts)).toBe(expected);
+  });
+
+  it('allows scheduled empty batches but keeps strict empty batches failing', () => {
+    expect(shouldFailOnEmptyEval('aborted', true)).toBe(false);
+    expect(shouldFailOnEmptyEval('aborted', false)).toBe(true);
+    expect(shouldFailOnEmptyEval('partial', false)).toBe(false);
+    expect(shouldFailOnEmptyEval('completed', false)).toBe(false);
   });
 });
