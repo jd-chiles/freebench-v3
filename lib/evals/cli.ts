@@ -29,3 +29,8 @@ export function classifyEvalRunOutcome(input: {
   if (input.completedCount < input.candidateCount) return 'partial';
   return 'completed';
 }
+
+/** A scheduled batch may have no usable upstream model even when orchestration succeeded. */
+export function shouldFailOnEmptyEval(status: EvalRunStatus, allowEmpty: boolean): boolean {
+  return status === 'aborted' && !allowEmpty;
+}
