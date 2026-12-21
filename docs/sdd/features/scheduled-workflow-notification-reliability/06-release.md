@@ -24,3 +24,8 @@ Scheduled jobs now record and summarize routine partial or aborted provider outc
 
 - Provider outage and billing alerts still appear in run summaries and existing Slack degradation alerts; only their classification as GitHub Actions failure is changed.
 - Remote scheduled runs were not dispatched or rerun during verification.
+
+
+## Review follow-up (2026-12-21)
+
+PR review identified that an ISR revalidation exception was logged as an orchestrator error but could still be classified as `partial` after provider successes. The follow-up feature `scheduled-sync-orchestration-failure-guard` now classifies any orchestrator error as `failed`, preserving the intended hard-failure boundary while leaving provider-only partial runs tolerant.
