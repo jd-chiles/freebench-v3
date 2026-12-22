@@ -105,6 +105,12 @@ describe('Gen 2 Auto Router', () => {
     });
     const request = { messages: [{ role: 'user' as const, content: 'Summarize this note.' }] };
 
+    expect(selectBestRoute([trialModel], new URLSearchParams('provider=ovhcloud')).recommended)
+      .toBeNull();
+    expect(selectBestRoute(
+      [trialModel],
+      new URLSearchParams('provider=ovhcloud&include_trial_credit=1')
+    ).recommended).toMatchObject({ provider_slug: 'ovhcloud' });
     expect(selectDynamicRoute([trialModel], request).recommended).toBeNull();
     expect(selectDynamicRoute([trialModel], { ...request, include_trial_credit: true }).recommended)
       .toMatchObject({ provider_slug: 'ovhcloud' });
