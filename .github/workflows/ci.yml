@@ -35,6 +35,9 @@ jobs:
 
   verify:
     runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.0-resolute
+      options: --user 1001
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -58,7 +61,6 @@ jobs:
           npm pack --dry-run
       - run: node scripts/smoke-mcp.mjs
       - run: npm run build
-      - run: npx playwright install chromium webkit
       - name: Run browser smoke matrix
         env:
           PLAYWRIGHT_SCREENSHOT_DIR: ${{ runner.temp }}/freebench-browser-smoke
