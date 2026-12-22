@@ -9,6 +9,7 @@ import { buildEvalSuite, getCurrentSeedTag } from '@/lib/evals/suite';
 import { readAllBenchmarkRows } from '@/lib/benchmarks/rollup';
 import { FB_EVAL_SUITE_VERSION, type CompletedModelEvalSummary, type ModelEvalSummary } from '@/lib/evals/types';
 import { classifyEvalRunOutcome, EVAL_LIMIT_MAX, EVAL_SWEEP_LIMIT_MAX, parseBoundedInteger, parseBoundedLimit } from '@/lib/evals/cli';
+import { filterEvalEligibleOfferings, hasEvalCredentials } from '@/lib/evals/eligibility';
 import { parseEnvFile } from '@/lib/keys/manager';
 import { shutdownLangfuseTracing } from '@/lib/evals/langfuse';
 import { prioritizeUnscoredModels } from '@/lib/leaderboard/display';
@@ -39,17 +40,11 @@ const PREFERRED_EVAL_PROVIDERS: ReadonlyArray<ProviderSlug> = [
   'google',
   'openrouter',
   'kilo',
-  'nvidia',
-  'mistral',
-  'cerebras',
   'cloudflare',
   'sambanova',
-  'cohere',
   'chutes',
   'siliconflow',
   'zai',
-  'pollinations',
-  'ovhcloud',
 ];
 
 /** Default per-request timeout (ms) for eval provider calls. */
@@ -157,29 +152,12 @@ function parseFlags(argv: string[]): EvalCliFlags {
   };
 }
 
-function hasEvalCredentials(slug: ProviderSlug): boolean {
-  if (slug === 'pollinations' || slug === 'kilo' || slug === 'ovhcloud') return true;
-  const cfg = getProvidersConfig()[slug];
-  if (!cfg || cfg.access_mode === 'harness_only') return false;
-  if (slug === 'cloudflare') {
-    return Boolean(
-      process.env.CLOUDFLARE_ACCOUNT_ID?.trim() && process.env.CLOUDFLARE_API_TOKEN?.trim()
-    );
-  }
-  return Boolean(process.env[cfg.env_var]?.trim());
-}
-
 function rankEligibleOfferings(
   offerings: ProviderOffering[],
   providerFilter: ProviderSlug | null,
   excludedProviders?: ReadonlySet<ProviderSlug>
 ): ProviderOffering[] {
-  const eligible = offerings.filter((o) => {
-    if (providerFilter && o.provider_slug !== providerFilter) return false;
-    if (excludedProviders?.has(o.provider_slug)) return false;
-    if (typeof o.uptime_7d === 'number' && o.uptime_7d < 15) return false;
-    return hasEvalCredentials(o.provider_slug);
-  });
+  const eligible = filterEvalEligibleOfferings(offerings, providerFilter, process.env, excludedProviders);
 
   eligible.sort((a, b) => {
     const idxA = PREFERRED_EVAL_PROVIDERS.indexOf(a.provider_slug);
