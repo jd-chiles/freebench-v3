@@ -2,6 +2,8 @@
 
 Status: Pending
 
+Hosted candidate CI passed on commit `ba5cead411b82a8d7542f4c366e6572ef4ce2108` in [run 51126679841](https://github.com/jd-chiles/freebench-v3/actions/runs/51126679841). Both CI jobs passed. The browser matrix covered 11 routes, 3 widths and Chromium/WebKit; its 66 screenshots are in [artifact 17576208480](https://github.com/jd-chiles/freebench-v3/actions/runs/51126679841/artifacts/17576208480). Production promotion remains pending on the release evidence below.
+
 - Record candidate SHA, clean CI link, preview URL, staging results and rollback deployment.
 - Verify Supabase peak compute and billing-cycle egress against the current Free allocation. Reconcile the project and ledger before any migration. Confirm the trusted publisher for freebench and verify dry-run output separately from live authentication.
 - Obtain release authorization for the exact actions. Verify public data, representative routes and revision after promotion. Pause on broken primary journeys, false writes, score corruption or secret exposure. Restore the previous known-good application after approval and verify recovery. Review database compatibility separately.
