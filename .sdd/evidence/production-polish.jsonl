@@ -52,3 +52,5 @@
 {"artifacts": [], "command": "npm run lint", "outcome": "passed", "recorded_at": "2026-12-22T16:28:20Z", "requirements": ["REQ-005"], "summary": "ESLint passed."}
 {"artifacts": [], "command": "npm test", "outcome": "passed", "recorded_at": "2026-12-22T16:28:20Z", "requirements": ["REQ-005"], "summary": "228 tests passed across 33 files."}
 {"artifacts": [], "command": "npm run build", "outcome": "passed", "recorded_at": "2026-12-22T16:28:21Z", "requirements": ["REQ-005"], "summary": "Next.js production build passed and generated 67 static pages."}
+{"artifacts": [], "command": "node scripts/smoke-audit.mjs --browser", "outcome": "skipped", "recorded_at": "2026-12-22T16:30:25Z", "requirements": ["REQ-001"], "summary": "Browser phase could not start because this Windows environment lacks the Playwright Chromium executable; the preceding local HTTP smoke checks passed."}
+{"artifacts": [], "command": "npx playwright install chromium webkit", "outcome": "skipped", "recorded_at": "2026-12-22T16:30:26Z", "requirements": ["REQ-001"], "summary": "Browser install could not resolve cdn.playwright.dev (ENOTFOUND); no browser binaries were installed."}
