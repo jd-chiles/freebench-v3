@@ -2,7 +2,7 @@
 
 Status: Pending
 
-Hosted candidate CI passed on commit `7a9c95d1d80aa1dd59b5dec720938138f9dd1d12` in [run 51139183022](https://github.com/jd-chiles/freebench-v3/actions/runs/51139183022). Both CI jobs passed, including the Node 20 CLI/MCP/package checks and SDD evidence retry tests. The browser matrix covered 11 routes, 3 widths and Chromium/WebKit, including empty-search recovery and a simulated 400 ms delayed route; its 66 screenshots are in [artifact 17580319102](https://github.com/jd-chiles/freebench-v3/actions/runs/51139183022/artifacts/17580319102). Production promotion remains pending on the release evidence below.
+Hosted candidate CI passed on commit `2b75be2bbe94918200bf7a94e7b25d6dedc13c47` in [run 51142758240](https://github.com/jd-chiles/freebench-v3/actions/runs/51142758240). Both CI jobs passed, including the Node 20 CLI/MCP/package checks and SDD evidence retry tests. The browser matrix covered 11 routes, 3 widths and Chromium/WebKit, including empty-search recovery and a simulated 400 ms delayed route; its 66 screenshots are in [artifact 17581508680](https://github.com/jd-chiles/freebench-v3/actions/runs/51142758240/artifacts/17581508680). Production promotion remains pending on the release evidence below.
 
 ## Read-only production health snapshot (2026-12-22)
 
