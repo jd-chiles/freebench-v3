@@ -88,4 +88,16 @@ it('rejects a wrong migration target and stale apply SHA while allowing safe dry
   })).not.toThrow();
 });
 
+it('runs the responsive browser matrix and preserves screenshots as a CI artifact', () => {
+  const ci = workflow('ci.yml');
+  const browserSmoke = readFileSync(resolve(process.cwd(), 'scripts/browser-smoke.mjs'), 'utf8');
+  for (const route of ['/models', '/providers', '/best/agentic-coding', '/models/gemini-4-hydrogen', '/providers/openrouter', '/guides', '/guides/opencode']) {
+    expect(browserSmoke).toContain(`'${route}'`);
+  }
+  expect(browserSmoke).toContain('PLAYWRIGHT_SCREENSHOT_DIR');
+  expect(browserSmoke).toContain('consoleErrors');
+  expect(ci).toContain('actions/upload-artifact@v4');
+  expect(ci).toContain('retention-days: 14');
+});
+
 

@@ -1,22 +1,45 @@
 import assert from 'node:assert/strict';
+import { mkdirSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { chromium, webkit } from 'playwright';
 
 export async function checkSite(origin) {
+  const screenshotDir = process.env.PLAYWRIGHT_SCREENSHOT_DIR || path.join(os.tmpdir(), 'freebench-browser-smoke');
+  mkdirSync(screenshotDir, { recursive: true });
+  const paths = [
+    '/',
+    '/models',
+    '/providers',
+    '/best/agentic-coding',
+    '/models/gemini-4-hydrogen',
+    '/providers/openrouter',
+    '/guides',
+    '/guides/opencode',
+    '/compare',
+    '/stack',
+    '/proxy',
+  ];
   for (const engine of [chromium, webkit]) {
     const browser = await engine.launch();
     try {
       const page = await browser.newPage();
       page.setDefaultTimeout(10000);
       const errors = [];
+      const consoleErrors = [];
       page.on('pageerror', error => errors.push(error.message));
+      page.on('console', message => {
+        if (message.type() === 'error') consoleErrors.push(message.text());
+      });
       await page.route('**/*', route => new URL(route.request().url()).origin === origin
         ? route.continue() : route.abort());
       for (const width of [375, 768, 1440]) {
         await page.setViewportSize({ width, height: 900 });
-        for (const path of ['/', '/compare', '/stack', '/proxy']) {
-          const response = await page.goto(origin + path);
-          assert.equal(response.status(), 200);
-          if (path === '/') {
+        for (const routePath of paths) {
+          const response = await page.goto(origin + routePath);
+          assert.equal(response.status(), 200, `${engine.name()} ${routePath} at ${width}`);
+          await page.getByRole('heading', { level: 1 }).first().waitFor();
+          if (routePath === '/') {
             const search = page.getByLabel('Search models', { exact: true });
             await search.fill('no-such-fixture');
             await page.getByRole('button', { name: 'Clear search', exact: true }).click();
@@ -41,7 +64,7 @@ export async function checkSite(origin) {
             await page.waitForFunction(() => document.activeElement?.getAttribute('aria-expanded') === 'false'
               && document.activeElement?.getAttribute('aria-label') === 'Configure my free API keys');
             assert.equal(await keyMenuTrigger.evaluate((element) => element === document.activeElement), true);
-          } else if (path === '/compare') {
+          } else if (routePath === '/compare') {
             const select = page.getByLabel('Add model to comparison');
             await select.selectOption({ index: 1 });
             await page.getByRole('button', { name: 'Add Model', exact: true }).click();
@@ -50,21 +73,27 @@ export async function checkSite(origin) {
             assert.ok(await select.isDisabled());
             await page.getByRole('button', { name: /^Remove / }).first().click();
             await page.waitForURL(url => url.searchParams.get('models')?.split(',').length === 3);
-          } else if (path === '/stack') {
+          } else if (routePath === '/stack') {
             await page.getByRole('button', { name: 'Route Prompt' }).click();
             await page.getByText(/^Recommended:/).first().waitFor();
-          } else {
+          } else if (routePath === '/proxy') {
             const proxyCopy = await page.locator('body').innerText();
             assert.match(proxyCopy, /positive eligible balance/i);
             assert.match(proxyCopy, /cannot resume a response/i);
             assert.doesNotMatch(proxyCopy, /mid-stream/i);
           }
           const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-          assert.ok(overflow <= 1, `${engine.name()} ${path} at ${width} overflows by ${overflow}px`);
-          console.log(engine.name(), width, path);
+          assert.ok(overflow <= 1, `${engine.name()} ${routePath} at ${width} overflows by ${overflow}px`);
+          const routeSlug = routePath === '/' ? 'home' : routePath.slice(1).replaceAll('/', '-');
+          await page.screenshot({
+            path: path.join(screenshotDir, `${engine.name()}-${width}-${routeSlug}.png`),
+            fullPage: true,
+          });
+          console.log(engine.name(), width, routePath);
         }
       }
       assert.deepEqual(errors, []);
+      assert.deepEqual(consoleErrors, []);
     } finally {
       await browser.close();
     }
