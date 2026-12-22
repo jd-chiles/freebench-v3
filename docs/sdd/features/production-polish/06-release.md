@@ -12,6 +12,8 @@ The deployed [Mistral provider page](https://www.freebench.org/providers/mistral
 
 The deployed [proxy page](https://www.freebench.org/proxy) says the router retries a backup provider "mid-stream" and that Pollinations works anonymously without an API key. The review candidate's [proxy page implementation](../../../../app/proxy/page.tsx) correctly limits failover to failures before output begins and explains that an already-started response cannot resume on another model. The proxy requires `POLLINATIONS_API_KEY` before sending Pollinations requests. These are confirmed production copy defects; the corrections have not been deployed.
 
+The public [npm registry metadata](https://registry.npmjs.org/freebench) currently lists `freebench@0.3.0` as latest. This repository's CLI package is `0.4.0`; the published `0.3.0` README still claims Pollinations works anonymously without API keys. The package release must be prepared and verified before the public `npx freebench proxy` instructions can be considered current. No package was published during this review.
+
 - Record candidate SHA, clean CI link, preview URL, staging results and rollback deployment.
 - Verify Supabase peak compute and billing-cycle egress against the current Free allocation. Reconcile the project and ledger before any migration. Confirm the trusted publisher for freebench and verify dry-run output separately from live authentication.
 - Obtain release authorization for the exact actions. Verify public data, representative routes and revision after promotion. Pause on broken primary journeys, false writes, score corruption or secret exposure. Restore the previous known-good application after approval and verify recovery. Review database compatibility separately.
