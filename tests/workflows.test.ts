@@ -54,7 +54,12 @@ it('requires the fixed production project and exact reviewed SHA before migratio
   const migrate = workflow('migrate-production.yml');
   expect(migrate).toContain("if: github.ref == 'refs/heads/main'");
   expect(migrate).toContain('EXPECTED_PROJECT_REF: wekfapdtdzkaudkymrpb');
-  expect(migrate).toContain('run: npx tsx scripts/migration-dispatch.ts');
+  const checkout = migrate.indexOf('actions/checkout@v7');
+  const dependencySetup = migrate.indexOf('run: npm ci');
+  const dispatch = migrate.indexOf('run: npm exec -- tsx scripts/migration-dispatch.ts');
+  expect(checkout).toBeGreaterThanOrEqual(0);
+  expect(dependencySetup).toBeGreaterThan(checkout);
+  expect(dispatch).toBeGreaterThan(dependencySetup);
   expect(migrate).toContain('supabase db push --linked --dry-run');
   expect(migrate).toContain('supabase db push --linked --yes');
   expect(migrate).toContain('persist-credentials: false');

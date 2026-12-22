@@ -35,14 +35,22 @@ jobs:
       CONFIRM_PROJECT_REF: ${{ inputs.confirm_project_ref }}
       CONFIRM_SHA: ${{ inputs.confirm_sha }}
     steps:
-      - name: Validate target and dispatch
-        shell: bash
-        run: npx tsx scripts/migration-dispatch.ts
-
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install locked project dependencies
+        run: npm ci
+
+      - name: Validate target and dispatch
+        shell: bash
+        run: npm exec -- tsx scripts/migration-dispatch.ts
 
       - name: Verify the checked-out revision
         shell: bash
