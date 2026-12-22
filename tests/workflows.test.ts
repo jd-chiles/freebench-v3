@@ -101,11 +101,15 @@ it('runs the responsive browser matrix and preserves screenshots as a CI artifac
   expect(browserSmoke).toContain('errors.join');
   expect(browserSmoke).toContain("url.pathname.startsWith('/_vercel/')");
   expect(browserSmoke).toContain("text.includes('Falling back to browser navigation')");
+  expect(browserSmoke).toContain("No free models match your filters in this view.");
+  expect(browserSmoke).toContain("name: 'Reset all filters'");
+  expect(browserSmoke).toContain('delayedNavigationMs >= 350');
   expect(ci).toContain('actions/upload-artifact@v4');
   expect(ci).toContain('retention-days: 14');
   expect(ci).toContain('image: mcr.microsoft.com/playwright:v1.66.0-resolute');
   expect(ci).not.toContain('npx playwright install');
   expect(ci).toContain('python tests/test_agentic_sdd.py');
 });
+
 
 

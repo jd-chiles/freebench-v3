@@ -28,6 +28,8 @@ export async function checkSite(origin) {
       const errors = [];
       const consoleErrors = [];
       let currentRoute = 'initial page load';
+      let delayedModelNavigation = false;
+      let delayedNavigationMs = 0;
       page.on('pageerror', error => errors.push(`${currentRoute}: ${error.message}`));
       page.on('console', message => {
         if (message.type() !== 'error') return;
@@ -42,6 +44,14 @@ export async function checkSite(origin) {
         if (url.pathname.startsWith('/_vercel/')) {
           return route.fulfill({ status: 204, body: '' });
         }
+        if (url.pathname === '/models' && !delayedModelNavigation) {
+          delayedModelNavigation = true;
+          const startedAt = Date.now();
+          return new Promise(resolve => setTimeout(resolve, 400)).then(() => {
+            delayedNavigationMs = Date.now() - startedAt;
+            return route.continue();
+          });
+        }
         return route.continue();
       });
       for (const width of [375, 768, 1440]) {
@@ -51,11 +61,19 @@ export async function checkSite(origin) {
           const response = await page.goto(origin + routePath);
           assert.equal(response.status(), 200, `${engine.name()} ${routePath} at ${width}`);
           await page.getByRole('heading', { level: 1 }).first().waitFor();
+          if (routePath === '/models') {
+            assert.ok(delayedModelNavigation, `${engine.name()} delayed models navigation was exercised`);
+            assert.ok(delayedNavigationMs >= 350,
+              `${engine.name()} simulated network delay was ${delayedNavigationMs}ms`);
+          }
           if (routePath === '/') {
             const search = page.getByLabel('Search models', { exact: true });
             await search.fill('no-such-fixture');
-            await page.getByRole('button', { name: 'Clear search', exact: true }).click();
+            await page.getByText('No free models match your filters in this view.', { exact: true }).waitFor();
+            await page.getByRole('button', { name: 'Reset all filters', exact: true }).click();
             assert.equal(await search.inputValue(), '');
+            await page.getByText('No free models match your filters in this view.', { exact: true })
+              .waitFor({ state: 'detached' });
             const providerTrigger = page.getByRole('button', { name: /^Providers(?: \(\d+\))?$/ });
             await providerTrigger.click();
             const providerSearch = page.getByLabel('Search providers', { exact: true });
@@ -124,3 +142,4 @@ export async function checkSite(origin) {
     }
   }
 }
+
