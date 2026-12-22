@@ -59,8 +59,8 @@ npm run build:cli
 | Workflow | Schedule | Purpose |
 | :--- | :--- | :--- |
 | `.github/workflows/sync.yml` | Hourly | Polls 15 providers, updates free limits, runs rotating canary TTFT/uptime probes |
-| `.github/workflows/benchmarks.yml` | Every 12h | Ingests Epoch ECI, LiveBench, BFCL, SWE-bench, Aider, and Model Pulse feeds |
-| `.github/workflows/eval.yml` | Every 6h | Runs FB-Eval v2 on prioritized stealth/unscored models (`eval_runs` + `models`) |
+| `.github/workflows/benchmarks.yml` | Every 12h | Full provider/benchmark/pulse sync, including credential-gated probes |
+| `.github/workflows/eval.yml` | Every 6h | Runs FB-Eval v2 on prioritized stealth/unscored models using recurring always-free offerings (`eval_runs` + `models`) |
 | `.github/workflows/ci.yml` | Push / PR | TypeScript check, ESLint, and Vitest suite |
 
 ### Scoring Methodology
