@@ -12,7 +12,7 @@ See the [Sprint 1 findings](../../../freebench-sprint-1-audit.md) and [Sprint 2 
 
 ## Compatibility, configuration, security, and migration notes
 
-The historical Sprint 2 snapshot below recorded production through 0004 at that time. A later owner-authorized CLI migration applied 0005–0007, as documented below. A fresh local rehearsal applied migrations 0001–0010 and passed publication race fixtures against disposable network-isolated Postgres. The current production ledger has not been re-read, so migrations 0008–0010 are not confirmed in production. Confirm the live ledger before planning any further changes. The dedicated Actions path still needs authenticated verification. Hosted Supabase stays on its Free allocation.
+The historical Sprint 2 snapshot below recorded production through 0004 at that time. A later owner-authorized CLI migration applied 0005–0007, as documented below. A fresh local rehearsal applied migrations 0001–0011, passed newsletter insert-only privilege/RLS checks and passed publication race fixtures against disposable network-isolated Postgres. CI now repeats this rehearsal with a digest-pinned Postgres image. The current production ledger has not been re-read, so migrations 0008–0011 are not confirmed in production. Confirm the live ledger before planning any further changes. The dedicated Actions path still needs authenticated verification. Hosted Supabase stays on its Free allocation.
 
 ## Limitations
 
