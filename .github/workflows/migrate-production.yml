@@ -37,27 +37,7 @@ jobs:
     steps:
       - name: Validate target and dispatch
         shell: bash
-        run: |
-          set -euo pipefail
-          if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
-            echo "Dispatch this workflow from main only." >&2
-            exit 1
-          fi
-          if [[ "$CONFIRM_PROJECT_REF" != "$EXPECTED_PROJECT_REF" ]]; then
-            echo "Project confirmation did not match the fixed production target." >&2
-            exit 1
-          fi
-          if [[ -n "$CONFIRM_SHA" && "$CONFIRM_SHA" != "$GITHUB_SHA" ]]; then
-            echo "The confirmed SHA does not match this workflow run." >&2
-            exit 1
-          fi
-          if [[ "$APPLY_MIGRATIONS" == "true" && "$CONFIRM_SHA" != "$GITHUB_SHA" ]]; then
-            echo "Apply requires the exact SHA from the reviewed dry-run plan." >&2
-            exit 1
-          fi
-          echo "Target: $EXPECTED_PROJECT_REF"
-          echo "Checked-out workflow SHA: $GITHUB_SHA"
-          echo "Apply requested: $APPLY_MIGRATIONS"
+        run: npx tsx scripts/migration-dispatch.ts
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
