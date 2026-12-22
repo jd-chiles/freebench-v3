@@ -12,7 +12,7 @@ export async function checkSite(origin) {
     '/models',
     '/providers',
     '/best/agentic-coding',
-    '/models/gemini-4-hydrogen',
+    '/models/gemini-2.5-flash',
     '/providers/openrouter',
     '/guides',
     '/guides/opencode',
