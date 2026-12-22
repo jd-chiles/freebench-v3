@@ -39,7 +39,6 @@ jobs:
           NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
           SAMBANOVA_API_KEY: ${{ secrets.SAMBANOVA_API_KEY }}
           COHERE_API_KEY: ${{ secrets.COHERE_API_KEY }}
           CHUTES_API_KEY: ${{ secrets.CHUTES_API_KEY }}
@@ -55,3 +54,4 @@ jobs:
           else
             npx tsx scripts/sync.ts --benchmarks-if-stale --fail-on-partial
           fi
+
