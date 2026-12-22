@@ -43,4 +43,4 @@ All ten tasks include checks beyond local code changes. Checkboxes stay open unt
 | 002, 003 | Write error handling, concurrency, retry and demo behavior with isolated database doubles | Staging database policies and delivery integration |
 | 004, 005 | Strict scheduled syncs, revalidation errors, per-batch counts, history-aware selection and cooldown fixtures | Hosted quota, provider schema and coverage observation |
 | 007, 008 | Filter, comparison and newsletter UI changes; count-free provider search and Escape focus return; Chromium and WebKit at three widths; local sitemap and feed checks | Full keyboard/accessibility review across all paths, slow-network and empty-data coverage, fresh live exports and all provider destinations |
-| 009, 010 | CLI size reduction, Node 20 and 22 checks, local release gates | Hosted capacity, approved deployment, rollback evidence and live observation |
+| 009, 010 | CLI size reduction; Node 22 release gates and new Node 20 minimum-version CLI/MCP/package CI job; local release gates | Hosted capacity, approved deployment, rollback evidence and live observation |
