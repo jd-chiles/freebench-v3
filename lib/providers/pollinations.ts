@@ -16,7 +16,8 @@ const PollinationsModelSchema = z.object({
 const PollinationsResponseSchema = z.array(PollinationsModelSchema);
 
 /**
- * Polls Pollinations' unauthenticated `/models` endpoint for anonymous/free text models.
+ * Polls Pollinations' public model catalog. Catalog access does not imply anonymous
+ * inference access; model offerings inherit the configured trial-credit classification.
  */
 export async function pollPollinations(): Promise<ProviderPollResult> {
   const startedAt = Date.now();

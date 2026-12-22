@@ -56,7 +56,8 @@ const CLI_FLAGS: ReadonlyArray<{ flag: string; desc: string }> = [
     flag: '--min-uptime=15',
     desc: 'Minimum 7d canary uptime % before quarantining dead models (default: 15)',
   },
-  { flag: '--always-free', desc: 'Skip one-time trial credit tiers' },
+  { flag: '--always-free', desc: 'Use recurring-free tiers only (the default)' },
+  { flag: '--include-trial-credit', desc: 'Opt in to trial credits that may become billable' },
   { flag: '--zero-training', desc: 'Only use providers that do not train on prompts' },
   { flag: '--tools', desc: 'Require tool / function-calling support' },
   { flag: '--min-context=128000', desc: 'Minimum context window in tokens' },
@@ -69,16 +70,16 @@ const CLI_FLAGS: ReadonlyArray<{ flag: string; desc: string }> = [
 
 const QUICK_FAQS: ReadonlyArray<{ q: string; a: string }> = [
   {
-    q: 'Do I need a credit card or paid API key?',
-    a: 'No. Kilo Gateway (:free), OVHcloud AI Endpoints, and Pollinations work immediately with 0 API keys. Optional free keys from Groq, Google AI Studio, or OpenRouter are also $0 with no credit card.',
+    q: 'Can I try the router without paying for an API key?',
+    a: 'No. Kilo Gateway (:free) offers recurring anonymous access. OVHcloud AI Endpoints offer anonymous access within time-limited Public Cloud trial credits. Pollinations free models require a Pollinations API key and positive eligible balance. Other providers require their own credentials and tier limits.',
   },
   {
     q: 'Does FreeBench see my code, prompts, or API keys?',
-    a: 'Never. The Auto-Router runs 100% locally on your own computer (127.0.0.1). Your prompts and keys go straight from your machine to the AI provider.',
+    a: 'The proxy runs on your computer and sends requests directly to the selected upstream provider. Provider retention and training terms vary. Optional FreeBench telemetry is sent only when you enable a reporting flag.',
   },
   {
     q: 'What is a "429 rate limit" error?',
-    a: 'Free AI providers limit how many requests you can send per minute or day. When you hit that ceiling, they return HTTP 429 and your coding editor stops — unless FreeBench switches providers for you.',
+    a: 'Free AI providers limit requests per minute or day. If another configured, eligible provider is available and the first request fails before output begins, FreeBench can try it. A response that has already started streaming cannot resume on a different model.',
   },
   {
     q: 'Do I have to keep the terminal window open?',
@@ -126,18 +127,19 @@ export default async function LocalProxyPage() {
       <section className="space-y-5 rounded-xl border border-zinc-800 bg-zinc-900/50 p-6">
         <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-3 py-1 font-mono text-[11px] text-emerald-300">
           <Shuffle className="h-3.5 w-3.5" />
-          <span>FreeBench Auto-Router · Works with 0 API Keys</span>
+          <span>FreeBench Auto-Router · Runs on your device</span>
         </div>
 
         <div className="space-y-2">
           <h1 className="text-2xl font-bold tracking-tight text-zinc-50 sm:text-3xl">
-            Use Free AI Models Without Getting Rate-Limited
+            Route Free AI Models Across Providers
           </h1>
           <p className="max-w-3xl text-sm leading-relaxed text-zinc-300">
             Free AI providers cut you off fast when you code with Cursor, Claude Code, or Cline.
             FreeBench Auto-Router runs on your own computer and gives your editor one steady local
-            address — whenever one free provider fills up, it automatically switches to the next
-            best model across {directApiCount} free providers ({models.length} live models).
+            address. It routes across {directApiCount} direct APIs and {models.length} listed models
+            when your chosen providers are eligible and available. Some providers require their own
+            API key or credit balance.
           </p>
         </div>
 
@@ -181,11 +183,12 @@ export default async function LocalProxyPage() {
           <div className="rounded-lg border border-zinc-800 bg-zinc-950/75 p-4">
             <div className="flex items-center gap-2 font-mono text-xs font-semibold text-amber-300">
               <Activity className="h-4 w-4" />
-              <span>3. Instant Backup Switching</span>
+              <span>3. Pre-Response Failover</span>
             </div>
             <p className="mt-1.5 text-xs text-zinc-400">
-              Provider #1 full? FreeBench parks it to cool down and retries Provider #2 mid-stream
-              so you keep coding.
+              When an upstream fails before response output begins, FreeBench can cool it down and
+              try another eligible provider. It cannot resume a response on a different model after
+              streaming has started.
             </p>
           </div>
         </div>
@@ -194,8 +197,9 @@ export default async function LocalProxyPage() {
           <div className="flex items-center gap-2 text-xs text-zinc-300">
             <Lock className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
             <span>
-              <strong>100% Local &amp; Private:</strong> Your code and API keys stay on your
-              computer and never touch FreeBench servers.
+                <strong>Local proxy:</strong> Requests go from your computer to the selected provider.
+                Provider retention and training terms vary. Optional reporting flags share limited
+                telemetry with FreeBench only when enabled.
             </span>
           </div>
           <Link
@@ -215,7 +219,7 @@ export default async function LocalProxyPage() {
             Start in 30 Seconds (2 Steps)
           </h2>
           <span className="font-mono text-[11px] text-emerald-400">
-            No credit card · Works out of the box
+            Local launch · Provider limits vary
           </span>
         </div>
 
@@ -237,9 +241,12 @@ export default async function LocalProxyPage() {
               <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
               <div className="space-y-1">
                 <p>
-                  <strong>Works right away with 0 API keys:</strong> Kilo Gateway (
+                  <strong>Recurring-free routes are the default:</strong> Kilo Gateway (
                   <code className="font-mono text-emerald-100">:free</code> models), OVHcloud AI
-                  Endpoints, and Pollinations run anonymously with zero signup.
+                  Endpoints and Pollinations are trial-credit options. OVHcloud supports anonymous
+                  access with per-IP limits; Pollinations requires a key and positive eligible balance
+                  for its $0 models. Pass <code className="font-mono">--include-trial-credit</code> to
+                  allow trial routes.
                 </p>
                 <p className="text-emerald-200/80">
                   Once running, open{' '}
@@ -272,15 +279,15 @@ export default async function LocalProxyPage() {
           <div className="flex items-center gap-2">
             <KeyRound className="h-4 w-4 text-cyan-400" />
             <h2 className="text-sm font-semibold text-zinc-100">
-              Optional: Add 2–3 Free Keys for Faster Models &amp; 10x Higher Limits
+              Optional: Add Provider Keys for More Routing Options
             </h2>
           </div>
           <CopyButton text="GROQ_API_KEY=your_key" label="Copy .env.local example" />
         </div>
 
         <p className="text-xs leading-relaxed text-zinc-400">
-          Anonymous providers are great for testing in seconds. When you want faster speeds or
-          stronger frontier models, grab free no-credit-card keys from any of these and add them to{' '}
+          Some providers require a key, and limits differ by provider and model. Check each provider&apos;s
+          current eligibility before adding a key to{' '}
           <code className="rounded bg-zinc-950 px-1.5 py-0.5 font-mono text-zinc-200">
             .env.local
           </code>
@@ -455,12 +462,12 @@ export default async function LocalProxyPage() {
             <div className="space-y-2.5">
               <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-zinc-300">
                 <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-                <span>Security &amp; Privacy Guarantees</span>
+                <span>Local Routing &amp; Provider Privacy</span>
               </div>
               <ul className="space-y-1.5 text-xs text-zinc-300">
                 <li>
-                  <strong>Keys stay 100% local:</strong> API keys and prompts go directly from your
-                  machine to the upstream provider.
+                  <strong>Provider-bound requests:</strong> Prompts and provider keys go directly
+                  from your machine to the selected upstream. Check that provider&apos;s data terms.
                 </li>
                 <li>
                   <strong>Loopback-only by default:</strong> Binds strictly to{' '}

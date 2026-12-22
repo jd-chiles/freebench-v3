@@ -77,13 +77,6 @@ function getEffectiveApiKeyConfig(
   slug: ProviderSlug,
   envVar: string
 ): { opencode: string; litellm: string; tsExpr: string } {
-  if (slug === 'pollinations') {
-    return {
-      opencode: 'pollinations',
-      litellm: 'pollinations',
-      tsExpr: '"pollinations"',
-    };
-  }
   if (slug === 'kilo') {
     return {
       opencode: '{env:KILO_API_KEY}',
@@ -385,7 +378,6 @@ npx freebench proxy ${proxyFlags.join(' ')}
   const envLines: string[] = [];
   for (const route of directApiRoutes) {
     if (
-      route.offering.provider_slug === 'pollinations' ||
       route.offering.provider_slug === 'kilo' ||
       route.offering.provider_slug === 'ovhcloud'
     ) {

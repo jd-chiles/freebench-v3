@@ -4,11 +4,9 @@ import type { ProviderSlug } from '@/lib/supabase/types';
 export const MY_KEYS_STORAGE_KEY = 'freebench:my-keys';
 
 export const KEYLESS_PROVIDERS: readonly ProviderSlug[] = [
-  'openrouter',
   'kilo',
   'opencode',
   'ovhcloud',
-  'pollinations',
 ];
 
 function getValidProviderSet(): Set<string> {

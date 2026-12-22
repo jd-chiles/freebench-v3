@@ -533,12 +533,12 @@
           "context_window": 128000,
           "supports_tools": true,
           "supports_vision": false,
-          "rpm_limit": "Anonymous rate limit",
-          "rpd_limit": "Ongoing free tier",
-          "tier_type": "always_free",
+          "rpm_limit": "20 RPM shared across free models",
+          "rpd_limit": "2,000 requests per rolling 24 hours shared across free models",
+          "tier_type": "trial_credit",
           "trains_on_data": false,
           "requires_credit_card": false,
-          "signup_url": "https://pollinations.ai/",
+          "signup_url": "https://enter.pollinations.ai/keys",
           "zdr_available": false,
           "last_checked_at": "2026-11-24T06:00:00.000Z"
         }

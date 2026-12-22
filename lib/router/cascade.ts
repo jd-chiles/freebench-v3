@@ -523,7 +523,7 @@ export function planCascade(
         const cfg = providersConfig[offering.provider_slug];
         if (!cfg) continue;
         if (directApiOnly && cfg.access_mode === 'harness_only') continue;
-        if (options.alwaysFreeOnly && offering.tier_type !== 'always_free') continue;
+        if (options.alwaysFreeOnly !== false && offering.tier_type !== 'always_free') continue;
         if (options.zeroTrainingOnly && offering.trains_on_data) continue;
 
         // Offering-level hard capability checks

@@ -570,7 +570,7 @@ describe('Provider Pollers', () => {
     expect(result.models[0]?.tier_type).toBe('always_free');
   });
 
-  it('pollPollinations keeps anonymous/free text models', async () => {
+  it('pollPollinations lists public zero-price text models with trial-credit access', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () =>
@@ -598,6 +598,11 @@ describe('Provider Pollers', () => {
     const result = await pollPollinations();
     expect(result.ok).toBe(true);
     expect(result.models.map((m) => m.provider_model_id)).toEqual(['openai-fast']);
+    expect(result.models[0]?.tier_type).toBe('trial_credit');
+    expect(result.models[0]?.rpm_limit).toBe('20 RPM shared across free models');
+    expect(result.models[0]?.rpd_limit).toBe(
+      '2,000 requests per rolling 24 hours shared across free models'
+    );
   });
 
   it('pollOvhCloud keeps anonymous chat LLMs and filters audio/image/embedding/guard endpoints', async () => {

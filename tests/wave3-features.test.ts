@@ -37,15 +37,23 @@ describe('Wave 3 Canary Probes, Router API, MCP, Stack Pins & Escape Hatch', () 
         { provider_slug: 'google', provider_model_id: 'gemini-2.5-flash', last_probe_at: null },
       ],
       4,
-      { GROQ_API_KEY: 'test-key' }
+      { GROQ_API_KEY: 'test-key', POLLINATIONS_API_KEY: 'polli-key' }
     );
 
-    // Google has no key so excluded; Pollinations & Groq round-robined with nulls first
+    // Google has no key so excluded; eligible Pollinations & Groq are round-robined with nulls first.
     expect(selected.map((t) => `${t.provider_slug}:${t.provider_model_id}`)).toEqual([
       'pollinations:openai-large',
       'groq:llama-3.3-70b-versatile',
       'pollinations:openai-fast',
     ]);
+
+    expect(
+      selectStalestProbeTargets(
+        [{ provider_slug: 'pollinations', provider_model_id: 'openai-fast', last_probe_at: null }],
+        1,
+        {}
+      )
+    ).toEqual([]);
 
     expect(compute7dUptimePct([{ ok: true }, { ok: true }, { ok: false }, { ok: true }])).toBe(75);
     expect(compute7dUptimePct([])).toBeNull();
@@ -228,7 +236,6 @@ describe('Wave 3 Canary Probes, Router API, MCP, Stack Pins & Escape Hatch', () 
     );
     expect(selected.map((t) => `${t.provider_slug}:${t.provider_model_id}`)).toEqual([
       'kilo:minimax/minimax-m2.5:free',
-      'pollinations:openai-fast',
     ]);
 
     const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(

@@ -506,7 +506,7 @@ export function generateSocialDrafts(input: SocialGeneratorInput): SocialDraft[]
     const proxyUrl = `${siteUrl}/proxy`;
     const isRelease = item.source_type === 'agent_release';
     const hook = isRelease
-      ? `${item.source_name}: ${item.title}\n\nWant to run it for $0 without hitting 429 rate limits? Point it at FreeBench Auto-Router (works with 0 API keys).`
+      ? `${item.source_name}: ${item.title}\n\nTry FreeBench Auto-Router with eligible free providers. Provider access and rate limits vary.`
       : `Via ${item.source_name}: "${item.title}"\n\n${topCoding ? `Current #1 free model on FreeBench: ${topCoding.display_name} (${pickBestProviderLabel(topCoding)}).` : 'Live free-tier rankings & zero-cost failover:'}`;
     const tags = selectSocialHashtags('kol_commentary', `${item.source_name} ${item.title}`).join(' ');
 

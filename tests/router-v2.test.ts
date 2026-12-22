@@ -89,6 +89,29 @@ describe('Gen 2 Auto Router', () => {
       .toEqual([paidModel.canonical_id]);
   });
 
+  it('excludes trial-credit providers from always-free route filters', () => {
+    const trialModel = makeModel({
+      providers: [makeOffering({ provider_slug: 'ovhcloud', tier_type: 'trial_credit' })],
+    });
+
+    expect(filterApiModels([trialModel], new URLSearchParams('always_free=1'))).toEqual([]);
+    expect(filterApiModels([trialModel], new URLSearchParams()).map((model) => model.canonical_id))
+      .toEqual([trialModel.canonical_id]);
+  });
+
+  it('routes recurring-free by default and admits trial credit only by explicit opt-in', () => {
+    const trialModel = makeModel({
+      providers: [makeOffering({ provider_slug: 'ovhcloud', tier_type: 'trial_credit' })],
+    });
+    const request = { messages: [{ role: 'user' as const, content: 'Summarize this note.' }] };
+
+    expect(selectDynamicRoute([trialModel], request).recommended).toBeNull();
+    expect(selectDynamicRoute([trialModel], { ...request, include_trial_credit: true }).recommended)
+      .toMatchObject({ provider_slug: 'ovhcloud' });
+    expect(selectDynamicRoute([trialModel], { ...request, always_free: false }).recommended)
+      .toMatchObject({ provider_slug: 'ovhcloud' });
+  });
+
   it('keeps provider-diverse candidates beyond the six-route planning default', () => {
     const providers = Object.entries(getProvidersConfig())
       .filter(([, config]) => config.access_mode === 'direct_api')

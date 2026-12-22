@@ -120,7 +120,13 @@ describe('Pulse Aggregator & Snippet Generator', () => {
     const pollinationsCurl = generateProviderSnippets('pollinations', 'openai').find(
       (s) => s.id === 'curl'
     )?.code;
-    expect(pollinationsCurl).not.toContain('Authorization: Bearer');
+    expect(pollinationsCurl).toContain('Authorization: Bearer ${POLLINATIONS_API_KEY}');
+    const pollinationsOpenCode = generateProviderSnippets('pollinations', 'openai').find(
+      (s) => s.id === 'opencode'
+    )?.code;
+    expect(JSON.parse(pollinationsOpenCode!).provider.pollinations.options.apiKey).toBe(
+      '{env:POLLINATIONS_API_KEY}'
+    );
     expect(cfSnippets.find((s) => s.id === 'opencode')?.code).toContain(
       '<YOUR_CLOUDFLARE_ACCOUNT_ID>'
     );
