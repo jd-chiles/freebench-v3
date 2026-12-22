@@ -28,7 +28,7 @@ export async function checkSite(origin) {
       const errors = [];
       const consoleErrors = [];
       let currentRoute = 'initial page load';
-      page.on('pageerror', error => errors.push(error.message));
+      page.on('pageerror', error => errors.push(`${currentRoute}: ${error.message}`));
       page.on('console', message => {
         if (message.type() !== 'error') return;
         const text = message.text();
@@ -117,7 +117,7 @@ export async function checkSite(origin) {
           console.log(engine.name(), width, routePath);
         }
       }
-      assert.deepEqual(errors, []);
+      assert.deepEqual(errors, [], errors.join('\n'));
       assert.deepEqual(consoleErrors, [], consoleErrors.join('\n'));
     } finally {
       await browser.close();

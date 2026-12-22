@@ -98,6 +98,7 @@ it('runs the responsive browser matrix and preserves screenshots as a CI artifac
   expect(browserSmoke).toContain('consoleErrors');
   expect(browserSmoke).toContain('let currentRoute =');
   expect(browserSmoke).toContain('consoleErrors.join');
+  expect(browserSmoke).toContain('errors.join');
   expect(browserSmoke).toContain("url.pathname.startsWith('/_vercel/')");
   expect(browserSmoke).toContain("text.includes('Falling back to browser navigation')");
   expect(ci).toContain('actions/upload-artifact@v4');
