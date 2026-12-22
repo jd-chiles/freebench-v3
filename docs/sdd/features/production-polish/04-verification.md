@@ -18,7 +18,7 @@ Public GETs returned 200 for the 15 top-level pages listed below, two API endpoi
 | REQ-003 | Newsletter, report-429, report-health in isolated staging | Compare responses and UI with stored rows for success, duplicate, RLS denial, missing config, malformed input, rate limit and retry. No false confirmations or duplicate success events. |
 | REQ-004 | /eval, /benchmarks, /methodology, /research, monthly and availability pages, three research APIs | Reconcile displayed scores, sample sizes, dates and downloads with fixture records. Incomplete results never replace complete scores. Unknown editions and IDs return correct errors. |
 | REQ-004 | /pulse, /status, /social, /changelog, /api/v1/models, sitemap, feed, llms.txt and provider redirects | Crawl internal links, validate feeds and destinations, check source timestamps against schedules. Degraded source visible. Draft previews cause no publication. |
-| REQ-005 | Scheduled jobs and staging failure injection | Distinct batch status and coverage, no silent failed sync, no score on incomplete evaluation, no unbounded retries. Compare completed scores and empty batches as well as job status. |
+| REQ-005 | Scheduled jobs, provider credential fixtures, tier-filter regression and staging failure injection | Distinct batch status and coverage, no silent failed sync, no score on incomplete evaluation, recurring always-free evaluation only, no unbounded retries. Compare completed scores and empty batches as well as job status. |
 | REQ-006 | CLI, MCP, proxy and release paths | Packed binaries start, MCP initializes and lists tools, mock 429 fails over within deadline. Dry run succeeds. Unauthorized migration, publication and revalidation fail safely. |
 
 ## Local commands for implementation
