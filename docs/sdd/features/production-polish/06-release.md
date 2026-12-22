@@ -2,7 +2,7 @@
 
 Status: Pending
 
-The current PR head `edb2dab27b15ac955b0dff64ea0d500515beb43e` passed both hosted CI jobs in [run 51143723755](https://github.com/jd-chiles/freebench-v3/actions/runs/51143723755), including Node 20 CLI/MCP/package checks and SDD evidence retry tests. The browser matrix covered 11 routes, 3 widths and Chromium/WebKit, including empty-search recovery and a simulated 400 ms delayed route; its 66 screenshots are in [artifact 17583628018](https://github.com/jd-chiles/freebench-v3/actions/runs/51143723755/artifacts/17583628018). Production promotion remains pending on the release evidence below.
+Application candidate `d462bdc01811ec7b25c6f9d45696cd10305622df` passed both hosted CI jobs in [run 51145901584](https://github.com/jd-chiles/freebench-v3/actions/runs/51145901584), including Node 20 CLI/MCP/package checks and SDD evidence retry tests. The browser matrix covered 11 routes, 3 widths and Chromium/WebKit, including empty-search recovery and a simulated 400 ms delayed route; its 66 screenshots are in [artifact 17583453308](https://github.com/jd-chiles/freebench-v3/actions/runs/51145901584/artifacts/17583453308). Production promotion remains pending on the release evidence below.
 
 ## Read-only production health snapshot (2026-12-22)
 
