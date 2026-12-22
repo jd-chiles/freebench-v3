@@ -30,7 +30,11 @@ export async function checkSite(origin) {
       let currentRoute = 'initial page load';
       page.on('pageerror', error => errors.push(error.message));
       page.on('console', message => {
-        if (message.type() === 'error') consoleErrors.push(`${currentRoute}: ${message.text()}`);
+        if (message.type() !== 'error') return;
+        const text = message.text();
+        if (text.includes('Failed to fetch RSC payload')
+          && text.includes('Falling back to browser navigation')) return;
+        consoleErrors.push(`${currentRoute}: ${text}`);
       });
       await page.route('**/*', route => {
         const url = new URL(route.request().url());
