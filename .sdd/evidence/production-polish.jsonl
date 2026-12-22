@@ -32,3 +32,5 @@
 {"artifacts": [], "command": "npm run typecheck; npm test -- --run tests/workflows.test.ts tests/providers.test.ts tests/router-v2.test.ts; git diff --check", "outcome": "passed", "recorded_at": "2026-12-22T15:55:10Z", "requirements": ["REQ-005"], "summary": "Typecheck passed; 38 provider, workflow and router tests passed; workflow test confirms Pollinations key wiring and excludes paid Mistral from free-tier jobs; diff whitespace check passed."}
 
 {"artifacts": [], "command": "npm test", "outcome": "passed", "recorded_at": "2026-12-22T15:59:41Z", "requirements": ["REQ-001", "REQ-002", "REQ-005"], "summary": "Full suite passed: 224 tests across 32 files, including the provider workflow credential and paid-tier gating regression."}
+{"artifacts": [], "command": "npm test -- --run tests/workflows.test.ts tests/providers.test.ts tests/router-v2.test.ts; git diff --check", "outcome": "passed", "recorded_at": "2026-12-22T16:03:38Z", "requirements": ["REQ-005"], "summary": "38 provider, router and workflow tests passed; credentials are present in all provider-polling full-sync and evaluation workflows; paid Mistral is excluded; whitespace check passed."}
+
