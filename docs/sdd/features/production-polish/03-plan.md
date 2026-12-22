@@ -39,7 +39,7 @@ All ten tasks include checks beyond local code changes. Checkboxes stay open unt
 
 | Tasks | Implemented and locally verified | Outstanding |
 | --- | --- | --- |
-| 001, 006 | Hosted clean Linux CI passed on `ba5cead411b82a8d7542f4c366e6572ef4ce2108`; includes typecheck, lint, 246 tests, CLI/MCP on Node 20 and 22, build, and browser smoke | Publisher identity and production migration authorization/target checks |
+| 001, 006 | Hosted clean CI passed on `b923d60a6536a4946c790438e949fc71a5fadd33`; includes typecheck, lint, 246 tests, CLI/MCP on Node 20 and 22, build, and browser smoke | Publisher identity and production migration authorization/target checks |
 | 002, 003 | Write error handling, concurrency, retry and demo behavior with isolated database doubles; enforce Pollinations credentials in router, probes and generated snippets; browser routes and responsive layouts passed | Staging database policies, newsletter delivery integration and hosted failure injection |
 | 004, 005 | Strict scheduled syncs, revalidation errors, per-batch counts and last successful sync timestamp; history-aware selection and cooldown fixtures; Pollinations credentials in full-sync/probe jobs; scheduled evaluation restricted to recurring always-free offerings | Hosted quota, provider schema and coverage observation |
 | 007, 008 | Filter, comparison and newsletter UI changes; count-free provider search and Escape focus return; provider tier, privacy and streaming limits corrected; 66 Chromium/WebKit screenshots across three widths; local sitemap and feed checks | Full keyboard/accessibility review across all paths, slow-network and empty-data coverage, fresh live exports and all provider destinations |
