@@ -105,6 +105,7 @@ it('runs the responsive browser matrix and preserves screenshots as a CI artifac
   expect(ci).toContain('retention-days: 14');
   expect(ci).toContain('image: mcr.microsoft.com/playwright:v1.66.0-resolute');
   expect(ci).not.toContain('npx playwright install');
+  expect(ci).toContain('python tests/test_agentic_sdd.py');
 });
 
 

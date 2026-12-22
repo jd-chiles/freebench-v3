@@ -32,6 +32,8 @@ jobs:
           node dist/freebench.mjs proxy --help
           npm pack --dry-run
       - run: node scripts/smoke-mcp.mjs
+      - name: Verify SDD evidence retry semantics
+        run: python tests/test_agentic_sdd.py
 
   verify:
     runs-on: ubuntu-latest
