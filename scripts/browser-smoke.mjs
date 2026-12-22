@@ -32,8 +32,14 @@ export async function checkSite(origin) {
       page.on('console', message => {
         if (message.type() === 'error') consoleErrors.push(`${currentRoute}: ${message.text()}`);
       });
-      await page.route('**/*', route => new URL(route.request().url()).origin === origin
-        ? route.continue() : route.abort());
+      await page.route('**/*', route => {
+        const url = new URL(route.request().url());
+        if (url.origin !== origin) return route.abort();
+        if (url.pathname.startsWith('/_vercel/')) {
+          return route.fulfill({ status: 204, body: '' });
+        }
+        return route.continue();
+      });
       for (const width of [375, 768, 1440]) {
         await page.setViewportSize({ width, height: 900 });
         for (const routePath of paths) {
