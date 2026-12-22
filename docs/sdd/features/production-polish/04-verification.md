@@ -11,7 +11,7 @@ Public GETs returned 200 for the 15 top-level pages listed below, two API endpoi
 | Requirement | Exercise | Pass condition |
 | --- | --- | --- |
 | REQ-001 | Clean Ubuntu install, lint, typecheck, tests, build, smoke and workflow validation | All pass on one SHA without local files or production credentials. Record CI link and prior rollback SHA. |
-| REQ-002 | /, /models, /providers, /best/agentic-coding, /models/gemini-4-hydrogen, /providers/openrouter, /compare | Search, filter, clear and navigate back. Compare up to four models, reject fifth, remove and reload shared link. Correct model, score and provider retained. |
+| REQ-002 | /, /models, /providers, /best/agentic-coding, /models/gemini-2.5-flash, /providers/openrouter, /compare | Search, filter, clear and navigate back. Compare up to four models, reject fifth, remove and reload shared link. Correct model, score and provider retained. |
 | REQ-002 | /stack, /proxy, /guides, /guides/opencode, GET and POST /api/v1/route | Preview a prompt, change provider constraints, copy and parse config, exercise no eligible route, invalid input, timeout and retry. No unsupported fallback or secret leakage. |
 | REQ-002 | Provider-auth and streamed route failures | Pollinations is not auto-detected or emitted in generated credentials without `POLLINATIONS_API_KEY`; a keyed request uses its current OpenAI-compatible endpoint. Copy describes only pre-response failover and states provider privacy boundaries. |
 | REQ-002 | Every critical path at 375, 768 and 1440 px, Chromium and WebKit | Keyboard focus visible, menus close and return focus, labels and errors announced, no clipped actions or viewport overflow. Save screenshots and console errors. |
@@ -24,3 +24,4 @@ Public GETs returned 200 for the 15 top-level pages listed below, two API endpoi
 ## Local commands for implementation
 
 Run npm ci, npm run typecheck, npm run lint, npm test, npm run eval:dry, npm run benchmark:router -- --iterations=25, npm run build:cli, npm pack --dry-run ./packages/cli, npm run build, node scripts/smoke-audit.mjs and git diff --check. Add browser results, workflow validation and staging evidence separately. The prior 214-test result belongs to the earlier local candidate.
+
