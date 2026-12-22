@@ -48,7 +48,7 @@ import { computeCohortCompositeScores } from '@/lib/scoring/composite';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 import type { SyncErrorLogEntry } from '@/lib/supabase/types';
 import { APP_VERSION_TAG } from '@/lib/version';
-import { shouldFailSyncProcess } from '@/lib/sync/result';
+import { formatSyncStepSummary, shouldFailSyncProcess } from '@/lib/sync/result';
 
 interface CliFlags {
   dryRun: boolean;
@@ -349,6 +349,19 @@ async function main(): Promise<void> {
   const touchedCanonicalIds = new Set<string>();
 
   try {
+    const { data: previousSuccessfulRun, error: previousSuccessfulRunError } = await supabase
+      .from('sync_runs')
+      .select('completed_at')
+      .eq('status', 'success')
+      .neq('id', syncRunId)
+      .not('completed_at', 'is', null)
+      .order('completed_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    assertNoError(previousSuccessfulRunError, 'Failed reading last successful sync');
+    const previousSuccessfulAt =
+      typeof previousSuccessfulRun?.completed_at === 'string' ? previousSuccessfulRun.completed_at : null;
+
     const { count: existingAvailCount, error: availCountError } = await supabase
       .from('provider_availability')
       .select('id', { count: 'exact', head: true });
@@ -1112,10 +1125,12 @@ async function main(): Promise<void> {
           ? 'partial'
           : 'failed';
 
+    const completedAt = new Date().toISOString();
+    const lastSuccessfulAt = finalStatus === 'success' ? completedAt : previousSuccessfulAt;
     const { error: finishErr } = await supabase
       .from('sync_runs')
       .update({
-        completed_at: new Date().toISOString(),
+        completed_at: completedAt,
         status: finalStatus,
         providers_succeeded: providersSucceeded,
         providers_failed: providersFailed,
@@ -1131,9 +1146,15 @@ async function main(): Promise<void> {
       `[Sync Complete] status=${finalStatus} providers_ok=${providersSucceeded} providers_failed=${providersFailed} active_models=${activeCount ?? 0} benchmarks_updated=${benchmarksUpdated} pulse_items=${pulseItemsAdded}`
     );
     if (process.env.GITHUB_STEP_SUMMARY) {
-      appendFileSync(process.env.GITHUB_STEP_SUMMARY,
-        `### Sync ${finalStatus}\nProviders succeeded: ${providersSucceeded}, failed: ${providersFailed}. ` +
-        `Updated benchmarks: ${benchmarksUpdated}. Pulse items: ${pulseItemsAdded}. Errors: ${errorLog.length}.\n`);
+      appendFileSync(process.env.GITHUB_STEP_SUMMARY, formatSyncStepSummary({
+        status: finalStatus,
+        providersSucceeded,
+        providersFailed,
+        benchmarksUpdated,
+        pulseItemsAdded,
+        errorCount: errorLog.length,
+        lastSuccessfulAt,
+      }));
     }
     if (shouldFailSyncProcess(flags.failOnPartial, finalStatus)) {
       process.exitCode = 1;

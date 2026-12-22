@@ -41,7 +41,7 @@ All ten tasks include checks beyond local code changes. Checkboxes stay open unt
 | --- | --- | --- |
 | 001, 006 | Review branch CI, local fonts, dependency updates, offline CLI, sitemap and browser gates | Clean hosted run, publisher and migration identity checks |
 | 002, 003 | Write error handling, concurrency, retry and demo behavior with isolated database doubles; enforce Pollinations credentials in router, probes and generated snippets | Staging database policies and delivery integration |
-| 004, 005 | Strict scheduled syncs, revalidation errors, per-batch counts, history-aware selection and cooldown fixtures; pass Pollinations credentials into full-sync/probe jobs and limit scheduled evaluations to recurring always-free offerings | Hosted quota, provider schema and coverage observation |
+| 004, 005 | Strict scheduled syncs, revalidation errors, per-batch counts and last successful sync timestamp; history-aware selection and cooldown fixtures; pass Pollinations credentials into full-sync/probe jobs and limit scheduled evaluations to recurring always-free offerings | Hosted quota, provider schema and coverage observation |
 | 007, 008 | Filter, comparison and newsletter UI changes; count-free provider search and Escape focus return; provider tier, privacy and streaming limits corrected; Chromium and WebKit at three widths; local sitemap and feed checks | Full keyboard/accessibility review across all paths, slow-network and empty-data coverage, fresh live exports and all provider destinations |
 | 009, 010 | CLI size reduction; Node 22 release gates and new Node 20 minimum-version CLI/MCP/package CI job; local release gates | Hosted capacity, approved deployment, rollback evidence and live observation |
 
