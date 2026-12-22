@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, it } from 'vitest';
 import { getProvidersConfig } from '@/lib/providers/types';
+import { validateMigrationDispatch, type MigrationDispatchInput } from '@/scripts/migration-dispatch';
 
 const workflow = (name: string) =>
   readFileSync(resolve(process.cwd(), '.github/workflows', name), 'utf8');
@@ -45,12 +46,38 @@ it('requires the fixed production project and exact reviewed SHA before migratio
   const migrate = workflow('migrate-production.yml');
   expect(migrate).toContain("if: github.ref == 'refs/heads/main'");
   expect(migrate).toContain('EXPECTED_PROJECT_REF: wekfapdtdzkaudkymrpb');
-  expect(migrate).toContain('CONFIRM_PROJECT_REF');
-  expect(migrate).toContain('CONFIRM_SHA" != "$GITHUB_SHA"');
-  expect(migrate).toContain('APPLY_MIGRATIONS" == "true" && "$CONFIRM_SHA" != "$GITHUB_SHA"');
+  expect(migrate).toContain('run: npx tsx scripts/migration-dispatch.ts');
   expect(migrate).toContain('supabase db push --linked --dry-run');
   expect(migrate).toContain('supabase db push --linked --yes');
   expect(migrate).toContain('persist-credentials: false');
+});
+
+it('rejects a wrong migration target and stale apply SHA while allowing safe dry-runs', () => {
+  const valid: MigrationDispatchInput = {
+    githubRef: 'refs/heads/main',
+    expectedProjectRef: 'project-ref',
+    confirmProjectRef: 'project-ref',
+    apply: false,
+    confirmSha: '',
+    githubSha: 'reviewed-sha',
+  };
+  expect(() => validateMigrationDispatch(valid)).not.toThrow();
+  expect(() => validateMigrationDispatch({ ...valid, confirmProjectRef: 'other-project' })).toThrow(
+    'Project confirmation did not match the fixed production target.'
+  );
+  expect(() => validateMigrationDispatch({ ...valid, apply: true })).toThrow(
+    'Apply requires the exact SHA from the reviewed dry-run plan.'
+  );
+  expect(() => validateMigrationDispatch({
+    ...valid,
+    apply: true,
+    confirmSha: 'stale-sha',
+  })).toThrow('The confirmed SHA does not match this workflow run.');
+  expect(() => validateMigrationDispatch({
+    ...valid,
+    apply: true,
+    confirmSha: valid.githubSha,
+  })).not.toThrow();
 });
 
 
