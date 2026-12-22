@@ -116,4 +116,17 @@ it('runs the responsive browser matrix and preserves screenshots as a CI artifac
   expect(ci).toContain('python tests/test_agentic_sdd.py');
 });
 
+it('runs the isolated migration rehearsal in CI with a digest-pinned Postgres image', () => {
+  const ci = workflow('ci.yml');
+  expect(ci).toContain('database-rehearsal:');
+  expect(ci).toContain('FREEBENCH_TEST_POSTGRES_IMAGE: postgres@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24');
+  expect(ci).toContain('docker pull "$FREEBENCH_TEST_POSTGRES_IMAGE"');
+  expect(ci).toContain('run: ./tests/database/run-sprint-2.ps1');
+  const rehearsal = readFileSync(resolve(process.cwd(), 'tests/database/run-sprint-2.ps1'), 'utf8');
+  expect(rehearsal).toContain('$env:FREEBENCH_TEST_POSTGRES_IMAGE');
+  expect(rehearsal).toContain('--network none');
+  expect(rehearsal).toContain('production-polish-newsletter-rls.sql');
+});
+
+
 
