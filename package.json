@@ -26,6 +26,7 @@
     "eval:dry": "tsx scripts/eval.ts --dry-run",
     "eval:calibrate": "tsx scripts/eval.ts --calibrate",
     "benchmark:router": "tsx scripts/benchmark-router.ts",
+    "bench:shadow": "tsx scripts/shadow-benchmark.ts",
     "social": "tsx scripts/social.ts",
     "cli": "tsx bin/freebench.ts",
     "proxy": "tsx bin/freebench.ts proxy",

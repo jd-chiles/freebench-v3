@@ -69,9 +69,9 @@ jobs:
         run: |
           if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
             set +e
-            FB_EVAL_BATCH=frontier npx tsx scripts/eval.ts --frontier --limit=2 --delay=1500 --max-minutes=12 --write
+            FB_EVAL_BATCH=frontier npx tsx scripts/eval.ts --frontier --limit=2 --delay=1500 --max-minutes=12 --write --allow-empty
             frontier_status=$?
-            FB_EVAL_BATCH=unscored npx tsx scripts/eval.ts --unscored --limit=4 --delay=1500 --max-minutes=12 --write
+            FB_EVAL_BATCH=unscored npx tsx scripts/eval.ts --unscored --limit=4 --delay=1500 --max-minutes=12 --write --allow-empty
             unscored_status=$?
             if (( frontier_status != 0 || unscored_status != 0 )); then
               exit 1
@@ -99,4 +99,3 @@ jobs:
             exit 1
           fi
           npx tsx scripts/eval.ts "--$mode" "--limit=$limit" --delay=1500 --max-minutes=24 --write
-

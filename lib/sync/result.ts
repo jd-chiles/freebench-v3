@@ -1,5 +1,9 @@
 export type SyncFinalStatus = 'success' | 'partial' | 'failed';
 
+export interface SyncStatusError {
+  source?: string;
+}
+
 export interface SyncStepSummary {
   status: SyncFinalStatus;
   providersSucceeded: number;
@@ -8,6 +12,16 @@ export interface SyncStepSummary {
   pulseItemsAdded: number;
   errorCount: number;
   lastSuccessfulAt: string | null;
+}
+
+/** Provider degradation can make a run partial; orchestration errors remain fatal. */
+export function resolveSyncFinalStatus(
+  errors: readonly SyncStatusError[],
+  hasSuccessfulSource: boolean
+): SyncFinalStatus {
+  if (errors.length === 0) return 'success';
+  if (errors.some((error) => error.source === 'orchestrator')) return 'failed';
+  return hasSuccessfulSource ? 'partial' : 'failed';
 }
 
 /** Mark strict scheduled syncs failed for any incomplete persisted run. */

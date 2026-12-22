@@ -8,10 +8,17 @@ const workflow = (name: string) =>
   readFileSync(resolve(process.cwd(), '.github/workflows', name), 'utf8');
 
 it('provides Pollinations credentials to provider polling and keeps scheduled evals recurring-free', () => {
-  for (const name of ['sync.yml', 'benchmarks.yml']) {
-    expect(workflow(name)).toContain('POLLINATIONS_API_KEY: ${{ secrets.POLLINATIONS_API_KEY }}');
-    expect(workflow(name)).not.toContain('MISTRAL_API_KEY');
-  }
+  const sync = workflow('sync.yml');
+  expect(sync).toContain('POLLINATIONS_API_KEY: ${{ secrets.POLLINATIONS_API_KEY }}');
+  expect(sync).not.toContain('MISTRAL_API_KEY');
+  expect(sync).toContain('if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then');
+  expect(sync).toContain('--fail-on-partial');
+
+  const benchmarks = workflow('benchmarks.yml');
+  expect(benchmarks).toContain('POLLINATIONS_API_KEY: ${{ secrets.POLLINATIONS_API_KEY }}');
+  expect(benchmarks).not.toContain('MISTRAL_API_KEY');
+  expect(benchmarks).toContain('if [[ "$GITHUB_EVENT_NAME" != schedule ]]; then');
+  expect(benchmarks).toContain('strict_flag+=(--fail-on-partial)');
 
   const sweep = workflow('eval-sweep.yml');
   const scheduledProviders = ['groq', 'openrouter', 'kilo', 'cloudflare', 'google', 'sambanova', 'chutes', 'siliconflow', 'zai'] as const;
@@ -24,6 +31,7 @@ it('provides Pollinations credentials to provider polling and keeps scheduled ev
   }
   for (const name of ['eval.yml', 'eval-sweep.yml']) {
     const evalWorkflow = workflow(name);
+    expect(evalWorkflow).toContain('--allow-empty');
     expect(evalWorkflow).not.toContain('POLLINATIONS_API_KEY');
     expect(evalWorkflow).not.toContain('MISTRAL_API_KEY');
     expect(evalWorkflow).not.toContain('CEREBRAS_API_KEY');

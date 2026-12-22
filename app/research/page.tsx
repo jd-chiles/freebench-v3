@@ -10,6 +10,11 @@ export const metadata = pageMetadata(
 
 const research = [
   {
+    href: '/research/benchmark-evidence',
+    title: 'LiveBench 2.0 evidence snapshot',
+    description: 'Inspect dated source category results, model-match coverage, and downloadable evidence. These results are shown separately from FreeBench scores and routing.',
+  },
+  {
     href: '/research/free-llm-availability',
     title: 'Free LLM API availability',
     description: 'Compare successful requests, HTTP 429s, and latency measurements from rotating endpoint probes. Download the underlying observations.',

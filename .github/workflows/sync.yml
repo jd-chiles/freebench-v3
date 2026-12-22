@@ -43,5 +43,9 @@ jobs:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
           BLUESKY_HANDLE: ${{ secrets.BLUESKY_HANDLE }}
           BLUESKY_APP_PASSWORD: ${{ secrets.BLUESKY_APP_PASSWORD }}
-        run: npx tsx scripts/sync.ts --providers-only --with-probes --fail-on-partial
-
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            npx tsx scripts/sync.ts --providers-only --with-probes
+          else
+            npx tsx scripts/sync.ts --providers-only --with-probes --fail-on-partial
+          fi
