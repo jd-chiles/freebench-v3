@@ -58,7 +58,7 @@ jobs:
           npm pack --dry-run
       - run: node scripts/smoke-mcp.mjs
       - run: npm run build
-      - run: npx playwright install --with-deps chromium webkit
+      - run: npx playwright install chromium webkit
       - name: Run browser smoke matrix
         env:
           PLAYWRIGHT_SCREENSHOT_DIR: ${{ runner.temp }}/freebench-browser-smoke

@@ -102,6 +102,8 @@ it('runs the responsive browser matrix and preserves screenshots as a CI artifac
   expect(browserSmoke).toContain("text.includes('Falling back to browser navigation')");
   expect(ci).toContain('actions/upload-artifact@v4');
   expect(ci).toContain('retention-days: 14');
+  expect(ci).toContain('npx playwright install chromium webkit');
+  expect(ci).not.toContain('npx playwright install --with-deps');
 });
 
 
