@@ -21,6 +21,26 @@ export async function checkSite(origin) {
             await search.fill('no-such-fixture');
             await page.getByRole('button', { name: 'Clear search', exact: true }).click();
             assert.equal(await search.inputValue(), '');
+            const providerTrigger = page.getByRole('button', { name: /^Providers(?: \(\d+\))?$/ });
+            await providerTrigger.click();
+            const providerSearch = page.getByLabel('Search providers', { exact: true });
+            assert.equal(await providerSearch.getAttribute('placeholder'), 'Search providers...');
+            await providerSearch.fill('Mistral');
+            assert.equal(await page.getByRole('status').innerText(), 'No providers match this search.');
+            await providerSearch.fill('');
+            await page.keyboard.press('Escape');
+            assert.equal(await providerTrigger.getAttribute('aria-expanded'), 'false');
+            await page.waitForFunction(() => document.activeElement?.getAttribute('aria-expanded') === 'false'
+              && document.activeElement?.textContent?.includes('Providers'));
+            assert.equal(await providerTrigger.evaluate((element) => element === document.activeElement), true);
+
+            const keyMenuTrigger = page.getByRole('button', { name: 'Configure my free API keys' });
+            await keyMenuTrigger.click();
+            await page.keyboard.press('Escape');
+            assert.equal(await keyMenuTrigger.getAttribute('aria-expanded'), 'false');
+            await page.waitForFunction(() => document.activeElement?.getAttribute('aria-expanded') === 'false'
+              && document.activeElement?.getAttribute('aria-label') === 'Configure my free API keys');
+            assert.equal(await keyMenuTrigger.evaluate((element) => element === document.activeElement), true);
           } else if (path === '/compare') {
             const select = page.getByLabel('Add model to comparison');
             await select.selectOption({ index: 1 });
