@@ -13,6 +13,26 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  cli-node20:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - run: npm ci
+      - run: npm run build:cli
+      - name: Verify CLI and MCP on minimum Node version
+        working-directory: packages/cli
+        run: |
+          node dist/freebench.mjs --version
+          node dist/freebench.mjs route --offline
+          node dist/freebench.mjs proxy --help
+          npm pack --dry-run
+      - run: node scripts/smoke-mcp.mjs
+
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 10
