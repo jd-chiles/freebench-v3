@@ -12,10 +12,11 @@ See the [Sprint 1 findings](../../../freebench-sprint-1-audit.md) and [Sprint 2 
 
 ## Compatibility, configuration, security, and migration notes
 
-The historical Sprint 2 snapshot below recorded production through 0004 at that time. A later owner-authorized CLI migration applied 0005–0007, as documented below. The current production ledger has not been re-read, so neither local migration 0008 nor review migration 0009 is confirmed in production. Confirm the live ledger before planning any further changes. The dedicated Actions path still needs authenticated verification. The local staging environment uses a temporary network-isolated Postgres container. Hosted Supabase stays on its Free allocation.
+The historical Sprint 2 snapshot below recorded production through 0004 at that time. A later owner-authorized CLI migration applied 0005–0007, as documented below. A fresh local rehearsal applied migrations 0001–0010 and passed publication race fixtures against disposable network-isolated Postgres. The current production ledger has not been re-read, so migrations 0008–0010 are not confirmed in production. Confirm the live ledger before planning any further changes. The dedicated Actions path still needs authenticated verification. Hosted Supabase stays on its Free allocation.
 
 ## Limitations
 
 The [bootstrap CI run](https://github.com/jd-chiles/freebench-v3/actions/runs/47100128976) passed on `344af58`. The owner authorized the linked CLI for the one-time production migration. It applied `0005`–`0007` to `wekfapdtdzkaudkymrpb`, and the ledger and both writer functions were verified in that historical run. The application was pushed through commit `582164b`, and [CI passed](https://github.com/jd-chiles/freebench-v3/actions/runs/47144752314). These records are not a current migration-ledger check.
 
 The workflow still needs a project-scoped GitHub Actions credential before its first authenticated run. Hosted billing-cycle egress and peak compute headroom remain unverified.
+
