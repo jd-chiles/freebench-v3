@@ -27,15 +27,17 @@ export async function checkSite(origin) {
       page.setDefaultTimeout(10000);
       const errors = [];
       const consoleErrors = [];
+      let currentRoute = 'initial page load';
       page.on('pageerror', error => errors.push(error.message));
       page.on('console', message => {
-        if (message.type() === 'error') consoleErrors.push(message.text());
+        if (message.type() === 'error') consoleErrors.push(`${currentRoute}: ${message.text()}`);
       });
       await page.route('**/*', route => new URL(route.request().url()).origin === origin
         ? route.continue() : route.abort());
       for (const width of [375, 768, 1440]) {
         await page.setViewportSize({ width, height: 900 });
         for (const routePath of paths) {
+          currentRoute = `${engine.name()} ${routePath} at ${width}px`;
           const response = await page.goto(origin + routePath);
           assert.equal(response.status(), 200, `${engine.name()} ${routePath} at ${width}`);
           await page.getByRole('heading', { level: 1 }).first().waitFor();
@@ -106,7 +108,7 @@ export async function checkSite(origin) {
         }
       }
       assert.deepEqual(errors, []);
-      assert.deepEqual(consoleErrors, []);
+      assert.deepEqual(consoleErrors, [], consoleErrors.join('\n'));
     } finally {
       await browser.close();
     }

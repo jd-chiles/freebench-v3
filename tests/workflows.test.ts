@@ -96,6 +96,8 @@ it('runs the responsive browser matrix and preserves screenshots as a CI artifac
   }
   expect(browserSmoke).toContain('PLAYWRIGHT_SCREENSHOT_DIR');
   expect(browserSmoke).toContain('consoleErrors');
+  expect(browserSmoke).toContain('let currentRoute =');
+  expect(browserSmoke).toContain('consoleErrors.join');
   expect(ci).toContain('actions/upload-artifact@v4');
   expect(ci).toContain('retention-days: 14');
 });
