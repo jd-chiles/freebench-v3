@@ -2,7 +2,7 @@
 
 Status: Pending
 
-Application candidate `d462bdc01811ec7b25c6f9d45696cd10305622df` passed both hosted CI jobs in [run 51145901584](https://github.com/jd-chiles/freebench-v3/actions/runs/51145901584), including Node 20 CLI/MCP/package checks and SDD evidence retry tests. The browser matrix covered 11 routes, 3 widths and Chromium/WebKit, including empty-search recovery and a simulated 400 ms delayed route; its 66 screenshots are in [artifact 17583453308](https://github.com/jd-chiles/freebench-v3/actions/runs/51145901584/artifacts/17583453308). Production promotion remains pending on the release evidence below.
+Application candidate `da1276358f14c97a569eab2e40f63d65e2f16fa0` passed both hosted CI jobs in [run 51156134916](https://github.com/jd-chiles/freebench-v3/actions/runs/51156134916), including Node 20 CLI/MCP/package checks and SDD evidence retry tests. The browser matrix covered 11 routes, 3 widths and Chromium/WebKit, including empty-search recovery and a simulated 400 ms delayed route; its 66 screenshots are in [artifact 17587832681](https://github.com/jd-chiles/freebench-v3/actions/runs/51156134916/artifacts/17587832681). Migration dispatch is validated only after checkout and locked dependency installation; run 51156134916 passed on that revision. Preview access redirects to Vercel login, and the local browser could not reach the workspace loopback server, so manual interaction is unverified. Production promotion remains pending on the release evidence below.
 
 ## Read-only production health snapshot (2026-12-22)
 
