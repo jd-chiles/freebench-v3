@@ -83,12 +83,25 @@ export async function checkSite(origin) {
             assert.doesNotMatch(proxyCopy, /mid-stream/i);
           }
           const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-          assert.ok(overflow <= 1, `${engine.name()} ${routePath} at ${width} overflows by ${overflow}px`);
           const routeSlug = routePath === '/' ? 'home' : routePath.slice(1).replaceAll('/', '-');
           await page.screenshot({
             path: path.join(screenshotDir, `${engine.name()}-${width}-${routeSlug}.png`),
             fullPage: true,
           });
+          const overflowDetails = overflow > 1 ? await page.evaluate(() => {
+            return [...document.querySelectorAll('body *')]
+              .map((element) => ({
+                element,
+                rect: element.getBoundingClientRect(),
+              }))
+              .filter(({ element, rect }) => rect.right > innerWidth + 1
+                && rect.width > 0 && getComputedStyle(element).position !== 'fixed')
+              .sort((a, b) => b.rect.right - a.rect.right)
+              .slice(0, 8)
+              .map(({ element, rect }) => `${element.tagName.toLowerCase()}${element.id ? `#${element.id}` : ''}.${String(element.className).replaceAll(' ', '.').slice(0, 100)} right=${Math.round(rect.right)} text=${element.textContent?.trim().slice(0, 80)}`);
+          }) : [];
+          assert.ok(overflow <= 1,
+            `${engine.name()} ${routePath} at ${width} overflows by ${overflow}px: ${overflowDetails.join(' | ')}`);
           console.log(engine.name(), width, routePath);
         }
       }
