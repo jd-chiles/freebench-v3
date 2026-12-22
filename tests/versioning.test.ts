@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import { APP_USER_AGENT, APP_VERSION, APP_VERSION_TAG, SEMVER_REGEX } from '@/lib/version';
 import { bumpSemver } from '@/scripts/release';
@@ -43,5 +44,18 @@ describe('Semantic Versioning & Release Parity', () => {
     expect(bumpSemver('0.2.0', 'major')).toBe('1.0.0');
     expect(bumpSemver('0.2.0', '1.2.3')).toBe('1.2.3');
     expect(() => bumpSemver('0.2.0', 'bad-version')).toThrow();
+  });
+
+  it('runs the release dry-run without changing package or changelog files', () => {
+    const files = ['package.json', 'package-lock.json', 'packages/cli/package.json', 'CHANGELOG.md'];
+    const before = files.map((file) => fs.readFileSync(path.resolve(process.cwd(), file), 'utf8'));
+    const output = execFileSync(
+      process.execPath,
+      ['--import', 'tsx', 'scripts/release.ts', 'patch', '--dry-run'],
+      { cwd: process.cwd(), encoding: 'utf8' }
+    );
+
+    expect(output).toContain('[dry-run] Version bumped: v0.4.0 -> v0.4.1');
+    expect(files.map((file) => fs.readFileSync(path.resolve(process.cwd(), file), 'utf8'))).toEqual(before);
   });
 });

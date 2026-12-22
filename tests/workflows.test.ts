@@ -31,4 +31,26 @@ it('provides Pollinations credentials to provider polling and keeps scheduled ev
   }
 });
 
+it('keeps npm publishing dry-run-first and verifies release tag parity', () => {
+  const publish = workflow('publish-cli.yml');
+  expect(publish).toContain('default: true');
+  expect(publish).toContain('Verify tag matches packages/cli/package.json');
+  expect(publish).toContain('if [ "$TAG_VER" != "$CLI_VER" ]; then');
+  expect(publish).toContain('npm publish --access public --dry-run');
+  expect(publish).toContain('npm publish --access public');
+  expect(publish).toContain('working-directory: packages/cli');
+});
+
+it('requires the fixed production project and exact reviewed SHA before migrations', () => {
+  const migrate = workflow('migrate-production.yml');
+  expect(migrate).toContain("if: github.ref == 'refs/heads/main'");
+  expect(migrate).toContain('EXPECTED_PROJECT_REF: wekfapdtdzkaudkymrpb');
+  expect(migrate).toContain('CONFIRM_PROJECT_REF');
+  expect(migrate).toContain('CONFIRM_SHA" != "$GITHUB_SHA"');
+  expect(migrate).toContain('APPLY_MIGRATIONS" == "true" && "$CONFIRM_SHA" != "$GITHUB_SHA"');
+  expect(migrate).toContain('supabase db push --linked --dry-run');
+  expect(migrate).toContain('supabase db push --linked --yes');
+  expect(migrate).toContain('persist-credentials: false');
+});
+
 
