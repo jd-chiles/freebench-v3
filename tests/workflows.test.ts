@@ -54,7 +54,7 @@ it('requires the fixed production project and exact reviewed SHA before migratio
   const migrate = workflow('migrate-production.yml');
   expect(migrate).toContain("if: github.ref == 'refs/heads/main'");
   expect(migrate).toContain('EXPECTED_PROJECT_REF: wekfapdtdzkaudkymrpb');
-  const checkout = migrate.indexOf('actions/checkout@v7');
+  const checkout = migrate.indexOf('actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7');
   const dependencySetup = migrate.indexOf('run: npm ci');
   const dispatch = migrate.indexOf('run: npm exec -- tsx scripts/migration-dispatch.ts');
   expect(checkout).toBeGreaterThanOrEqual(0);
