@@ -13,6 +13,19 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  database-rehearsal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      FREEBENCH_TEST_POSTGRES_IMAGE: postgres@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
+    steps:
+      - uses: actions/checkout@v7
+      - name: Pull pinned Postgres image
+        run: docker pull "$FREEBENCH_TEST_POSTGRES_IMAGE"
+      - name: Apply all migrations and verify database fixtures
+        shell: pwsh
+        run: ./tests/database/run-sprint-2.ps1
+
   cli-node20:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -75,3 +88,4 @@ jobs:
           path: ${{ runner.temp }}/freebench-browser-smoke
           if-no-files-found: warn
           retention-days: 14
+
