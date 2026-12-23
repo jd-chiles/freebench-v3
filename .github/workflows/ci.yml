@@ -13,12 +13,50 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  verify:
+  database-rehearsal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      FREEBENCH_TEST_POSTGRES_IMAGE: postgres@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
+    steps:
+      - uses: actions/checkout@v7
+      - name: Pull pinned Postgres image
+        run: docker pull "$FREEBENCH_TEST_POSTGRES_IMAGE"
+      - name: Apply all migrations and verify database fixtures
+        shell: pwsh
+        run: ./tests/database/run-sprint-2.ps1
+
+  cli-node20:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - run: npm ci
+      - run: npm run build:cli
+      - name: Verify CLI and MCP on minimum Node version
+        working-directory: packages/cli
+        run: |
+          node dist/freebench.mjs --version
+          node dist/freebench.mjs route --offline
+          node dist/freebench.mjs proxy --help
+          npm pack --dry-run
+      - run: node scripts/smoke-mcp.mjs
+      - name: Verify SDD evidence retry semantics
+        run: python tests/test_agentic_sdd.py
+
+  verify:
+    runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.0-resolute
+      options: --user 1001
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           cache: 'npm'
@@ -38,5 +76,15 @@ jobs:
           npm pack --dry-run
       - run: node scripts/smoke-mcp.mjs
       - run: npm run build
-      - run: npx playwright install --with-deps chromium webkit
-      - run: node scripts/smoke-audit.mjs --browser
+      - name: Run browser smoke matrix
+        env:
+          PLAYWRIGHT_SCREENSHOT_DIR: ${{ runner.temp }}/freebench-browser-smoke
+        run: node scripts/smoke-audit.mjs --browser
+      - name: Upload browser smoke screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-smoke-${{ github.sha }}
+          path: ${{ runner.temp }}/freebench-browser-smoke
+          if-no-files-found: warn
+          retention-days: 14
