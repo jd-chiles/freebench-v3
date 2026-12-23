@@ -26,7 +26,7 @@ interface EvalCliFlags {
   sweep: boolean;
   write: boolean;
   verbose: boolean;
-  allowEmpty: boolean;
+  allowEmptyBatch: boolean;
   modelFilter: string | null;
   providerFilter: ProviderSlug | null;
   limit: number | null;
@@ -88,7 +88,7 @@ function parseFlags(argv: string[]): EvalCliFlags {
   let sweep = false;
   let write = false;
   let verbose = false;
-  let allowEmpty = false;
+  let allowEmptyBatch = false;
   let modelFilter: string | null = null;
   let providerFilter: ProviderSlug | null = null;
   let limit: number | null = null;
@@ -105,7 +105,7 @@ function parseFlags(argv: string[]): EvalCliFlags {
     else if (arg === '--sweep') sweep = true;
     else if (arg === '--write') write = true;
     else if (arg === '--verbose') verbose = true;
-    else if (arg === '--allow-empty') allowEmpty = true;
+    else if (arg === '--allow-empty') allowEmptyBatch = true;
     else if (arg.startsWith('--model=')) modelFilter = arg.slice('--model='.length).trim();
     else if (arg.startsWith('--provider=')) {
       const provider = arg.slice('--provider='.length).trim();
@@ -145,7 +145,7 @@ function parseFlags(argv: string[]): EvalCliFlags {
     sweep,
     write,
     verbose,
-    allowEmpty,
+    allowEmptyBatch,
     modelFilter,
     providerFilter,
     limit,
@@ -415,6 +415,9 @@ async function main(): Promise<void> {
   if (candidates.length === 0) {
     out('No eligible models matched the criteria/credentials.');
     reportOutcome('no_eligible', { candidates: 0, completed: 0, aborted: 0 });
+    if (shouldFailOnEmptyEval('no_eligible', flags.allowEmptyBatch)) {
+      throw new Error('FB-Eval found no eligible candidates; pass --allow-empty only when an empty batch is expected.');
+    }
     return;
   }
 
@@ -574,11 +577,8 @@ async function main(): Promise<void> {
     completed: summaries.length,
     aborted: abortedCount,
   });
-  if (shouldFailOnEmptyEval(runStatus, flags.allowEmpty)) {
+  if (shouldFailOnEmptyEval(runStatus, flags.allowEmptyBatch)) {
     throw new Error('FB-Eval selected eligible candidates but produced no completed results.');
-  }
-  if (runStatus === 'aborted' && flags.allowEmpty) {
-    out('No completed evaluations; aborted attempts remain recorded for provider-health review.');
   }
 }
 
@@ -588,3 +588,4 @@ main().then(() => shutdownLangfuseTracing()).catch((error) => {
   process.exitCode = 1;
   void shutdownLangfuseTracing();
 });
+
