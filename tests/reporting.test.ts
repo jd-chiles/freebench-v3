@@ -54,3 +54,15 @@ it('distinguishes demo, denial, duplicate, live and throttled signups', async ()
   expect(await (await signup('d')).json()).toEqual({ ok: true, mode: 'live' });
   expect((await signup('d')).status).toBe(429);
 });
+
+it('allows an immediate newsletter retry after storage recovers', async () => {
+  const ip = 'retry-after-storage-recovery';
+  client.mockReturnValueOnce(null);
+  expect((await subscribe(request({ email: 'retry@example.org' }, ip))).status).toBe(503);
+
+  insert.mockResolvedValueOnce({ error: null });
+  const retry = await subscribe(request({ email: 'retry@example.org' }, ip));
+  expect(retry.status).toBe(200);
+  expect(await retry.json()).toEqual({ ok: true, mode: 'live' });
+});
+

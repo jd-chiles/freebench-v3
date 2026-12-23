@@ -470,6 +470,34 @@ def unique_matches(pattern: re.Pattern[str], text: str) -> list[str]:
     return sorted(set(pattern.findall(text)))
 
 
+def unsuperseded_failed_commands(records: list[dict[str, Any]]) -> list[str]:
+    latest_by_requirement: dict[str, tuple[int, dict[str, Any]]] = {}
+    for index, record in enumerate(records):
+        for requirement in record.get("requirements", []):
+            if isinstance(requirement, str):
+                latest_by_requirement[requirement] = (index, record)
+
+    unresolved: list[str] = []
+    for index, record in enumerate(records):
+        if record.get("outcome") != "failed":
+            continue
+        command = record.get("command")
+        requirements = record.get("requirements", [])
+        if not isinstance(command, str):
+            command = "(command not recorded)"
+        if not isinstance(requirements, list) or not requirements:
+            unresolved.append(command)
+            continue
+        if any(
+            requirement not in latest_by_requirement
+            or latest_by_requirement[requirement][0] <= index
+            or latest_by_requirement[requirement][1].get("outcome") != "passed"
+            for requirement in requirements
+        ):
+            unresolved.append(command)
+    return unresolved
+
+
 def read_evidence(root: Path, slug: str) -> tuple[list[dict[str, Any]], list[str]]:
     path = evidence_path(root, slug)
     records: list[dict[str, Any]] = []
@@ -859,11 +887,7 @@ def validate_target(root: Path, slug: str, target: str) -> list[str]:
 
     if target == "complete":
         latest_by_requirement: dict[str, dict[str, Any]] = {}
-        latest_by_command: dict[str, dict[str, Any]] = {}
         for record in records:
-            command = record.get("command")
-            if isinstance(command, str):
-                latest_by_command[command] = record
             for requirement in record.get("requirements", []):
                 if isinstance(requirement, str):
                     latest_by_requirement[requirement] = record
@@ -873,9 +897,8 @@ def validate_target(root: Path, slug: str, target: str) -> list[str]:
                 issues.append(f"no evidence maps to {requirement}")
             elif record.get("outcome") != "passed":
                 issues.append(f"latest evidence for {requirement} is not passed")
-        for command, record in latest_by_command.items():
-            if record.get("outcome") == "failed":
-                issues.append(f"latest result is failed: {command}")
+        for command in unsuperseded_failed_commands(records):
+            issues.append(f"latest result is failed: {command}")
         release = text_for(root, slug, "06-release.md")
         if not re.search(r"^Status:\s*Ready\s*$", release, flags=re.MULTILINE | re.IGNORECASE):
             issues.append("06-release.md must contain 'Status: Ready'")

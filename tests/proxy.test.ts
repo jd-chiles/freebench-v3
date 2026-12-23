@@ -114,7 +114,7 @@ describe('local failover proxy', () => {
     }
   });
 
-  it('detects direct API providers (including anonymous Pollinations & Kilo) and excludes harness-only providers', () => {
+  it('detects only documented keyless direct providers and excludes harness-only providers', () => {
     const detected = detectConfiguredProviders({
       GROQ_API_KEY: 'gsk-123',
       OPENROUTER_API_KEY: 'or-123',
@@ -123,13 +123,15 @@ describe('local failover proxy', () => {
       CLOUDFLARE_API_TOKEN: 'cf-tok',
     });
 
-    expect(detected).toContain('pollinations');
     expect(detected).toContain('kilo');
     expect(detected).toContain('ovhcloud');
     expect(detected).toContain('groq');
     expect(detected).toContain('openrouter');
     expect(detected).toContain('cloudflare');
+    expect(detected).not.toContain('pollinations');
     expect(detected).not.toContain('opencode');
+
+    expect(detectConfiguredProviders({ POLLINATIONS_API_KEY: 'polli-key' })).toContain('pollinations');
   });
 
   it('builds provider-specific OpenAI-compatible upstream requests', () => {
@@ -179,6 +181,21 @@ describe('local failover proxy', () => {
     );
     expect(ovhAnonReq.url).toBe('https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions');
     expect(ovhAnonReq.headers.Authorization).toBeUndefined();
+
+    expect(() =>
+      buildUpstreamChatRequest(
+        makeOffering({ provider_slug: 'pollinations', provider_model_id: 'openai-fast' }),
+        { model: 'freebench/auto', messages: [{ role: 'user', content: 'hi' }] },
+        {}
+      )
+    ).toThrow('Missing POLLINATIONS_API_KEY');
+    const pollinationsReq = buildUpstreamChatRequest(
+      makeOffering({ provider_slug: 'pollinations', provider_model_id: 'openai-fast' }),
+      { model: 'freebench/auto', messages: [{ role: 'user', content: 'hi' }] },
+      { POLLINATIONS_API_KEY: 'polli-key' }
+    );
+    expect(pollinationsReq.url).toBe('https://gen.pollinations.ai/v1/chat/completions');
+    expect(pollinationsReq.headers.Authorization).toBe('Bearer polli-key');
   });
 
   it('tracks 429 cooldowns and prioritizes healthy non-cooled routes', () => {

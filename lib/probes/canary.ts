@@ -64,7 +64,7 @@ export function hasProbeCredentials(
 ): boolean {
   const cfg = getProvidersConfig()[slug];
   if (!cfg || cfg.access_mode === 'harness_only') return false;
-  if (slug === 'pollinations' || slug === 'kilo' || slug === 'ovhcloud') return true;
+  if (slug === 'kilo' || slug === 'ovhcloud') return true;
   if (slug === 'cloudflare') {
     return Boolean(env.CLOUDFLARE_ACCOUNT_ID?.trim() && env[cfg.env_var]?.trim());
   }
@@ -73,7 +73,7 @@ export function hasProbeCredentials(
 
 /**
  * Selects up to `maxTargets` stalest eligible endpoints using round-robin interleaving
- * across providers that have credentials (or anonymous access).
+ * across providers with credentials or documented anonymous inference access.
  */
 export function selectStalestProbeTargets(
   targets: ProbeTarget[],
@@ -200,7 +200,6 @@ function buildProbeRequest(
     'Content-Type': 'application/json',
   };
   if (
-    target.provider_slug === 'pollinations' ||
     target.provider_slug === 'kilo' ||
     target.provider_slug === 'ovhcloud'
   ) {

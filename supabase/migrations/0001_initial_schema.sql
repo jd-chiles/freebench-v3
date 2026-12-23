@@ -46,7 +46,7 @@ create table if not exists public.provider_availability (
   tpm_int integer,
   tpd_int integer,
   quota_reset_tz text,
-  tier_type text not null default 'always_free' check (tier_type in ('always_free', 'trial_credit')),
+  tier_type text not null default 'always_free' check (tier_type in ('always_free', 'trial_credit', 'paid_only')),
   trains_on_data boolean not null default false,
   requires_credit_card boolean not null default false,
   signup_url text not null,

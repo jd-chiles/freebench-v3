@@ -89,6 +89,7 @@ export interface DynamicRouteRequestBody {
   strategy?: CascadeStrategy;
   providers?: ProviderSlug[];
   always_free?: boolean;
+  include_trial_credit?: boolean;
   direct_api?: boolean;
   zero_training?: boolean;
   tools_only?: boolean;
@@ -343,7 +344,9 @@ export function selectBestRoute(
       defaultTask: task,
       strategy: strategyParam,
       configuredProviders,
-      alwaysFreeOnly: isTruthyParam(params.get('always_free')),
+      alwaysFreeOnly: params.has('always_free')
+        ? isTruthyParam(params.get('always_free'))
+        : !isTruthyParam(params.get('include_trial_credit')),
       zeroTrainingOnly: isTruthyParam(params.get('zero_training')),
       toolsOnly: isTruthyParam(params.get('tools')),
       minContext: Number(params.get('min_context') ?? '0') || undefined,
@@ -441,7 +444,7 @@ export function selectDynamicRoute(
       defaultTask: analysis.task,
       strategy: normalizeStrategyParam(body.strategy),
       configuredProviders,
-      alwaysFreeOnly: body.always_free,
+      alwaysFreeOnly: body.always_free ?? !body.include_trial_credit,
       zeroTrainingOnly: body.zero_training,
       toolsOnly: body.tools_only,
       minContext: body.min_context,

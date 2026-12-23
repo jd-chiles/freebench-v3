@@ -24,12 +24,15 @@ export function ProviderBadge({ offering, compact = false }: ProviderBadgeProps)
   const config = getProvidersConfig()[offering.provider_slug];
   const label = compact ? config.display_name.replace(' (Free)', '') : config.display_name;
   const isTrialCredit = offering.tier_type === 'trial_credit';
+  const isPaidOnly = offering.tier_type === 'paid_only';
   const isHarnessOnly = config.access_mode === 'harness_only';
   const harnessLabel = config.harness_name ?? config.display_name;
   const limits = resolveEffectiveLimits(offering);
   const viability = computeSessionViability(offering);
 
-  const badgeTone = isTrialCredit
+  const badgeTone = isPaidOnly
+    ? 'border border-zinc-700 bg-zinc-950 text-zinc-400'
+    : isTrialCredit
     ? 'border border-dashed border-amber-500/55 bg-amber-500/10 text-amber-200 hover:border-amber-400'
     : offering.trains_on_data
       ? 'border border-rose-500/45 bg-rose-500/10 text-rose-200 hover:border-rose-400'
@@ -56,6 +59,7 @@ export function ProviderBadge({ offering, compact = false }: ProviderBadgeProps)
           Credit
         </span>
       ) : null}
+      {isPaidOnly ? <span className="rounded bg-zinc-800 px-1 text-[9px] font-semibold uppercase tracking-wide text-zinc-400">Paid</span> : null}
       {offering.trains_on_data ? (
         <ShieldAlert className="h-3 w-3 text-rose-400" aria-label="Trains on data" />
       ) : (
@@ -70,22 +74,24 @@ export function ProviderBadge({ offering, compact = false }: ProviderBadgeProps)
         <span>{config.display_name}</span>
         <span
           className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${
-            isTrialCredit
+            isPaidOnly
+              ? 'bg-zinc-800 text-zinc-300'
+              : isTrialCredit
               ? 'bg-amber-500/20 text-amber-300'
               : 'bg-emerald-500/15 text-emerald-300'
           }`}
         >
-          {isTrialCredit ? 'One-Time Credit' : 'Always Free'}
+          {isPaidOnly ? 'Paid API' : isTrialCredit ? 'Trial Access' : 'Always Free'}
         </span>
       </span>
       <span
         className={`block font-mono text-[11px] ${
-          isHarnessOnly ? 'text-violet-300' : 'text-emerald-300'
+          isPaidOnly ? 'text-zinc-400' : isHarnessOnly ? 'text-violet-300' : 'text-emerald-300'
         }`}
       >
         {isHarnessOnly
           ? `Harness-Only Free (${harnessLabel} — not a standalone public API)`
-          : 'Direct HTTP API (cURL, SDKs, any agent)'}
+          : isPaidOnly ? 'Direct API requires paid usage' : 'Direct HTTP API (cURL, SDKs, any agent)'}
       </span>
       <span className="block font-mono text-[11px] text-zinc-300">
         {limits.rpmLabel} · {limits.rpdLabel}
@@ -106,8 +112,8 @@ export function ProviderBadge({ offering, compact = false }: ProviderBadgeProps)
         }`}
       >
         {offering.trains_on_data
-          ? config.privacy_note ?? 'Free tier may use prompts for model training'
-          : 'Zero free-tier prompt training'}
+        ? config.privacy_note ?? 'Free tier may use prompts for model training'
+          : isPaidOnly ? 'No free API inference is available' : 'Zero free-tier prompt training'}
       </span>
       {limits.quotaResetLabel ? (
         <span className="block font-mono text-[10px] text-zinc-400">
@@ -121,7 +127,7 @@ export function ProviderBadge({ offering, compact = false }: ProviderBadgeProps)
     <InfoPopover
       trigger={trigger}
       content={popoverContent}
-      ariaLabel={`${config.display_name} free tier details`}
+      ariaLabel={`${config.display_name} ${isPaidOnly ? 'paid API' : 'free tier'} details`}
       triggerClassName={`inline-flex items-center rounded-md px-2 py-0.5 font-mono text-[11px] transition-colors ${badgeTone}`}
     />
   );

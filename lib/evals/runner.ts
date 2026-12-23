@@ -235,7 +235,6 @@ function buildCompletionRequest(
     'Content-Type': 'application/json',
   };
   if (
-    target.provider_slug === 'pollinations' ||
     target.provider_slug === 'kilo' ||
     target.provider_slug === 'ovhcloud'
   ) {

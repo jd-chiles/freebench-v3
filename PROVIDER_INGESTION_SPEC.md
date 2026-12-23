@@ -141,18 +141,9 @@ export interface ProviderPollResult {
 
 ---
 
-### G. Mistral AI (Free Mode)
+### G. Mistral AI (Paid API; not a free inference provider)
 
-* **Key Setup:** Create account at `console.mistral.ai` → stay on default **Free mode** (no credit card required; phone verification may be required) → generate key → set `MISTRAL_API_KEY`.
-* **Endpoint:** `GET https://api.mistral.ai/v1/models`
-* **Headers:** `Authorization: Bearer ${MISTRAL_API_KEY}`
-* **Response Shape:** `{ data: Array<{ id, name, max_context_length, capabilities: { completion_chat, function_calling, vision }, deprecation?: string | null, aliases?: string[] }> }`
-* **Exact Filter Logic:**
-  * Require `capabilities.completion_chat === true`.
-  * Exclude entries where `deprecation` is non-null and in the past.
-  * Deduplicate `-latest` aliases if the dated version it points to is already present (Mistral exposes `aliases` right on the dated model object, so skip rows whose `id` ends in `-latest` to avoid duplicate rows).
-  * Map `context_window = max_context_length`, `supports_tools = capabilities.function_calling`, `supports_vision = capabilities.vision`.
-* **Published Free Limits & Privacy:** Free mode has restrictive account-level RPS/TPM/monthly limits (exact caps live in Mistral Admin panel). **Must set `trains_on_data: true`**—Mistral explicitly states Free mode API requests may be used to train its models.
+Mistral's current [usage and rate-limit documentation](https://docs.mistral.ai/admin/billing-usage/usage-limits) states that Free mode includes Studio and Vibe usage but no API usage; API chat requests return HTTP 402 until pay-as-you-go credits or an API plan is enabled. Do not poll or list Mistral as free API inference. Keep Mistral model records when they are served by other free providers.
 
 ---
 
@@ -235,11 +226,11 @@ Because live `/models` endpoints almost never return free-tier rate limits or da
     "signup_url": "https://dash.cloudflare.com/"
   },
   "mistral": {
-    "display_name": "Mistral AI (Free)",
-    "rpm_limit": "1 RPS / Free cap",
-    "rpd_limit": "Free monthly token cap",
-    "trains_on_data": true,
-    "privacy_note": "Free mode requests may be used for model training",
+    "display_name": "Mistral AI",
+    "tier_type": "paid_only",
+    "rpm_limit": "Paid plan limits vary by model and organization",
+    "rpd_limit": "Paid API usage",
+    "trains_on_data": false,
     "requires_credit_card": false,
     "signup_url": "https://console.mistral.ai/"
   },

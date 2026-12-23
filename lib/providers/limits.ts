@@ -84,19 +84,35 @@ export function resolveEffectiveLimits(
 ): EffectiveLimits {
   const cfg = getProvidersConfig()[offering.provider_slug as ProviderSlug];
   const override = findModelOverride(cfg?.model_limit_overrides, offering.provider_model_id);
+  // Gemini quotas are project and tier specific and may change without a catalog
+  // refresh. Ignore legacy cached Google integers and labels until the owner reads
+  // their active limits from AI Studio.
+  const hasProjectScopedGoogleLimits = offering.provider_slug === 'google';
 
-  const rpmInt = offering.rpm_int ?? override?.rpm_int ?? cfg?.rpm_int ?? null;
-  const rpdInt = offering.rpd_int ?? override?.rpd_int ?? cfg?.rpd_int ?? null;
-  const tpmInt = offering.tpm_int ?? override?.tpm_int ?? cfg?.tpm_int ?? null;
-  const tpdInt = offering.tpd_int ?? override?.tpd_int ?? cfg?.tpd_int ?? null;
+  const rpmInt = hasProjectScopedGoogleLimits
+    ? cfg?.rpm_int ?? null
+    : offering.rpm_int ?? override?.rpm_int ?? cfg?.rpm_int ?? null;
+  const rpdInt = hasProjectScopedGoogleLimits
+    ? cfg?.rpd_int ?? null
+    : offering.rpd_int ?? override?.rpd_int ?? cfg?.rpd_int ?? null;
+  const tpmInt = hasProjectScopedGoogleLimits
+    ? cfg?.tpm_int ?? null
+    : offering.tpm_int ?? override?.tpm_int ?? cfg?.tpm_int ?? null;
+  const tpdInt = hasProjectScopedGoogleLimits
+    ? cfg?.tpd_int ?? null
+    : offering.tpd_int ?? override?.tpd_int ?? cfg?.tpd_int ?? null;
 
   return {
     rpmInt,
     rpdInt,
     tpmInt,
     tpdInt,
-    rpmLabel: override?.rpm_limit ?? offering.rpm_limit ?? cfg?.rpm_limit ?? 'Free tier cap',
-    rpdLabel: override?.rpd_limit ?? offering.rpd_limit ?? cfg?.rpd_limit ?? 'Free tier cap',
+    rpmLabel: hasProjectScopedGoogleLimits
+      ? cfg?.rpm_limit ?? 'Check project limits in Google AI Studio'
+      : override?.rpm_limit ?? offering.rpm_limit ?? cfg?.rpm_limit ?? 'Free tier cap',
+    rpdLabel: hasProjectScopedGoogleLimits
+      ? cfg?.rpd_limit ?? 'Check project limits in Google AI Studio'
+      : override?.rpd_limit ?? offering.rpd_limit ?? cfg?.rpd_limit ?? 'Free tier cap',
     quotaResetTz: offering.quota_reset_tz ?? cfg?.quota_reset_tz ?? null,
     quotaResetLabel: cfg?.quota_reset_label ?? null,
   };
@@ -147,7 +163,9 @@ export function computeSessionViability(offering: ProviderOffering): SessionViab
   }
 
   const qualifier =
-    offering.tier_type === 'trial_credit'
+    offering.tier_type === 'paid_only'
+      ? 'Paid API access required'
+      : offering.tier_type === 'trial_credit'
       ? 'Finite one-time credit pool'
       : tpdInt !== null && tpdInt < 250_000
         ? `Bounded daily budget (${formatCompactNumber(tpdInt)} TPD)`
@@ -253,13 +271,19 @@ export function dedupeDiscoveredModelsByCanonicalId(
  * 2. Always-Free + Trains-on-Data
  * 3. Trial-Credit + Zero-Training
  * 4. Trial-Credit + Trains-on-Data
+ * 5. Paid-Only API
  * Within each band, Direct API endpoints rank ahead of Harness-Only endpoints,
  * then stronger Session Viability (`full_agent` > `short_tasks` > `one_shot`), then slug.
  */
 export function sortProviderOfferings(offerings: ProviderOffering[]): ProviderOffering[] {
   const sorted = [...offerings].sort((a, b) => {
-    const aTierRank = (a.tier_type === 'trial_credit' ? 2 : 0) + (a.trains_on_data ? 1 : 0);
-    const bTierRank = (b.tier_type === 'trial_credit' ? 2 : 0) + (b.trains_on_data ? 1 : 0);
+    const tierRank: Record<ProviderOffering['tier_type'], number> = {
+      always_free: 0,
+      trial_credit: 2,
+      paid_only: 4,
+    };
+    const aTierRank = tierRank[a.tier_type] + (a.trains_on_data ? 1 : 0);
+    const bTierRank = tierRank[b.tier_type] + (b.trains_on_data ? 1 : 0);
     if (aTierRank !== bTierRank) return aTierRank - bTierRank;
 
     const aAccessRank = getProviderAccessMode(a.provider_slug).accessMode === 'harness_only' ? 1 : 0;

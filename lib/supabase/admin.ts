@@ -1,8 +1,8 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 /**
- * Creates a service-role Supabase client strictly for server-side ingestion
- * scripts (`scripts/sync.ts`). Never import or call this from client code.
+ * Creates a service-role Supabase client for trusted server-side ingestion
+ * scripts and API routes. Never import or call this from client code.
  */
 export function getSupabaseAdminClient(): SupabaseClient {
   if (typeof window !== 'undefined') {
@@ -25,3 +25,4 @@ export function getSupabaseAdminClient(): SupabaseClient {
     },
   });
 }
+

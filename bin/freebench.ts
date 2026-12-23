@@ -87,7 +87,8 @@ Options:
   --strategy=<name>      Gen 2 cascade strategy: adaptive (default), speed-quota-saver,
                          diverse-failover, frontier-escalation, hedged-fast, verify-cascade
   --min-uptime=<pct>     Minimum 7d canary uptime % before quarantining (default: 15)
-  --always-free          Restrict routes to recurring always-free tiers only
+  --always-free          Use recurring-free tiers only (default)
+  --include-trial-credit Allow trial-credit routes that may become billable
   --zero-training        Restrict routes to zero-training providers only
   --tools                Require tool/function-calling support
   --min-context=<n>      Minimum context window (e.g. 128000)
@@ -131,7 +132,7 @@ async function runProxyCommand(args: string[]): Promise<void> {
   let defaultTask = 'agentic-coding';
   let defaultStrategy: CascadeStrategy = 'adaptive';
   let minUptimePct: number | null = null;
-  let alwaysFreeOnly = false;
+  let alwaysFreeOnly = true;
   let zeroTrainingOnly = false;
   let toolsOnly = false;
   let minContext = 0;
@@ -145,6 +146,7 @@ async function runProxyCommand(args: string[]): Promise<void> {
   for (const arg of args) {
     if (arg === 'proxy') continue;
     if (arg === '--always-free') alwaysFreeOnly = true;
+    else if (arg === '--include-trial-credit') alwaysFreeOnly = false;
     else if (arg === '--zero-training') zeroTrainingOnly = true;
     else if (arg === '--tools') toolsOnly = true;
     else if (arg === '--offline') offline = true;
@@ -337,6 +339,7 @@ async function main(): Promise<void> {
   let jsonOutput = false;
   let offline = false;
   const search = new URLSearchParams();
+  search.set('always_free', '1');
 
   for (const arg of args) {
     if (arg === 'best' || arg === 'route') {
@@ -347,6 +350,9 @@ async function main(): Promise<void> {
       offline = true;
     } else if (arg === '--always-free') {
       search.set('always_free', '1');
+    } else if (arg === '--include-trial-credit') {
+      search.delete('always_free');
+      search.set('include_trial_credit', '1');
     } else if (arg === '--direct-api') {
       search.set('direct_api', '1');
     } else if (arg === '--zero-training') {
@@ -385,7 +391,8 @@ async function main(): Promise<void> {
           messages: [{ role: 'user', content: promptText }],
           strategy,
           providers: providerList,
-          always_free: search.get('always_free') === '1',
+          always_free: search.has('always_free') ? search.get('always_free') === '1' : undefined,
+          include_trial_credit: search.get('include_trial_credit') === '1',
           zero_training: search.get('zero_training') === '1',
           min_context: Number.isFinite(minCtxNum) && minCtxNum > 0 ? minCtxNum : undefined,
         })

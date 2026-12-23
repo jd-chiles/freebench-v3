@@ -16,6 +16,7 @@ import {
 import { getModelById } from '@/lib/data/queries';
 import { getSiteUrl, normalizePublicUrl } from '@/lib/site';
 import { buildFallbackStack } from '@/lib/snippets/stack-generator';
+import { getProvidersConfig } from '@/lib/providers/types';
 import type { LeaderboardModel, ProviderOffering } from '@/lib/supabase/types';
 
 function makeOffering(overrides: Partial<ProviderOffering>): ProviderOffering {
@@ -39,14 +40,39 @@ function makeOffering(overrides: Partial<ProviderOffering>): ProviderOffering {
 }
 
 describe('Wave 2 Limits, URL State & Stack Builder', () => {
-  it('resolves model-level overrides for Google and Groq', () => {
+  it('keeps paid-only Mistral and trial-key Cohere outside recurring-free routing', () => {
+    const config = getProvidersConfig();
+    expect(config.mistral.tier_type).toBe('paid_only');
+    expect(config.cohere.tier_type).toBe('trial_credit');
+
+    const candidates = [
+      makeOffering({ provider_slug: 'mistral', tier_type: 'paid_only' }),
+      makeOffering({ provider_slug: 'cohere', tier_type: 'trial_credit' }),
+      makeOffering({ provider_slug: 'groq', tier_type: 'always_free' }),
+    ];
+    expect(candidates.filter((offering) => offering.tier_type === 'always_free'))
+      .toEqual([candidates[2]]);
+    expect(computeSessionViability(candidates[0]!).reason).toBe('Paid API access required');
+  });
+
+  it('keeps Google account-specific quotas unknown and resolves Groq model overrides', () => {
     const googlePro = resolveEffectiveLimits(
-      makeOffering({ provider_slug: 'google', provider_model_id: 'gemini-2.5-pro' })
+      makeOffering({
+        provider_slug: 'google',
+        provider_model_id: 'gemini-2.5-pro',
+        rpm_int: 5,
+        rpd_int: 100,
+        tpm_int: 250_000,
+        rpm_limit: '5 RPM / 250K TPM',
+        rpd_limit: '100 RPD',
+      })
     );
-    expect(googlePro.rpmInt).toBe(5);
-    expect(googlePro.rpdInt).toBe(100);
-    expect(googlePro.tpmInt).toBe(250_000);
+    expect(googlePro.rpmInt).toBeNull();
+    expect(googlePro.rpdInt).toBeNull();
+    expect(googlePro.tpmInt).toBeNull();
     expect(googlePro.quotaResetTz).toBe('America/Los_Angeles');
+    expect(googlePro.rpmLabel).toBe('Check project limits in Google AI Studio');
+    expect(googlePro.rpdLabel).toBe('Check project limits in Google AI Studio');
 
     const groqQwen = resolveEffectiveLimits(
       makeOffering({ provider_slug: 'groq', provider_model_id: 'qwen/qwen3-32b' })

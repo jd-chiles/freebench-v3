@@ -93,7 +93,7 @@ export function detectConfiguredProviders(
     const cfg = providersConfig[slug];
     if (!cfg || cfg.access_mode === 'harness_only') continue;
 
-    if (slug === 'pollinations' || slug === 'kilo' || slug === 'ovhcloud') {
+    if (slug === 'kilo' || slug === 'ovhcloud') {
       configured.push(slug);
       continue;
     }
@@ -140,10 +140,8 @@ export function buildUpstreamChatRequest(
     url = `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/v1/chat/completions`;
     headers.Authorization = `Bearer ${resolvedKey}`;
   } else if (offering.provider_slug === 'pollinations') {
-    url = 'https://text.pollinations.ai/openai';
-    if (resolvedKey) {
-      headers.Authorization = `Bearer ${resolvedKey}`;
-    }
+    if (!resolvedKey) throw new Error('Missing POLLINATIONS_API_KEY');
+    headers.Authorization = `Bearer ${resolvedKey}`;
   } else if (offering.provider_slug === 'kilo') {
     if (resolvedKey) {
       headers.Authorization = `Bearer ${resolvedKey}`;
