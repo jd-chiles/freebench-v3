@@ -14,6 +14,8 @@ The deployed [Mistral provider page](https://www.freebench.org/providers/mistral
 
 The deployed [proxy page](https://www.freebench.org/proxy) says the router retries a backup provider "mid-stream" and that Pollinations works anonymously without an API key. The review candidate's [proxy page implementation](../../../../app/proxy/page.tsx) correctly limits failover to failures before output begins and explains that an already-started response cannot resume on another model. The proxy requires `POLLINATIONS_API_KEY` before sending Pollinations requests. These are confirmed production copy defects; the corrections have not been deployed.
 
+The read-only production crawl on 2026-12-23 checked 156 sitemap URLs and found three additional broken model links from `/eval`: `/models/mistral-large-4`, `/models/quiverai-arrow-2.5` and `/models/subquadratic-subq-savant-1.4` returned 404 because historical evaluation runs referenced models no longer present in the active catalog. The candidate now renders those historical IDs as unlinked entries and retains links for active models. This candidate fix has not been deployed.
+
 The public [npm registry metadata](https://registry.npmjs.org/freebench) currently lists `freebench@0.3.0` as latest. This repository's CLI package is `0.4.0`; the published `0.3.0` README still claims Pollinations works anonymously without API keys. The package release must be prepared and verified before the public `npx freebench proxy` instructions can be considered current. No package was published during this review.
 
 - Record candidate SHA, clean CI link, preview URL, staging results and rollback deployment.
