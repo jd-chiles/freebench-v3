@@ -95,10 +95,13 @@ describe('evaluation dispatch bounds and run outcomes', () => {
     expect(classifyEvalRunOutcome(counts)).toBe(expected);
   });
 
-  it('allows scheduled empty batches but keeps strict empty batches failing', () => {
-    expect(shouldFailOnEmptyEval('aborted', true)).toBe(false);
+  it('allows scheduled batches with no eligible candidates but keeps total provider failure failing', () => {
+    expect(shouldFailOnEmptyEval('no_eligible', true)).toBe(false);
+    expect(shouldFailOnEmptyEval('no_eligible', false)).toBe(true);
+    expect(shouldFailOnEmptyEval('aborted', true)).toBe(true);
     expect(shouldFailOnEmptyEval('aborted', false)).toBe(true);
     expect(shouldFailOnEmptyEval('partial', false)).toBe(false);
     expect(shouldFailOnEmptyEval('completed', false)).toBe(false);
   });
 });
+
