@@ -181,9 +181,9 @@ const { text } = await generateText({
     ];
   }
 
-  if (providerSlug === 'pollinations' || providerSlug === 'ovhcloud') {
-    const anonKey = providerSlug === 'pollinations' ? 'pollinations' : 'anonymous';
-    const sdkName = providerSlug === 'pollinations' ? 'pollinations' : 'ovhcloud';
+  if (providerSlug === 'ovhcloud') {
+    const anonKey = 'anonymous';
+    const sdkName = 'ovhcloud';
     return [
       {
         id: 'curl',
@@ -354,8 +354,6 @@ function getAiderCommand(
       return `export GROQ_API_KEY="\${${envVar}}"\naider --model "groq/${modelId}"`;
     case 'mistral':
       return `export MISTRAL_API_KEY="\${${envVar}}"\naider --model "mistral/${modelId}"`;
-    case 'pollinations':
-      return `export OPENAI_API_BASE="${baseUrl}"\nexport OPENAI_API_KEY="pollinations"\naider --model "openai/${modelId}"`;
     case 'ovhcloud':
       return `export OPENAI_API_BASE="${baseUrl}"\nexport OPENAI_API_KEY="anonymous"\naider --model "openai/${modelId}"`;
     default:
@@ -396,11 +394,9 @@ function buildAgentSnippets(
               npm: '@ai-sdk/openai-compatible',
               options: {
                 baseURL: effectiveBaseUrl,
-                ...(providerSlug === 'pollinations'
-                  ? { apiKey: 'pollinations' }
-                  : providerSlug === 'ovhcloud'
-                    ? { apiKey: 'anonymous' }
-                    : { apiKey: `{env:${envVar}}` }),
+                ...(providerSlug === 'ovhcloud'
+                  ? { apiKey: 'anonymous' }
+                  : { apiKey: `{env:${envVar}}` }),
               },
               models: {
                 [modelId]: {},
@@ -410,12 +406,7 @@ function buildAgentSnippets(
           model: `${providerSlug}/${modelId}`,
         };
 
-  const apiKeyLine =
-    providerSlug === 'pollinations'
-      ? 'pollinations (no key required)'
-      : providerSlug === 'ovhcloud'
-        ? 'anonymous (no key required)'
-        : `\${${envVar}}`;
+  const apiKeyLine = providerSlug === 'ovhcloud' ? 'anonymous (no key required)' : `\${${envVar}}`;
 
   return [
     {
@@ -445,11 +436,9 @@ model:
   default: "${modelId}"
   provider: "${providerSlug}"
   base_url: "${effectiveBaseUrl}"${
-        providerSlug === 'pollinations'
-          ? '\n  api_key: "pollinations"'
-          : providerSlug === 'ovhcloud'
-            ? '\n  api_key: "anonymous"'
-            : `\n  api_key_env: "${envVar}"`
+        providerSlug === 'ovhcloud'
+          ? '\n  api_key: "anonymous"'
+          : `\n  api_key_env: "${envVar}"`
       }`,
     },
     {
@@ -480,11 +469,7 @@ Model ID:     ${modelId}`,
       model: openai/${modelId}
       api_base: ${effectiveBaseUrl}
       api_key: ${
-        providerSlug === 'pollinations'
-          ? 'pollinations'
-          : providerSlug === 'ovhcloud'
-            ? 'anonymous'
-            : `os.environ/${envVar}`
+        providerSlug === 'ovhcloud' ? 'anonymous' : `os.environ/${envVar}`
       }`,
     },
   ];

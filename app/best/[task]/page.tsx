@@ -157,7 +157,7 @@ export default async function BestTaskPage({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       <JsonLd data={itemListJsonLd} />
 
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -175,7 +175,7 @@ export default async function BestTaskPage({
       </div>
 
       {/* Header + #1 Answer Card */}
-      <section className="space-y-4 rounded-xl border border-zinc-800 bg-zinc-900/50 p-6">
+      <section className="min-w-0 space-y-4 rounded-xl border border-zinc-800 bg-zinc-900/50 p-6">
         <h1 data-journey-entity={def.slug} className="text-2xl font-bold tracking-tight text-zinc-50 sm:text-3xl">
           {def.title}
         </h1>
@@ -192,7 +192,7 @@ export default async function BestTaskPage({
               <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
                 Top Listed Pick — {def.shortLabel}
               </div>
-              <div className="text-xl font-bold text-zinc-50">
+                  <div className="min-w-0 break-words text-xl font-bold text-zinc-50">
                 <Link
                   href={`/models/${encodeURIComponent(topPick.canonical_id)}`}
                   className="hover:text-emerald-300"
@@ -238,11 +238,11 @@ export default async function BestTaskPage({
             Free coding portals and built-in agent modes (Kilo Code, OpenRouter :free, Nous Portal for
             Hermes Agent, Freebuff, OpenCode Zen) clearly tagged as Always Free vs One-Time Credits.
           </p>
-          <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+          <div className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
             {agentPortals.map((portal) => (
               <div
                 key={portal.slug}
-                className={`flex flex-col justify-between gap-3 rounded-xl p-4 ${
+                className={`flex min-w-0 flex-col justify-between gap-3 rounded-xl p-4 ${
                   portal.tier_type === 'trial_credit'
                     ? 'border border-dashed border-amber-500/40 bg-amber-500/5'
                     : 'border border-zinc-800 bg-zinc-900/40'
@@ -250,8 +250,8 @@ export default async function BestTaskPage({
               >
                 <div className="space-y-2">
                   <div className="flex items-start justify-between gap-2">
-                    <div className="space-y-1">
-                      <h3 className="text-sm font-semibold text-zinc-100">{portal.name}</h3>
+                    <div className="min-w-0 space-y-1">
+                      <h3 className="break-words text-sm font-semibold text-zinc-100">{portal.name}</h3>
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span
                           className={`inline-block rounded px-1.5 py-0.5 font-mono text-[10px] font-medium ${
@@ -295,9 +295,9 @@ export default async function BestTaskPage({
                       </span>
                     ))}
                   </div>
-                  <p className="text-xs leading-relaxed text-zinc-400">{portal.highlights}</p>
+                  <p className="break-words text-xs leading-relaxed text-zinc-400">{portal.highlights}</p>
                 </div>
-                <div className="border-t border-zinc-800/80 pt-2 font-mono text-[11px] text-zinc-300">
+                <div className="break-words border-t border-zinc-800/80 pt-2 font-mono text-[11px] text-zinc-300">
                   <div>{portal.limits_note}</div>
                   <div className="mt-0.5 text-zinc-400">{portal.signup_note}</div>
                 </div>

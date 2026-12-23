@@ -9,7 +9,7 @@ const { values } = parseArgs({
 const origin = new URL(values.origin).origin;
 const canonical = new URL(values.canonical ?? origin).origin;
 const failures = [];
-const linkedModels = new Set();
+const linkedModels = new Map();
 const titles = new Map();
 
 async function get(path) {
@@ -77,7 +77,9 @@ await Promise.all(Array.from({ length: 8 }, async () => {
       for (const [, href] of html.matchAll(/<a\b[^>]*\bhref="([^"]+)"/gi)) {
         const candidate = new URL(href, origin);
         if ([origin, canonical].includes(candidate.origin) && /^\/models\/[^/]+$/.test(candidate.pathname)) {
-          linkedModels.add(candidate.pathname);
+          const sources = linkedModels.get(candidate.pathname) ?? new Set();
+          sources.add(path);
+          linkedModels.set(candidate.pathname, sources);
         }
       }
     } catch (error) {
@@ -87,12 +89,15 @@ await Promise.all(Array.from({ length: 8 }, async () => {
 }));
 
 const known = new Set(urls.map((url) => new URL(url).pathname));
-const additionalModels = [...linkedModels].filter((path) => !known.has(path));
+const additionalModels = [...linkedModels.keys()].filter((path) => !known.has(path));
 for (const path of additionalModels) {
   try {
     const response = await get(path);
     await response.body?.cancel();
-    if (response.status !== 200) failures.push(`Linked model ${path} returned ${response.status}`);
+    if (response.status !== 200) {
+      const sources = [...linkedModels.get(path)].sort().join(', ');
+      failures.push(`Linked model ${path} from ${sources} returned ${response.status}`);
+    }
   } catch (error) {
     failures.push(`Linked model ${path} could not be checked: ${error.message}`);
   }

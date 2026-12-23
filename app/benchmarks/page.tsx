@@ -6,6 +6,9 @@ import { formatScore } from '@/lib/format';
 import { pageMetadata } from '@/lib/seo';
 import { getSiteUrl } from '@/lib/site';
 import { FB_EVAL_SUITE_VERSION } from '@/lib/evals/types';
+import { getLeaderboardData } from '@/lib/data/queries';
+import { BenchmarkOverview } from '@/components/research/BenchmarkOverview';
+import { PageIntro } from '@/components/research/PageIntro';
 
 export const revalidate = 3600;
 
@@ -37,11 +40,12 @@ const dateFormat = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeS
 
 export default async function BenchmarksPage() {
   const cohort = await getQualifiedBenchmarkCohort();
+  const { models } = await getLeaderboardData();
   const providers = new Map(Object.entries(getProvidersConfig()));
   const origin = getSiteUrl();
 
   return (
-    <article className="max-w-5xl space-y-6">
+    <article className="max-w-6xl space-y-4">
       {cohort ? (
         <JsonLd data={{
           '@context': 'https://schema.org',
@@ -56,14 +60,9 @@ export default async function BenchmarksPage() {
           },
         }} />
       ) : null}
-      <header className="space-y-2">
-        <h1 className="text-2xl font-bold tracking-tight text-zinc-50 sm:text-3xl">Free AI Model and Agent Benchmarks</h1>
-        <p className="max-w-3xl text-sm leading-relaxed text-zinc-300">
-          Start with the benchmark that matches your task. The workload rankings combine evidence
-          from independent benchmarks and the free-tier catalog. Below, FreeBench reports its own
-          endpoint evaluations with their suite version, monthly seed, and coverage.
-        </p>
-      </header>
+      <PageIntro title="AI benchmarks: methodology & results" description="Standardized evaluations for widely used AI tasks, with transparent methods, coverage, and reproducible results." />
+
+      <BenchmarkOverview models={models} />
 
       <ul className="grid gap-3 md:grid-cols-3">
         {benchmarks.map((benchmark) => (

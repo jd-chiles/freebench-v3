@@ -143,13 +143,22 @@ export function EvalExplorerClient({ runs, modelMap }: EvalExplorerClientProps) 
                     </td>
                     <td className="px-3 py-3">
                       <div className="flex flex-col gap-0.5">
-                        <Link
-                          href={`/models/${encodeURIComponent(run.canonical_id)}`}
-                          onClick={(e) => e.stopPropagation()}
-                          className="font-semibold text-zinc-100 hover:text-emerald-400"
-                        >
-                          {meta?.displayName ?? run.canonical_id}
-                        </Link>
+                        {meta ? (
+                          <Link
+                            href={`/models/${encodeURIComponent(run.canonical_id)}`}
+                            onClick={(e) => e.stopPropagation()}
+                            className="font-semibold text-zinc-100 hover:text-emerald-400"
+                          >
+                            {meta.displayName}
+                          </Link>
+                        ) : (
+                          <span
+                            className="font-semibold text-zinc-300"
+                            title="This model is no longer in the active catalog"
+                          >
+                            Model not currently listed
+                          </span>
+                        )}
                         <div className="font-mono text-[10px] text-zinc-400">
                           {run.canonical_id}
                           {meta?.contextWindow

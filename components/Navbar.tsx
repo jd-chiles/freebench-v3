@@ -2,123 +2,65 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Cpu, FlaskConical, GitCompare, Layers, Radio, Shuffle } from 'lucide-react';
-import { formatRelativeTime } from '@/lib/format';
+import { Mountain, Search } from 'lucide-react';
 import { APP_VERSION_TAG } from '@/lib/version';
 
-interface NavbarProps {
-  isDemoData: boolean;
-  latestSyncAt: string | null;
-  latestStatus: 'running' | 'success' | 'partial' | 'failed' | null;
-}
-
 const NAV_LINKS = [
-  { href: '/', label: 'Leaderboard', icon: Cpu },
-  { href: '/proxy', label: 'Auto-Router', icon: Shuffle },
-  { href: '/stack', label: 'Stack Builder', icon: Layers },
-  { href: '/eval', label: 'FB-Eval', icon: FlaskConical },
-  { href: '/compare', label: 'Compare', icon: GitCompare },
-  { href: '/pulse', label: 'Model Pulse', icon: Radio },
+  { href: '/models', label: 'Models' },
+  { href: '/providers', label: 'Providers' },
+  { href: '/benchmarks', label: 'Benchmarks' },
+  { href: '/research', label: 'Research' },
+  { href: '/guides', label: 'Guides' },
 ] as const;
 
-export function Navbar({ isDemoData, latestSyncAt, latestStatus }: NavbarProps) {
+export function Navbar() {
   const pathname = usePathname();
 
-  const badgeText = isDemoData
-    ? 'Seed Snapshot'
-    : latestStatus === 'partial'
-      ? `Partial · ${formatRelativeTime(latestSyncAt)}`
-      : latestStatus === 'failed'
-        ? 'Sync Error'
-        : `Live · ${formatRelativeTime(latestSyncAt)}`;
-
-  const badgeStyle = isDemoData
-    ? 'border-amber-500/35 bg-amber-500/10 text-amber-300 hover:border-amber-400/50'
-    : latestStatus === 'failed'
-      ? 'border-rose-500/35 bg-rose-500/10 text-rose-300 hover:border-rose-400/50'
-      : latestStatus === 'partial'
-        ? 'border-amber-500/35 bg-amber-500/10 text-amber-300 hover:border-amber-400/50'
-        : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300 hover:border-emerald-400/50 hover:bg-emerald-500/15';
-
-  const dotColor = isDemoData
-    ? 'bg-amber-400'
-    : latestStatus === 'failed'
-      ? 'bg-rose-400'
-      : latestStatus === 'partial'
-        ? 'bg-amber-400'
-        : 'bg-emerald-400';
-
   return (
-    <header className="sticky top-0 z-40 border-b border-zinc-800/80 bg-zinc-950/90 backdrop-blur-md">
-      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center gap-6">
-          <Link href="/" className="flex items-center gap-2.5 text-sm font-semibold tracking-tight">
-            <span className="flex h-7 w-7 items-center justify-center rounded-md border border-emerald-500/40 bg-emerald-500/15 font-mono text-xs font-bold text-emerald-400">
-              FB
+    <header className="sticky top-0 z-40 border-b border-zinc-700/70 bg-zinc-950/95 backdrop-blur-sm">
+      <div className="mx-auto flex h-[58px] max-w-7xl items-center justify-between gap-5 px-4 min-[480px]:max-[639px]:h-[38px] min-[480px]:max-[639px]:gap-2 sm:px-6 lg:px-8">
+        <Link href="/models" className="flex min-w-0 items-center gap-2.5 min-[480px]:max-[639px]:gap-1.5" aria-label="FreeBench Research Atlas for Free AI">
+          <Mountain aria-hidden="true" className="h-7 w-7 shrink-0 fill-emerald-500/10 text-emerald-600 min-[480px]:max-[639px]:h-5 min-[480px]:max-[639px]:w-5" strokeWidth={2.3} />
+          <span className="min-w-0 leading-tight">
+            <span className="flex items-center gap-2 text-[17px] font-extrabold tracking-tight text-zinc-50 min-[480px]:max-[639px]:text-[15px]">
+              FreeBench
+              <span className="hidden rounded border border-zinc-700 bg-zinc-900 px-1 py-0.5 font-mono text-[9px] font-medium text-zinc-500 md:inline-flex">{APP_VERSION_TAG}</span>
             </span>
-            <span className="text-zinc-100">FreeBench</span>
-            <span className="rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 font-mono text-[10px] font-medium text-zinc-400">
-              {APP_VERSION_TAG}
-            </span>
-          </Link>
+            <span className="block text-[9px] font-medium text-zinc-400 min-[480px]:max-[639px]:text-[8px]">Research Atlas for Free AI</span>
+          </span>
+        </Link>
 
-          <nav className="hidden items-center gap-1 lg:flex" aria-label="Primary">
-            {NAV_LINKS.map((item) => {
-              const Icon = item.icon;
-              const isActive =
-                item.href === '/'
-                  ? pathname === '/'
-                  : pathname === item.href || pathname.startsWith(`${item.href}/`);
+        <nav className="hidden h-full items-center gap-5 min-[480px]:flex min-[480px]:gap-2 md:gap-5" aria-label="Primary">
+          {NAV_LINKS.map(({ href, label }) => {
+            const active = pathname === href || (href === '/models' && pathname.startsWith('/models/'));
+            return (
+              <Link
+                key={href}
+                href={href}
+                aria-current={active ? 'page' : undefined}
+                className={`relative flex h-full items-center border-b-2 px-0.5 pt-0.5 text-[12px] font-semibold transition-colors min-[480px]:text-[9px] md:text-[12px] ${
+                  active
+                    ? 'border-emerald-600 text-zinc-50'
+                    : 'border-transparent text-zinc-500 hover:text-zinc-100'
+                }`}
+              >
+                {label}
+              </Link>
+            );
+          })}
+        </nav>
 
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                    isActive
-                      ? 'bg-zinc-800 text-zinc-50'
-                      : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  <span>{item.label}</span>
-                </Link>
-              );
-            })}
-          </nav>
-        </div>
-
-        <div className="flex items-center gap-2.5">
-          <Link
-            href="/status"
-            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[11px] transition-colors ${badgeStyle}`}
-            title="View provider sync status and unmapped entity queue"
-          >
-            <span className={`h-1.5 w-1.5 rounded-full ${dotColor}`} />
-            <span>{badgeText}</span>
-          </Link>
-        </div>
+        <Link href="/models" aria-label="Search free AI models" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-zinc-500 transition hover:bg-zinc-900 hover:text-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 min-[480px]:h-7 min-[480px]:w-7 md:h-9 md:w-9">
+          <Search aria-hidden="true" className="h-[18px] w-[18px] min-[480px]:h-4 min-[480px]:w-4 md:h-[18px] md:w-[18px]" />
+        </Link>
       </div>
 
-      {/* Compact mobile nav */}
-      <nav
-        className="flex items-center gap-1 overflow-x-auto border-t border-zinc-900 px-4 py-1.5 lg:hidden"
-        aria-label="Mobile"
-      >
-        {NAV_LINKS.map((item) => {
-          const isActive =
-            item.href === '/'
-              ? pathname === '/'
-              : pathname === item.href || pathname.startsWith(`${item.href}/`);
+      <nav className="flex gap-5 overflow-x-auto border-t border-zinc-800/50 px-4 min-[480px]:hidden" aria-label="Mobile primary">
+        {NAV_LINKS.map(({ href, label }) => {
+          const active = pathname === href || (href === '/models' && pathname.startsWith('/models/'));
           return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={`shrink-0 rounded-md px-2.5 py-1 text-xs font-medium ${
-                isActive ? 'bg-zinc-800 text-zinc-50' : 'text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              {item.label}
+            <Link key={href} href={href} aria-current={active ? 'page' : undefined} className={`shrink-0 border-b-2 px-0.5 py-2 text-xs font-semibold ${active ? 'border-emerald-600 text-zinc-50' : 'border-transparent text-zinc-500'}`}>
+              {label}
             </Link>
           );
         })}

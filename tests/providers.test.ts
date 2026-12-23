@@ -8,6 +8,7 @@ import { pollGroq } from '@/lib/providers/groq';
 import { fetchJsonWithTimeout, shouldApplyDeactivation } from '@/lib/providers/http';
 import { pollKilo } from '@/lib/providers/kilo';
 import { pollMistral } from '@/lib/providers/mistral';
+import { pollProviderBySlug } from '@/lib/providers';
 import { pollNvidia } from '@/lib/providers/nvidia';
 import { pollOpenCode } from '@/lib/providers/opencode';
 import { pollOpenRouter } from '@/lib/providers/openrouter';
@@ -25,6 +26,15 @@ function jsonResponse(body: unknown, status: number = 200): Response {
 }
 
 describe('Provider Pollers', () => {
+  it('does not poll Mistral as a free inference provider', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const result = await pollProviderBySlug('mistral');
+    expect(result).toMatchObject({ ok: false, provider_slug: 'mistral' });
+    expect(result.error).toContain('Unknown provider slug');
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
+  });
+
   const originalEnv = { ...process.env };
 
   beforeEach(() => {
@@ -560,7 +570,7 @@ describe('Provider Pollers', () => {
     expect(result.models[0]?.tier_type).toBe('always_free');
   });
 
-  it('pollPollinations keeps anonymous/free text models', async () => {
+  it('pollPollinations lists public zero-price text models with trial-credit access', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () =>
@@ -588,6 +598,11 @@ describe('Provider Pollers', () => {
     const result = await pollPollinations();
     expect(result.ok).toBe(true);
     expect(result.models.map((m) => m.provider_model_id)).toEqual(['openai-fast']);
+    expect(result.models[0]?.tier_type).toBe('trial_credit');
+    expect(result.models[0]?.rpm_limit).toBe('20 RPM shared across free models');
+    expect(result.models[0]?.rpd_limit).toBe(
+      '2,000 requests per rolling 24 hours shared across free models'
+    );
   });
 
   it('pollOvhCloud keeps anonymous chat LLMs and filters audio/image/embedding/guard endpoints', async () => {

@@ -6,7 +6,6 @@ import { SpeedInsights } from '@vercel/speed-insights/next';
 import { Footer } from '@/components/Footer';
 import { Navbar } from '@/components/Navbar';
 import { JourneyObserver } from '@/components/JourneyObserver';
-import { getLeaderboardData } from '@/lib/data/queries';
 import { getSiteUrl } from '@/lib/site';
 import './globals.css';
 
@@ -46,18 +45,12 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   const cfBeaconToken = process.env.NEXT_PUBLIC_CF_BEACON_TOKEN?.trim();
-  const { latestSync, isDemoData } = await getLeaderboardData();
-
   return (
     <html lang="en" className={`${inter.variable} ${jetbrainsMono.variable}`}>
-      <body className="min-h-screen bg-zinc-950 font-sans text-zinc-100 antialiased selection:bg-emerald-500/30 selection:text-emerald-200">
+      <body className="min-h-screen bg-zinc-950 font-sans text-zinc-100 antialiased selection:bg-emerald-100 selection:text-zinc-50">
         <div className="flex min-h-screen flex-col">
-          <Navbar
-            isDemoData={isDemoData}
-            latestSyncAt={latestSync?.completed_at ?? latestSync?.started_at ?? null}
-            latestStatus={latestSync?.status ?? null}
-          />
-          <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
+          <Navbar />
+          <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-5 min-[480px]:py-3 md:py-5 sm:px-6 lg:px-8">
             {children}
           </main>
           <Footer />

@@ -47,8 +47,6 @@ export async function POST(request: Request) {
       { status: 429 }
     );
   }
-  recentSubscribesByIp.set(ip, now);
-
   if (recentSubscribesByIp.size > 1_000) {
     for (const [key, ts] of recentSubscribesByIp.entries()) {
       if (now - ts >= NEWSLETTER_COOLDOWN_MS) {
@@ -71,6 +69,7 @@ export async function POST(request: Request) {
       source_path: sanitizeSourcePath(parsed.data.sourcePath),
     });
     if (error && error.code !== '23505') throw error;
+    recentSubscribesByIp.set(ip, Date.now());
     return NextResponse.json({ ok: true, mode: 'live' });
   } catch {
     return NextResponse.json({ error: 'Unable to save subscription right now.' }, { status: 503 });

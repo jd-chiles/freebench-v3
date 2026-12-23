@@ -38,8 +38,12 @@ export async function generateMetadata({
   const configMap = getProvidersConfig();
   if (!Object.hasOwn(configMap, providerSlug)) return {};
   const cfg = configMap[providerSlug as ProviderSlug];
-  const title = `${cfg.display_name} Free Models, Rate Limits & Benchmarks`;
-  const description = `Find ${cfg.display_name} free model IDs, access and rate-limit details, coding benchmarks and dated FreeBench observations.`;
+  const title = cfg.tier_type === 'paid_only'
+    ? `${cfg.display_name} API Access and Benchmarks`
+    : `${cfg.display_name} Free Models, Rate Limits & Benchmarks`;
+  const description = cfg.tier_type === 'paid_only'
+    ? `${cfg.display_name} API inference requires paid usage; compare model benchmarks and free access from other providers.`
+    : `Find ${cfg.display_name} free model IDs, access and rate-limit details, coding benchmarks and dated FreeBench observations.`;
   return pageMetadata(`/providers/${providerSlug}`, title, description);
 }
 
@@ -80,8 +84,10 @@ export default async function ProviderPage({
       <section className="flex flex-col justify-between gap-4 rounded-xl border border-zinc-800 bg-zinc-900/50 p-6 sm:flex-row sm:items-center">
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 data-journey-entity={slug} className="text-2xl font-bold text-zinc-50">{cfg.display_name} Free Models and Rate Limits</h1>
-            {cfg.tier_type === 'trial_credit' ? (
+            <h1 data-journey-entity={slug} className="text-2xl font-bold text-zinc-50">{cfg.display_name} {cfg.tier_type === 'paid_only' ? 'API Access' : 'Free Models and Rate Limits'}</h1>
+            {cfg.tier_type === 'paid_only' ? (
+              <span className="rounded bg-zinc-800 px-2 py-0.5 font-mono text-xs text-zinc-300">Paid API</span>
+            ) : cfg.tier_type === 'trial_credit' ? (
               <span className="rounded border border-dashed border-amber-500/50 bg-amber-500/15 px-2 py-0.5 font-mono text-xs text-amber-200">
                 One-Time Credit
               </span>
@@ -107,7 +113,7 @@ export default async function ProviderPage({
           </div>
           {!AccessNotes ? <p className="font-mono text-xs text-zinc-400">
             Reference limits <span className="text-zinc-200">{cfg.rpm_limit}</span> ·{' '}
-            <span className="text-zinc-200">{cfg.rpd_limit}</span> · {cfg.requires_credit_card ? 'Credit card required' : 'No credit card required'}
+            <span className="text-zinc-200">{cfg.rpd_limit}</span> · {cfg.tier_type === 'paid_only' ? 'Paid API usage required' : cfg.requires_credit_card ? 'Credit card required' : 'No credit card required'}
           </p> : null}
           {!AccessNotes && cfg.tier_note ? (
             <p className="text-xs text-zinc-300">{cfg.tier_note}</p>

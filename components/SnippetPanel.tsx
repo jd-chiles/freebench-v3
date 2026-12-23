@@ -166,7 +166,7 @@ export function SnippetPanel({ providers, canonicalId }: SnippetPanelProps) {
     }
 
     const trimmedKey = byokKey.trim();
-    if (activeProvider.provider_slug !== 'pollinations' && !trimmedKey) {
+    if (!trimmedKey) {
       setPingResult({
         ok: false,
         message: `Paste your ${activeConfig.env_var} first (stays in-browser only).`,
@@ -195,7 +195,7 @@ export function SnippetPanel({ providers, canonicalId }: SnippetPanelProps) {
           contents: [{ role: 'user', parts: [{ text: 'Say OK' }] }],
           generationConfig: { maxOutputTokens: 4 },
         };
-      } else if (activeProvider.provider_slug !== 'pollinations') {
+      } else {
         headers.Authorization = `Bearer ${trimmedKey}`;
         if (activeProvider.provider_slug === 'openrouter') {
           headers['HTTP-Referer'] = window.location.origin;
@@ -353,20 +353,14 @@ export function SnippetPanel({ providers, canonicalId }: SnippetPanelProps) {
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {activeProvider.provider_slug !== 'pollinations' ? (
-              <input
-                type="password"
-                value={byokKey}
-                onChange={(e) => setByokKey(e.target.value)}
-                placeholder={`Paste ${activeConfig.env_var}...`}
-                aria-label="API key for browser ping"
-                className="min-w-[200px] flex-1 rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 font-mono text-xs text-zinc-100 placeholder-zinc-500"
-              />
-            ) : (
-              <span className="font-mono text-xs text-emerald-300">
-                Anonymous zero-key ping ready
-              </span>
-            )}
+            <input
+              type="password"
+              value={byokKey}
+              onChange={(e) => setByokKey(e.target.value)}
+              placeholder={`Paste ${activeConfig.env_var}...`}
+              aria-label="API key for browser ping"
+              className="min-w-[200px] flex-1 rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 font-mono text-xs text-zinc-100 placeholder-zinc-500"
+            />
             <button
               type="button"
               onClick={handleLivePing}

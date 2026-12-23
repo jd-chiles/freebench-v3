@@ -74,12 +74,20 @@ export function FilterBar({
   const [myKeysOpen, setMyKeysOpen] = useState(false);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const providerTriggerRef = useRef<HTMLButtonElement>(null);
+  const myKeysTriggerRef = useRef<HTMLButtonElement>(null);
+  const pendingMenuFocusRef = useRef<'providers' | 'my-keys' | null>(null);
   const providerMenuRef = useRef<HTMLDivElement>(null);
   const myKeysMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
+        if (providerOpen) {
+          pendingMenuFocusRef.current = 'providers';
+        } else if (myKeysOpen) {
+          pendingMenuFocusRef.current = 'my-keys';
+        }
         setProviderOpen(false);
         setMyKeysOpen(false);
         return;
@@ -122,7 +130,15 @@ export function FilterBar({
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('mousedown', onPointerDown);
     };
-  }, []);
+  }, [providerOpen, myKeysOpen]);
+
+  useEffect(() => {
+    if (providerOpen || myKeysOpen) return;
+    const pendingFocus = pendingMenuFocusRef.current;
+    pendingMenuFocusRef.current = null;
+    if (pendingFocus === 'providers') providerTriggerRef.current?.focus();
+    if (pendingFocus === 'my-keys') myKeysTriggerRef.current?.focus();
+  }, [providerOpen, myKeysOpen]);
 
   const groupedProviders = useMemo(() => {
     const q = providerQuery.trim().toLowerCase();
@@ -132,18 +148,28 @@ export function FilterBar({
       return slug.includes(q) || cfg.display_name.toLowerCase().includes(q);
     });
 
-    return {
-      directKeyless: matches.filter(
-        (s) => KEYLESS_SET.has(s) && providersConfig[s].access_mode === 'direct_api'
-      ),
-      directKeyed: matches.filter(
+    const directKeyless = matches.filter(
+      (s) => KEYLESS_SET.has(s) && providersConfig[s].access_mode === 'direct_api' &&
+        providersConfig[s].tier_type === 'always_free'
+    );
+    const directKeyed = matches.filter(
         (s) =>
           !KEYLESS_SET.has(s) &&
           providersConfig[s].access_mode === 'direct_api' &&
           providersConfig[s].tier_type === 'always_free'
-      ),
-      harnessOnly: matches.filter((s) => providersConfig[s].access_mode === 'harness_only'),
-      trialCredit: matches.filter((s) => providersConfig[s].tier_type === 'trial_credit'),
+    );
+    const harnessOnly = matches.filter(
+      (s) => providersConfig[s].access_mode === 'harness_only' &&
+        providersConfig[s].tier_type === 'always_free'
+    );
+    const trialCredit = matches.filter((s) => providersConfig[s].tier_type === 'trial_credit');
+
+    return {
+      matchCount: directKeyless.length + directKeyed.length + harnessOnly.length + trialCredit.length,
+      directKeyless,
+      directKeyed,
+      harnessOnly,
+      trialCredit,
     };
   }, [providerQuery, providerSlugs, providersConfig]);
 
@@ -459,6 +485,7 @@ export function FilterBar({
           {/* Providers Dropdown */}
           <div ref={providerMenuRef} className="relative">
             <button
+              ref={providerTriggerRef}
               type="button"
               onClick={() => {
                 setProviderOpen((prev) => !prev);
@@ -488,7 +515,7 @@ export function FilterBar({
                     type="search"
                     value={providerQuery}
                     onChange={(e) => setProviderQuery(e.target.value)}
-                    placeholder={`Search ${providerSlugs.length} providers...`}
+                    placeholder="Search providers..."
                     aria-label="Search providers"
                     className="w-full rounded-md border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-100 placeholder-zinc-400 focus:border-emerald-500 focus:outline-none"
                   />
@@ -513,7 +540,11 @@ export function FilterBar({
                 </div>
 
                 <div className="mt-2.5 max-h-64 space-y-3 overflow-y-auto pr-1">
-                  {[
+                  {groupedProviders.matchCount === 0 ? (
+                    <p role="status" className="px-2 py-1 text-xs text-zinc-400">
+                      No providers match this search.
+                    </p>
+                  ) : [
                     { title: 'Direct API (Keyless)', items: groupedProviders.directKeyless },
                     { title: 'Direct API (Free Key)', items: groupedProviders.directKeyed },
                     { title: 'Harness-Only Free', items: groupedProviders.harnessOnly },
@@ -582,6 +613,7 @@ export function FilterBar({
               <span>My Keys ({myKeys.length})</span>
             </button>
             <button
+              ref={myKeysTriggerRef}
               type="button"
               onClick={() => {
                 setMyKeysOpen((prev) => !prev);

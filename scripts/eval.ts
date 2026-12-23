@@ -9,6 +9,7 @@ import { buildEvalSuite, getCurrentSeedTag } from '@/lib/evals/suite';
 import { readAllBenchmarkRows } from '@/lib/benchmarks/rollup';
 import { FB_EVAL_SUITE_VERSION, type CompletedModelEvalSummary, type ModelEvalSummary } from '@/lib/evals/types';
 import { classifyEvalRunOutcome, EVAL_LIMIT_MAX, EVAL_SWEEP_LIMIT_MAX, parseBoundedInteger, parseBoundedLimit, shouldFailOnEmptyEval } from '@/lib/evals/cli';
+import { filterEvalEligibleOfferings, hasEvalCredentials } from '@/lib/evals/eligibility';
 import { parseEnvFile } from '@/lib/keys/manager';
 import { shutdownLangfuseTracing } from '@/lib/evals/langfuse';
 import { prioritizeUnscoredModels } from '@/lib/leaderboard/display';
@@ -25,7 +26,7 @@ interface EvalCliFlags {
   sweep: boolean;
   write: boolean;
   verbose: boolean;
-  allowEmpty: boolean;
+  allowEmptyBatch: boolean;
   modelFilter: string | null;
   providerFilter: ProviderSlug | null;
   limit: number | null;
@@ -40,17 +41,11 @@ const PREFERRED_EVAL_PROVIDERS: ReadonlyArray<ProviderSlug> = [
   'google',
   'openrouter',
   'kilo',
-  'nvidia',
-  'mistral',
-  'cerebras',
   'cloudflare',
   'sambanova',
-  'cohere',
   'chutes',
   'siliconflow',
   'zai',
-  'pollinations',
-  'ovhcloud',
 ];
 
 /** Default per-request timeout (ms) for eval provider calls. */
@@ -93,7 +88,7 @@ function parseFlags(argv: string[]): EvalCliFlags {
   let sweep = false;
   let write = false;
   let verbose = false;
-  let allowEmpty = false;
+  let allowEmptyBatch = false;
   let modelFilter: string | null = null;
   let providerFilter: ProviderSlug | null = null;
   let limit: number | null = null;
@@ -110,7 +105,7 @@ function parseFlags(argv: string[]): EvalCliFlags {
     else if (arg === '--sweep') sweep = true;
     else if (arg === '--write') write = true;
     else if (arg === '--verbose') verbose = true;
-    else if (arg === '--allow-empty') allowEmpty = true;
+    else if (arg === '--allow-empty') allowEmptyBatch = true;
     else if (arg.startsWith('--model=')) modelFilter = arg.slice('--model='.length).trim();
     else if (arg.startsWith('--provider=')) {
       const provider = arg.slice('--provider='.length).trim();
@@ -150,7 +145,7 @@ function parseFlags(argv: string[]): EvalCliFlags {
     sweep,
     write,
     verbose,
-    allowEmpty,
+    allowEmptyBatch,
     modelFilter,
     providerFilter,
     limit,
@@ -161,29 +156,12 @@ function parseFlags(argv: string[]): EvalCliFlags {
   };
 }
 
-function hasEvalCredentials(slug: ProviderSlug): boolean {
-  if (slug === 'pollinations' || slug === 'kilo' || slug === 'ovhcloud') return true;
-  const cfg = getProvidersConfig()[slug];
-  if (!cfg || cfg.access_mode === 'harness_only') return false;
-  if (slug === 'cloudflare') {
-    return Boolean(
-      process.env.CLOUDFLARE_ACCOUNT_ID?.trim() && process.env.CLOUDFLARE_API_TOKEN?.trim()
-    );
-  }
-  return Boolean(process.env[cfg.env_var]?.trim());
-}
-
 function rankEligibleOfferings(
   offerings: ProviderOffering[],
   providerFilter: ProviderSlug | null,
   excludedProviders?: ReadonlySet<ProviderSlug>
 ): ProviderOffering[] {
-  const eligible = offerings.filter((o) => {
-    if (providerFilter && o.provider_slug !== providerFilter) return false;
-    if (excludedProviders?.has(o.provider_slug)) return false;
-    if (typeof o.uptime_7d === 'number' && o.uptime_7d < 15) return false;
-    return hasEvalCredentials(o.provider_slug);
-  });
+  const eligible = filterEvalEligibleOfferings(offerings, providerFilter, process.env, excludedProviders);
 
   eligible.sort((a, b) => {
     const idxA = PREFERRED_EVAL_PROVIDERS.indexOf(a.provider_slug);
@@ -437,6 +415,9 @@ async function main(): Promise<void> {
   if (candidates.length === 0) {
     out('No eligible models matched the criteria/credentials.');
     reportOutcome('no_eligible', { candidates: 0, completed: 0, aborted: 0 });
+    if (shouldFailOnEmptyEval('no_eligible', flags.allowEmptyBatch)) {
+      throw new Error('FB-Eval found no eligible candidates; pass --allow-empty only when an empty batch is expected.');
+    }
     return;
   }
 
@@ -596,11 +577,8 @@ async function main(): Promise<void> {
     completed: summaries.length,
     aborted: abortedCount,
   });
-  if (shouldFailOnEmptyEval(runStatus, flags.allowEmpty)) {
+  if (shouldFailOnEmptyEval(runStatus, flags.allowEmptyBatch)) {
     throw new Error('FB-Eval selected eligible candidates but produced no completed results.');
-  }
-  if (runStatus === 'aborted' && flags.allowEmpty) {
-    out('No completed evaluations; aborted attempts remain recorded for provider-health review.');
   }
 }
 

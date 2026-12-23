@@ -38,6 +38,8 @@ import { classifyEvalRunStatus } from '@/lib/evals/status';
 import { getSiteUrl } from '@/lib/site';
 import { pageMetadata } from '@/lib/seo';
 import { isProviderObservationStale } from '@/lib/seo-providers';
+import { ModelDetailSnapshot } from '@/components/research/ModelDetailSnapshot';
+import { ModelPinButton } from '@/components/research/ModelPinButton';
 
 export const revalidate = 3600;
 
@@ -87,40 +89,37 @@ export default async function ModelDetailPage({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 min-[480px]:space-y-3 sm:space-y-6">
       <JsonLd data={breadcrumbs} />
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
         <Link
           href="/models"
-          className="inline-flex items-center gap-1.5 text-xs text-zinc-400 hover:text-zinc-100"
+          className="inline-flex items-center gap-1 text-zinc-500 hover:text-zinc-100"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          <span>Model catalog</span>
+          <span>Models</span>
         </Link>
-
-        <Link
-          href={`/compare?models=${encodeURIComponent(model.canonical_id)}`}
-          className="inline-flex items-center gap-1.5 rounded-md border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:border-emerald-500/40"
-        >
-          <GitCompare className="h-3.5 w-3.5" />
-          <span>Compare Model</span>
-        </Link>
+        <span aria-hidden="true" className="text-zinc-400">›</span>
+        <span className="font-semibold text-zinc-700">{model.display_name}</span>
       </div>
 
       {/* Model Header */}
-      <section className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 data-journey-entity={model.canonical_id} className="text-2xl font-bold text-zinc-50 sm:text-3xl">{model.display_name}</h1>
+      <section className="space-y-3 min-[480px]:space-y-2 sm:space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0 space-y-1.5">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <h1 data-journey-entity={model.canonical_id} className="text-[20px] font-extrabold tracking-tight text-zinc-50 min-[480px]:text-[22px]">{model.display_name}</h1>
+              {bestProvider ? <span className="text-[10px] font-semibold text-zinc-500">By {providersConfig[bestProvider.provider_slug].display_name.replace(' (Free)', '')}</span> : null}
+              {bestProvider?.tier_type === 'always_free' ? <span className="rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[9px] font-bold text-emerald-800">Free tier</span> : null}
+              {bestProvider?.tier_type === 'trial_credit' ? <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[9px] font-bold text-amber-800">Trial credit</span> : null}
               {model.is_open_weights ? (
-                <span className="rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 font-mono text-xs text-zinc-300">
+                <span className="rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-[9px] font-semibold text-zinc-300">
                   Open Weights
                 </span>
               ) : null}
             </div>
-            <div className="flex flex-wrap items-center gap-3 font-mono text-xs text-zinc-400">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[10px] text-zinc-400">
               <span>{model.canonical_id}</span>
               {model.family ? <span>· Family: {model.family}</span> : null}
               {model.parameter_count ? <span>· Params: {model.parameter_count}</span> : null}
@@ -137,14 +136,22 @@ export default async function ModelDetailPage({
               ) : null}
             </div>
           </div>
-
-          <div className="text-right font-mono text-xs text-zinc-500">
-            <div>Coverage: {model.benchmark_coverage}/3 pillars</div>
-            <div>
-              Synced {formatRelativeTime(latestSync?.completed_at ?? model.updated_at)}
-            </div>
+          <div className="flex shrink-0 items-center gap-1">
+            <Link
+              href={`/compare?models=${encodeURIComponent(model.canonical_id)}`}
+              className="inline-flex items-center gap-1 rounded-md bg-emerald-700 px-2 py-1.5 text-[9px] font-bold text-white hover:bg-emerald-800"
+            >
+              <GitCompare className="h-3 w-3" />
+              <span>Compare this model</span>
+            </Link>
+            <ModelPinButton model={model} />
           </div>
         </div>
+
+        <p className="max-w-3xl text-[10px] leading-4 text-zinc-500">Provider access, usage limits, and benchmark coverage shown below reflect the latest available FreeBench catalog evidence.</p>
+        <p className="font-mono text-[9px] text-zinc-400">Coverage: {model.benchmark_coverage}/3 pillars · Synced {formatRelativeTime(latestSync?.completed_at ?? model.updated_at)}</p>
+
+        <ModelDetailSnapshot model={model} offering={bestProvider ?? null} updatedAt={latestSync?.completed_at ?? model.updated_at} />
 
         {/* Best Free Route Quick-Use Card */}
         {bestProvider ? (

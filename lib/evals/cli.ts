@@ -30,7 +30,7 @@ export function classifyEvalRunOutcome(input: {
   return 'completed';
 }
 
-/** A scheduled batch may have no usable upstream model even when orchestration succeeded. */
-export function shouldFailOnEmptyEval(status: EvalRunStatus, allowEmpty: boolean): boolean {
-  return status === 'aborted' && !allowEmpty;
+/** Allow a scheduled batch with no eligible candidates, but never hide total provider failure. */
+export function shouldFailOnEmptyEval(status: EvalRunStatus, allowEmptyBatch: boolean): boolean {
+  return status === 'aborted' || (status === 'no_eligible' && !allowEmptyBatch);
 }

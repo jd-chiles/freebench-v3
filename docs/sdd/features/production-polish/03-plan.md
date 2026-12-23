@@ -18,12 +18,12 @@
 
 ## Days 4–5 · Restore evaluation coverage and delivery confidence
 
-- [ ] TASK-005 [REQ-005] Evaluation engineer, P0. Reproduce Cloudflare 400/403, Kilo 401, SambaNova and Pollinations 402, Mistral 429 and timeouts with fixtures. Validate request formats, model access and pacing. Exercise the pending scheduler through scripts/eval.ts with recent history, alternate offerings, exhausted pools and recovery. Prevent repeated blocked selections from starving other candidates within existing caps. Separate frontier and unscored outputs, currently written twice under the same keys. Show per-provider sweep results. Preserve genuine zero-completion failures.
+- [ ] TASK-005 [REQ-005] Evaluation engineer, P0. Reproduce Cloudflare 400/403, Kilo 401 and timeouts with fixtures. Validate request formats, model access, required credentials and pacing; do not probe Pollinations without its API key. Keep scheduled evaluation limited to recurring always-free offerings so paid-only and finite trial-credit access cannot consume account balance. Exercise the pending scheduler through scripts/eval.ts with recent history, alternate offerings, exhausted pools and recovery. Prevent repeated blocked selections from starving other candidates within existing caps. Keep frontier and unscored outputs isolated and preserve per-batch summaries. `--allow-empty` may accept a batch with no eligible candidates, but selected candidates with zero completions must still fail. Show per-provider sweep results.
 - [ ] TASK-006 [REQ-001, REQ-006] Release engineer, P0. Validate all eight workflows, shell inputs and permissions. Run scripts/smoke-audit.mjs after the build. Add deterministic browser coverage for critical paths. Exercise tag mismatch, publisher denial, dry run, stale migration SHA and denied revalidation in isolation. Check package contents and provenance configuration before release. No token fallback.
 
 ## Days 6–8 · Complete the public experience
 
-- [ ] TASK-007 [REQ-002] Frontend engineer, P1. Walk the discovery, comparison and configuration paths in the matrix. Replace the fixed 15-provider placeholder in components/leaderboard/FilterBar.tsx with count-free copy or actual selectable count. Explain reliability filtering. Fix broken navigation, focus, overflow, stale selection and inconsistent copy found in review. Include keyboard, mobile, slow network and empty data.
+- [ ] TASK-007 [REQ-002] Frontend engineer, P1. Walk the discovery, comparison and configuration paths in the matrix. Replace the fixed 15-provider placeholder in components/leaderboard/FilterBar.tsx with count-free copy or actual selectable count. Explain reliability filtering. Fix broken navigation, focus, overflow, stale selection and inconsistent copy found in review. State that Pollinations requires a key and eligible balance, describe upstream privacy boundaries, and do not promise failover after stream output begins. Include keyboard, mobile, slow network and empty data.
 - [ ] TASK-008 [REQ-004] Data and content owner, P1. Check the complete sitemap, internal destinations, canonical links, metadata, exports, timestamps and score provenance. Verify whether methodology intentionally resolves to benchmarks. Separate stale, demo, missing and zero values. Validate scheduled freshness and recovery from stale caches.
 - [ ] TASK-009 [REQ-002, REQ-006] CLI engineer, P1. Smoke the packed CLI and MCP on declared minimum Node 20 and CI Node 22. Verify config generation and simulated proxy failover. Attribute bundle growth with esbuild and Next build output. Compare against 622.4 kB packed and 157 kB homepage first load. Remove avoidable growth and document residual tradeoffs. Check no secrets enter generated examples or analytics.
 
@@ -33,14 +33,14 @@
 
 See the [review and verification matrix](04-verification.md) and [release checklist](06-release.md).
 
-## Implementation status before branch CI
+## Current implementation status
 
 All ten tasks include checks beyond local code changes. Checkboxes stay open until the full acceptance criteria are met.
 
 | Tasks | Implemented and locally verified | Outstanding |
 | --- | --- | --- |
-| 001, 006 | Review branch CI, local fonts, dependency updates, offline CLI, sitemap and browser gates | Clean hosted run, publisher and migration identity checks |
-| 002, 003 | Write error handling, concurrency, retry and demo behavior with isolated database doubles | Staging database policies and delivery integration |
-| 004, 005 | Strict scheduled syncs, revalidation errors, per-batch counts, history-aware selection and cooldown fixtures | Hosted quota, provider schema and coverage observation |
-| 007, 008 | Filter, comparison and newsletter UI changes, two engines at three widths, local sitemap and feed checks | Full accessibility, fresh live exports and all provider destinations |
-| 009, 010 | CLI size reduction, Node 20 and 22 checks, local release gates | Hosted capacity, approved deployment, rollback evidence and live observation |
+| 001, 006 | Application candidate `0ca763b733b7bb5bcf15c86b7c2891c4eb50b4d2` passed both hosted CI jobs in [run 51160866682](https://github.com/jd-chiles/freebench-v3/actions/runs/51160866682), including typecheck, lint, tests, CLI/MCP on Node 20 and 22, build, browser smoke, and SDD evidence retry unit tests | Publisher identity and production migration authorization/target checks |
+| 002, 003 | Write error handling, concurrency, retry and demo behavior with isolated database doubles; a newsletter storage failure leaves the immediate retry available, while successful inserts and duplicates start cooldown; enforce Pollinations credentials in router, probes and generated snippets; browser routes and responsive layouts passed | Staging database policies, newsletter delivery integration and hosted failure injection |
+| 004, 005 | Strict scheduled syncs, revalidation errors, per-batch counts and last successful sync timestamp; history-aware selection and cooldown fixtures; Pollinations credentials in full-sync/probe jobs; scheduled evaluation restricted to recurring always-free offerings; `--allow-empty` accepts no-eligible batches but cannot mask zero-completion provider failures | Hosted quota, provider schema and coverage observation |
+| 007, 008 | Filter, comparison and newsletter UI changes; count-free provider search and Escape focus return; provider tier, privacy and streaming limits corrected; 66 Chromium/WebKit screenshots across three widths including empty-search recovery and a delayed route; historical FB-Eval entries for models absent from the active catalog remain visible without linking to 404 pages; audit diagnostics identify source pages for broken model links | Full keyboard/accessibility review across all paths, candidate SEO crawl and fresh live exports and all provider destinations |
+| 009, 010 | CLI size reduction; Node 22 release gates and Node 20 minimum-version CLI/MCP/package CI job; hosted clean CI | Production capacity, approved deployment, rollback evidence and live observation |
