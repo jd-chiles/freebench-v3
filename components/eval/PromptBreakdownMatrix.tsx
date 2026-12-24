@@ -48,7 +48,7 @@ export function PromptBreakdownMatrix({ results }: PromptBreakdownMatrixProps) {
             className={`rounded px-2 py-0.5 font-mono text-[11px] transition-colors ${
               pillar === tab.id
                 ? 'bg-violet-500/25 font-semibold text-violet-200'
-                : 'bg-zinc-900 text-zinc-400 hover:text-zinc-200'
+                : 'bg-white text-zinc-400 hover:text-zinc-200'
             }`}
           >
             {tab.label}
@@ -64,7 +64,7 @@ export function PromptBreakdownMatrix({ results }: PromptBreakdownMatrixProps) {
           return (
             <div
               key={item.promptId}
-              className="flex items-start justify-between gap-2 rounded-lg border border-zinc-800/90 bg-zinc-950/80 px-3 py-2 text-xs"
+              className="flex items-start justify-between gap-2 rounded-lg border border-zinc-800/90 bg-white/80 px-3 py-2 text-xs"
             >
               <div className="min-w-0 space-y-0.5">
                 <div className="flex items-center gap-1.5">
@@ -80,7 +80,7 @@ export function PromptBreakdownMatrix({ results }: PromptBreakdownMatrixProps) {
                   <code className="truncate font-mono text-[11px] font-semibold text-zinc-100">
                     {item.promptId}
                   </code>
-                  <span className="rounded bg-zinc-900 px-1 py-0.5 font-mono text-[9px] uppercase text-zinc-400">
+                  <span className="rounded bg-white px-1 py-0.5 font-mono text-[9px] uppercase text-zinc-400">
                     {item.pillar}
                   </span>
                 </div>

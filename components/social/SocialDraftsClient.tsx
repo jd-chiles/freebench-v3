@@ -120,7 +120,7 @@ export function SocialDraftsClient({ drafts, isDemoData }: SocialDraftsClientPro
   return (
     <div className="space-y-6">
       {/* Filter Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-900/40 p-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-white/40 p-3.5">
         <div className="flex flex-wrap items-center gap-1.5">
           {(
             [
@@ -139,7 +139,7 @@ export function SocialDraftsClient({ drafts, isDemoData }: SocialDraftsClientPro
               className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                 filter === id
                   ? 'bg-emerald-500 font-semibold text-zinc-950'
-                  : 'bg-zinc-950 text-zinc-300 hover:bg-zinc-800'
+                  : 'bg-white text-zinc-300 hover:bg-zinc-800'
               }`}
             >
               {label}
@@ -157,7 +157,7 @@ export function SocialDraftsClient({ drafts, isDemoData }: SocialDraftsClientPro
           <button
             type="button"
             onClick={() => setHideHandled((v) => !v)}
-            className="rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1 text-xs text-zinc-300 hover:border-zinc-700"
+            className="rounded-md border border-zinc-800 bg-white px-2.5 py-1 text-xs text-zinc-300 hover:border-zinc-700"
           >
             {hideHandled ? 'Show Posted/Skipped' : 'Hide Posted/Skipped'}
           </button>
@@ -166,7 +166,7 @@ export function SocialDraftsClient({ drafts, isDemoData }: SocialDraftsClientPro
 
       {/* Draft Cards */}
       {visibleDrafts.length === 0 ? (
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900/30 p-8 text-center text-sm text-zinc-400">
+        <div className="rounded-xl border border-zinc-800 bg-white/30 p-8 text-center text-sm text-zinc-400">
           All matching drafts have been marked posted or skipped. Click{' '}
           <strong className="text-zinc-200">Show Posted/Skipped</strong> to review history.
         </div>
@@ -187,8 +187,8 @@ export function SocialDraftsClient({ drafts, isDemoData }: SocialDraftsClientPro
                   status === 'posted'
                     ? 'border-emerald-500/30 bg-emerald-950/10 opacity-75'
                     : status === 'skipped'
-                      ? 'border-zinc-800 bg-zinc-950/40 opacity-60'
-                      : 'border-zinc-800 bg-zinc-900/40'
+                      ? 'border-zinc-800 bg-white/40 opacity-60'
+                      : 'border-zinc-800 bg-white/40'
                 }`}
               >
                 <div className="space-y-3">
@@ -219,7 +219,7 @@ export function SocialDraftsClient({ drafts, isDemoData }: SocialDraftsClientPro
                     }
                     rows={6}
                     aria-label={`Edit post for ${draft.title}`}
-                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 p-3 font-sans text-xs leading-relaxed text-zinc-100 focus:border-emerald-500/60 focus:outline-none"
+                    className="w-full rounded-lg border border-zinc-800 bg-white p-3 font-sans text-xs leading-relaxed text-zinc-100 focus:border-emerald-500/60 focus:outline-none"
                   />
 
                   <div className="flex flex-wrap items-center gap-3 text-[11px] text-zinc-400">
@@ -266,7 +266,7 @@ export function SocialDraftsClient({ drafts, isDemoData }: SocialDraftsClientPro
                       <button
                         type="button"
                         onClick={() => updateStatus(draft.eventKey, null)}
-                        className="inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1 text-[11px] text-zinc-300 hover:border-zinc-700"
+                        className="inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-white px-2 py-1 text-[11px] text-zinc-300 hover:border-zinc-700"
                       >
                         <RotateCcw className="h-3 w-3" />
                         <span>Reset</span>
@@ -276,7 +276,7 @@ export function SocialDraftsClient({ drafts, isDemoData }: SocialDraftsClientPro
                         <button
                           type="button"
                           onClick={() => updateStatus(draft.eventKey, 'posted')}
-                          className="inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1 text-[11px] text-emerald-300 hover:border-emerald-500/40"
+                          className="inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-white px-2 py-1 text-[11px] text-emerald-300 hover:border-emerald-500/40"
                         >
                           <Check className="h-3 w-3" />
                           <span>Mark Posted</span>
@@ -284,7 +284,7 @@ export function SocialDraftsClient({ drafts, isDemoData }: SocialDraftsClientPro
                         <button
                           type="button"
                           onClick={() => updateStatus(draft.eventKey, 'skipped')}
-                          className="inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1 text-[11px] text-zinc-400 hover:border-zinc-700"
+                          className="inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-white px-2 py-1 text-[11px] text-zinc-400 hover:border-zinc-700"
                         >
                           <EyeOff className="h-3 w-3" />
                           <span>Skip</span>

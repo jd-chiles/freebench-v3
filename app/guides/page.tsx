@@ -10,14 +10,14 @@ export const metadata = pageMetadata('/guides', title, description);
 export default function GuidesPage() {
   return (
     <div className="mx-auto max-w-4xl space-y-6">
-      <header className="space-y-2">
+      <header className="atlas-hero space-y-2 rounded-xl border border-zinc-800 p-5 sm:p-6">
         <h1 className="text-2xl font-bold tracking-tight text-zinc-50 sm:text-3xl">{title}</h1>
         <p className="text-sm leading-relaxed text-zinc-400">{description}</p>
       </header>
 
       <ul className="grid gap-4 md:grid-cols-2">
         {GUIDES.map((guide) => (
-          <li key={guide.slug} className="space-y-2 rounded-lg border border-zinc-800 bg-zinc-900/40 p-4">
+          <li key={guide.slug} className="space-y-2 rounded-lg border border-zinc-800 bg-white/40 p-4">
             <h2 className="text-base font-semibold">
               <Link href={guideHref(guide)} className="text-emerald-400 underline-offset-4 hover:underline">
                 {guide.title}

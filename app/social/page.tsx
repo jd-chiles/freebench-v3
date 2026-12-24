@@ -46,7 +46,7 @@ export default async function SocialStudioPage() {
         </Link>
       </div>
 
-      <section className="space-y-2 rounded-xl border border-zinc-800 bg-zinc-900/50 p-6">
+      <section className="space-y-2 rounded-xl border border-zinc-800 bg-white/50 p-6">
         <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-3 py-1 font-mono text-[11px] text-emerald-300">
           <Send className="h-3.5 w-3.5" />
           <span>1-Click X Post Studio · $0/mo</span>
@@ -64,7 +64,7 @@ export default async function SocialStudioPage() {
 
       <SocialDraftsClient drafts={drafts} isDemoData={isDemoData} />
 
-      <div className="rounded-xl border border-zinc-800/80 bg-zinc-950/60 p-4 text-xs text-zinc-400">
+      <div className="rounded-xl border border-zinc-800/80 bg-white/60 p-4 text-xs text-zinc-400">
         Automation CLI: run <code className="font-mono text-zinc-200">npm run social</code> locally
         or enable <code className="font-mono text-zinc-200">DISCORD_WEBHOOK_URL</code> /{' '}
         <code className="font-mono text-zinc-200">SLACK_WEBHOOK_URL</code> /{' '}

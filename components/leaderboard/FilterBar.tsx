@@ -237,7 +237,7 @@ export function FilterBar({
   }
 
   return (
-    <div className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/50 p-4">
+    <div className="space-y-3 rounded-xl border border-zinc-800 bg-white/50 p-4">
       {/* Top row: Category tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800/80 pb-3">
         <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Benchmark category">
@@ -251,7 +251,7 @@ export function FilterBar({
               className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
                 filters.category === tab.id
                   ? 'bg-emerald-500 font-semibold text-zinc-950'
-                  : 'bg-zinc-950 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100'
+                  : 'bg-white text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100'
               }`}
             >
               {tab.label}
@@ -267,7 +267,7 @@ export function FilterBar({
             <button
               type="button"
               onClick={resetAll}
-              className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-zinc-300 hover:border-zinc-700 hover:text-zinc-100"
+              className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-white px-2 py-1 text-zinc-300 hover:border-zinc-700 hover:text-zinc-100"
             >
               <X className="h-3.5 w-3.5" />
               <span>Reset ({activeFilterCount})</span>
@@ -288,7 +288,7 @@ export function FilterBar({
           className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
             isAgenticPreset
               ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-200'
-              : 'border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-zinc-700 hover:text-zinc-100'
+              : 'border-zinc-800 bg-white text-zinc-300 hover:border-zinc-700 hover:text-zinc-100'
           }`}
         >
           Agentic Ready
@@ -300,7 +300,7 @@ export function FilterBar({
           className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
             isPrivatePreset
               ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-200'
-              : 'border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-zinc-700 hover:text-zinc-100'
+              : 'border-zinc-800 bg-white text-zinc-300 hover:border-zinc-700 hover:text-zinc-100'
           }`}
         >
           Private Direct API
@@ -312,7 +312,7 @@ export function FilterBar({
           className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
             isLongContextPreset
               ? 'border-violet-500/60 bg-violet-500/15 text-violet-200'
-              : 'border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-zinc-700 hover:text-zinc-100'
+              : 'border-zinc-800 bg-white text-zinc-300 hover:border-zinc-700 hover:text-zinc-100'
           }`}
         >
           1M+ Context
@@ -324,16 +324,17 @@ export function FilterBar({
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
           <input
+            id="model-search"
             ref={searchInputRef}
             type="search"
             value={filters.query}
             onChange={(e) => onChange({ ...filters, query: e.target.value })}
             placeholder="Filter by model, family, or provider ID (press / to focus)..."
             aria-label="Search models"
-            className="w-full rounded-md border border-zinc-800 bg-zinc-950 py-1.5 pl-9 pr-10 text-xs text-zinc-100 placeholder-zinc-400 focus:border-emerald-500 focus:outline-none"
+            className="w-full rounded-md border border-zinc-800 bg-white py-1.5 pl-9 pr-10 text-xs text-zinc-100 placeholder-zinc-400 focus:border-emerald-500 focus:outline-none"
           />
           {!filters.query ? (
-            <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-zinc-700 bg-zinc-900 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
+            <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-zinc-700 bg-white px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
               /
             </kbd>
           ) : (
@@ -359,7 +360,7 @@ export function FilterBar({
             className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors ${
               filters.alwaysFreeOnly
                 ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
-                : 'border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-zinc-700'
+                : 'border-zinc-800 bg-white text-zinc-300 hover:border-zinc-700'
             }`}
             title="Exclude one-time signup/trial credit providers and keep recurring always-free tiers only"
           >
@@ -374,7 +375,7 @@ export function FilterBar({
             className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors ${
               filters.directApiOnly
                 ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
-                : 'border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-zinc-700'
+                : 'border-zinc-800 bg-white text-zinc-300 hover:border-zinc-700'
             }`}
             title="Exclude harness-only free tiers (Kilo Code, OpenCode Zen) and show direct HTTP API endpoints only"
           >
@@ -389,7 +390,7 @@ export function FilterBar({
             className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors ${
               filters.zeroTrainingOnly
                 ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
-                : 'border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-zinc-700'
+                : 'border-zinc-800 bg-white text-zinc-300 hover:border-zinc-700'
             }`}
             title="Exclude free-tier offerings that may train on prompts"
           >
@@ -404,7 +405,7 @@ export function FilterBar({
             className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors ${
               filters.toolsOnly
                 ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-300'
-                : 'border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-zinc-700'
+                : 'border-zinc-800 bg-white text-zinc-300 hover:border-zinc-700'
             }`}
           >
             <Wrench className="h-3.5 w-3.5" />
@@ -418,7 +419,7 @@ export function FilterBar({
             className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors ${
               filters.visionOnly
                 ? 'border-violet-500/60 bg-violet-500/15 text-violet-300'
-                : 'border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-zinc-700'
+                : 'border-zinc-800 bg-white text-zinc-300 hover:border-zinc-700'
             }`}
           >
             <Eye className="h-3.5 w-3.5" />
@@ -432,7 +433,7 @@ export function FilterBar({
             className={`rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors ${
               filters.openWeightsOnly
                 ? 'border-amber-500/60 bg-amber-500/15 text-amber-300'
-                : 'border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-zinc-700'
+                : 'border-zinc-800 bg-white text-zinc-300 hover:border-zinc-700'
             }`}
           >
             Open Weights
@@ -442,7 +443,7 @@ export function FilterBar({
             value={filters.minContext}
             onChange={(e) => onChange({ ...filters, minContext: Number(e.target.value) })}
             aria-label="Minimum context window"
-            className="rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-200 focus:border-emerald-500 focus:outline-none"
+            className="rounded-md border border-zinc-800 bg-white px-2.5 py-1.5 font-mono text-xs text-zinc-200 focus:border-emerald-500 focus:outline-none"
           >
             {CONTEXT_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
@@ -468,7 +469,7 @@ export function FilterBar({
               className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 font-mono text-xs transition-colors ${
                 filters.selectedProviders.length > 0
                   ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-300'
-                  : 'border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-zinc-700'
+                  : 'border-zinc-800 bg-white text-zinc-300 hover:border-zinc-700'
               }`}
             >
               <SlidersHorizontal className="h-3.5 w-3.5" />
@@ -482,7 +483,7 @@ export function FilterBar({
             </button>
 
             {providerOpen ? (
-              <div className="absolute left-0 top-full z-40 mt-1.5 w-72 rounded-xl border border-zinc-700 bg-zinc-950 p-3 shadow-2xl">
+              <div className="absolute left-0 top-full z-40 mt-1.5 w-72 rounded-xl border border-zinc-700 bg-white p-3 shadow-2xl">
                 <div className="space-y-2">
                   <input
                     type="search"
@@ -490,7 +491,7 @@ export function FilterBar({
                     onChange={(e) => setProviderQuery(e.target.value)}
                     placeholder={`Search ${providerSlugs.length} providers...`}
                     aria-label="Search providers"
-                    className="w-full rounded-md border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-100 placeholder-zinc-400 focus:border-emerald-500 focus:outline-none"
+                    className="w-full rounded-md border border-zinc-800 bg-white px-2.5 py-1.5 text-xs text-zinc-100 placeholder-zinc-400 focus:border-emerald-500 focus:outline-none"
                   />
                   <div className="flex items-center justify-between gap-2 font-mono text-[11px]">
                     <button
@@ -530,14 +531,14 @@ export function FilterBar({
                           return (
                             <label
                               key={slug}
-                              className="flex cursor-pointer items-center justify-between gap-2 rounded px-2 py-1 text-xs text-zinc-200 hover:bg-zinc-900"
+                              className="flex cursor-pointer items-center justify-between gap-2 rounded px-2 py-1 text-xs text-zinc-200 hover:bg-white"
                             >
                               <span className="flex items-center gap-2 truncate">
                                 <input
                                   type="checkbox"
                                   checked={checked}
                                   onChange={() => toggleProvider(slug)}
-                                  className="h-3.5 w-3.5 rounded border-zinc-700 bg-zinc-950 accent-emerald-500"
+                                  className="h-3.5 w-3.5 rounded border-zinc-700 bg-white accent-emerald-500"
                                 />
                                 <span
                                   className="h-2 w-2 shrink-0 rounded-full"
@@ -574,7 +575,7 @@ export function FilterBar({
               className={`inline-flex items-center gap-1.5 rounded-l-md border px-2.5 py-1.5 font-mono text-xs transition-colors ${
                 filters.myKeysOnly
                   ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-300'
-                  : 'border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-zinc-700'
+                  : 'border-zinc-800 bg-white text-zinc-300 hover:border-zinc-700'
               }`}
               title="Filter models runnable with your saved free API keys"
             >
@@ -589,13 +590,13 @@ export function FilterBar({
               }}
               aria-expanded={myKeysOpen}
               aria-label="Configure my free API keys"
-              className="rounded-r-md border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-zinc-400 hover:border-zinc-700 hover:text-zinc-100"
+              className="rounded-r-md border border-zinc-800 bg-white px-2 py-1.5 text-zinc-400 hover:border-zinc-700 hover:text-zinc-100"
             >
               <ChevronDown className="h-3.5 w-3.5" />
             </button>
 
             {myKeysOpen ? (
-              <div className="absolute left-0 top-full z-40 mt-1.5 w-72 rounded-xl border border-zinc-700 bg-zinc-950 p-3 shadow-2xl">
+              <div className="absolute left-0 top-full z-40 mt-1.5 w-72 rounded-xl border border-zinc-700 bg-white p-3 shadow-2xl">
                 <div className="flex items-center justify-between border-b border-zinc-800 pb-2">
                   <span className="text-xs font-semibold text-zinc-100">
                     My Free API Keys
@@ -628,14 +629,14 @@ export function FilterBar({
                     return (
                       <label
                         key={slug}
-                        className="flex cursor-pointer items-center justify-between gap-2 rounded px-2 py-1 text-xs text-zinc-200 hover:bg-zinc-900"
+                        className="flex cursor-pointer items-center justify-between gap-2 rounded px-2 py-1 text-xs text-zinc-200 hover:bg-white"
                       >
                         <span className="flex items-center gap-2 truncate">
                           <input
                             type="checkbox"
                             checked={checked}
                             onChange={() => toggleMyKey(slug)}
-                            className="h-3.5 w-3.5 rounded border-zinc-700 bg-zinc-950 accent-cyan-500"
+                            className="h-3.5 w-3.5 rounded border-zinc-700 bg-white accent-cyan-500"
                           />
                           <span className="truncate">
                             {cfg.display_name.replace(' (Free)', '')}

@@ -103,7 +103,7 @@ export function ProxySetupTabs() {
   const active = SETUP_TABS.find((t) => t.id === activeId) ?? SETUP_TABS[0]!;
 
   return (
-    <div className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/50 p-4">
+    <div className="space-y-3 rounded-xl border border-zinc-800 bg-white/50 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-3">
         <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Agent setup">
           {SETUP_TABS.map((tab) => (
@@ -116,7 +116,7 @@ export function ProxySetupTabs() {
               className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                 active.id === tab.id
                   ? 'bg-emerald-500 font-semibold text-zinc-950'
-                  : 'bg-zinc-950 text-zinc-300 hover:bg-zinc-800'
+                  : 'bg-white text-zinc-300 hover:bg-zinc-800'
               }`}
             >
               {tab.label}
@@ -128,7 +128,7 @@ export function ProxySetupTabs() {
 
       <p className="text-xs text-zinc-400">{active.hint}</p>
 
-      <pre className="overflow-x-auto rounded-lg border border-zinc-800 bg-zinc-950 p-3 font-mono text-xs leading-relaxed text-zinc-200">
+      <pre className="overflow-x-auto rounded-lg border border-zinc-800 bg-white p-3 font-mono text-xs leading-relaxed text-zinc-200">
         <code>{active.code}</code>
       </pre>
     </div>

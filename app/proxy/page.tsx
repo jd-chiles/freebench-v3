@@ -123,7 +123,7 @@ export default async function LocalProxyPage() {
       </div>
 
       {/* Hero */}
-      <section className="space-y-5 rounded-xl border border-zinc-800 bg-zinc-900/50 p-6">
+      <section className="space-y-5 rounded-xl border border-zinc-800 bg-white/50 p-6">
         <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-3 py-1 font-mono text-[11px] text-emerald-300">
           <Shuffle className="h-3.5 w-3.5" />
           <span>FreeBench Auto-Router · Works with 0 API Keys</span>
@@ -156,7 +156,7 @@ export default async function LocalProxyPage() {
 
         {/* Visual 3-Step Flow Diagram */}
         <div className="grid gap-3 pt-1 md:grid-cols-3">
-          <div className="rounded-lg border border-zinc-800 bg-zinc-950/75 p-4">
+          <div className="rounded-lg border border-zinc-800 bg-white/75 p-4">
             <div className="flex items-center gap-2 font-mono text-xs font-semibold text-zinc-200">
               <Terminal className="h-4 w-4 text-emerald-400" />
               <span>1. Your Coding App</span>
@@ -178,7 +178,7 @@ export default async function LocalProxyPage() {
             </p>
           </div>
 
-          <div className="rounded-lg border border-zinc-800 bg-zinc-950/75 p-4">
+          <div className="rounded-lg border border-zinc-800 bg-white/75 p-4">
             <div className="flex items-center gap-2 font-mono text-xs font-semibold text-amber-300">
               <Activity className="h-4 w-4" />
               <span>3. Instant Backup Switching</span>
@@ -200,7 +200,7 @@ export default async function LocalProxyPage() {
           </div>
           <Link
             href="/stack"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:border-zinc-500"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-white px-3 py-1.5 text-xs font-medium text-zinc-200 hover:border-zinc-500"
           >
             <Layers className="h-3.5 w-3.5 text-emerald-400" />
             <span>Build Custom Stack</span>
@@ -219,7 +219,7 @@ export default async function LocalProxyPage() {
           </span>
         </div>
 
-        <div className="space-y-5 rounded-xl border border-zinc-800 bg-zinc-900/40 p-5">
+        <div className="space-y-5 rounded-xl border border-zinc-800 bg-white/40 p-5">
           {/* Step 1 */}
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -229,7 +229,7 @@ export default async function LocalProxyPage() {
               <CopyButton journeyFormat="proxy-launch" text={simpleLaunchCommand} label="Copy command" />
             </div>
 
-            <pre className="overflow-x-auto rounded-lg border border-zinc-800 bg-zinc-950 p-3 font-mono text-sm text-emerald-300">
+            <pre className="overflow-x-auto rounded-lg border border-zinc-800 bg-white p-3 font-mono text-sm text-emerald-300">
               <code>{simpleLaunchCommand}</code>
             </pre>
 
@@ -243,7 +243,7 @@ export default async function LocalProxyPage() {
                 </p>
                 <p className="text-emerald-200/80">
                   Once running, open{' '}
-                  <code className="rounded bg-zinc-950/70 px-1.5 py-0.5 font-mono text-emerald-300">
+                  <code className="rounded bg-white/70 px-1.5 py-0.5 font-mono text-emerald-300">
                     http://127.0.0.1:4141/ui
                   </code>{' '}
                   in your browser to watch live routes, cooldown timers, and estimated money saved.
@@ -267,7 +267,7 @@ export default async function LocalProxyPage() {
       </section>
 
       {/* Optional Step 3: Level Up */}
-      <section className="space-y-3 rounded-xl border border-zinc-800/80 bg-zinc-900/25 p-5">
+      <section className="space-y-3 rounded-xl border border-zinc-800/80 bg-white/25 p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <KeyRound className="h-4 w-4 text-cyan-400" />
@@ -281,7 +281,7 @@ export default async function LocalProxyPage() {
         <p className="text-xs leading-relaxed text-zinc-400">
           Anonymous providers are great for testing in seconds. When you want faster speeds or
           stronger frontier models, grab free no-credit-card keys from any of these and add them to{' '}
-          <code className="rounded bg-zinc-950 px-1.5 py-0.5 font-mono text-zinc-200">
+          <code className="rounded bg-white px-1.5 py-0.5 font-mono text-zinc-200">
             .env.local
           </code>
           :
@@ -295,7 +295,7 @@ export default async function LocalProxyPage() {
               data-journey-provider={provider.slug}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-center justify-between rounded-lg border border-zinc-800 bg-zinc-950/70 px-3.5 py-2.5 text-xs transition-colors hover:border-zinc-600"
+              className="flex items-center justify-between rounded-lg border border-zinc-800 bg-white/70 px-3.5 py-2.5 text-xs transition-colors hover:border-zinc-600"
             >
               <div>
                 <div className="font-semibold text-zinc-100">{provider.display_name}</div>
@@ -319,7 +319,7 @@ export default async function LocalProxyPage() {
           {QUICK_FAQS.map((item) => (
             <div
               key={item.q}
-              className="space-y-1.5 rounded-xl border border-zinc-800 bg-zinc-900/40 p-4"
+              className="space-y-1.5 rounded-xl border border-zinc-800 bg-white/40 p-4"
             >
               <h3 className="text-xs font-semibold text-zinc-100">{item.q}</h3>
               <p className="text-xs leading-relaxed text-zinc-400">{item.a}</p>
@@ -335,7 +335,7 @@ export default async function LocalProxyPage() {
         </h2>
 
         {/* Advanced 1: CLI Flags & Presets */}
-        <details className="group rounded-xl border border-zinc-800 bg-zinc-900/40 p-4">
+        <details className="group rounded-xl border border-zinc-800 bg-white/40 p-4">
           <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-semibold text-zinc-200">
             <span>CLI Flags &amp; Custom Presets</span>
             <ChevronDown className="h-4 w-4 text-zinc-400 transition-transform group-open:rotate-180" />
@@ -347,14 +347,14 @@ export default async function LocalProxyPage() {
               </span>
               <CopyButton journeyFormat="proxy-preset" text={presetLaunchCommand} label="Copy preset" />
             </div>
-            <pre className="overflow-x-auto rounded-lg border border-zinc-800 bg-zinc-950 p-3 font-mono text-xs text-emerald-300">
+            <pre className="overflow-x-auto rounded-lg border border-zinc-800 bg-white p-3 font-mono text-xs text-emerald-300">
               <code>{presetLaunchCommand}</code>
             </pre>
             <div className="grid gap-2 pt-1 sm:grid-cols-2 lg:grid-cols-3">
               {CLI_FLAGS.map((item) => (
                 <div
                   key={item.flag}
-                  className="rounded-lg border border-zinc-800/80 bg-zinc-950/70 px-3 py-2"
+                  className="rounded-lg border border-zinc-800/80 bg-white/70 px-3 py-2"
                 >
                   <code className="font-mono text-[11px] font-semibold text-zinc-100">
                     {item.flag}
@@ -367,29 +367,29 @@ export default async function LocalProxyPage() {
         </details>
 
         {/* Advanced 2: Virtual Model Aliases */}
-        <details className="group rounded-xl border border-zinc-800 bg-zinc-900/40 p-4">
+        <details className="group rounded-xl border border-zinc-800 bg-white/40 p-4">
           <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-semibold text-zinc-200">
             <span>Task Model Names (Virtual Aliases)</span>
             <ChevronDown className="h-4 w-4 text-zinc-400 transition-transform group-open:rotate-180" />
           </summary>
-          <div className="mt-4 overflow-x-auto rounded-lg border border-zinc-800 bg-zinc-950/60">
+          <div className="mt-4 overflow-x-auto rounded-lg border border-zinc-800 bg-white/60">
             <table className="w-full border-collapse text-left text-xs">
               <thead>
-                <tr className="border-b border-zinc-800 bg-zinc-950/80 font-mono text-[11px] uppercase tracking-wider text-zinc-400">
+                <tr className="border-b border-zinc-800 bg-white/80 font-mono text-[11px] uppercase tracking-wider text-zinc-400">
                   <th className="px-4 py-2.5">Model String</th>
                   <th className="px-4 py-2.5">Routing Behavior</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-800/70">
                 {Object.keys(VIRTUAL_MODEL_TASKS).map((alias) => (
-                  <tr key={alias} className="hover:bg-zinc-900/70">
+                  <tr key={alias} className="hover:bg-white/70">
                     <td className="px-4 py-2 font-mono text-emerald-300">{alias}</td>
                     <td className="px-4 py-2 text-zinc-300">
                       {ALIAS_DESCRIPTIONS[alias] ?? 'Task-routed free failover chain'}
                     </td>
                   </tr>
                 ))}
-                <tr className="hover:bg-zinc-900/70">
+                <tr className="hover:bg-white/70">
                   <td className="px-4 py-2 font-mono text-cyan-300">
                     freebench/&lt;canonical_id&gt;
                   </td>
@@ -404,7 +404,7 @@ export default async function LocalProxyPage() {
         </details>
 
         {/* Advanced 3: Local HTTP Endpoints & Privacy */}
-        <details className="group rounded-xl border border-zinc-800 bg-zinc-900/40 p-4">
+        <details className="group rounded-xl border border-zinc-800 bg-white/40 p-4">
           <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-semibold text-zinc-200">
             <span>Local HTTP Endpoints, Debug Headers &amp; Security Specs</span>
             <ChevronDown className="h-4 w-4 text-zinc-400 transition-transform group-open:rotate-180" />

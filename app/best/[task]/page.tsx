@@ -175,7 +175,7 @@ export default async function BestTaskPage({
       </div>
 
       {/* Header + #1 Answer Card */}
-      <section className="space-y-4 rounded-xl border border-zinc-800 bg-zinc-900/50 p-6">
+      <section className="space-y-4 rounded-xl border border-zinc-800 bg-white/50 p-6">
         <h1 data-journey-entity={def.slug} className="text-2xl font-bold tracking-tight text-zinc-50 sm:text-3xl">
           {def.title}
         </h1>
@@ -245,7 +245,7 @@ export default async function BestTaskPage({
                 className={`flex flex-col justify-between gap-3 rounded-xl p-4 ${
                   portal.tier_type === 'trial_credit'
                     ? 'border border-dashed border-amber-500/40 bg-amber-500/5'
-                    : 'border border-zinc-800 bg-zinc-900/40'
+                    : 'border border-zinc-800 bg-white/40'
                 }`}
               >
                 <div className="space-y-2">
@@ -312,7 +312,7 @@ export default async function BestTaskPage({
       {/* Interactive Filtered Leaderboard with Task-Specific Column Sorting & Mobile Cards */}
       <Suspense
         fallback={
-          <div className="h-80 animate-pulse rounded-xl border border-zinc-800 bg-zinc-900/40" />
+          <div className="h-80 animate-pulse rounded-xl border border-zinc-800 bg-white/40" />
         }
       >
         <LeaderboardClient
@@ -324,7 +324,7 @@ export default async function BestTaskPage({
       </Suspense>
 
       {/* FAQ for SEO & GEO */}
-      <section className="rounded-xl border border-zinc-800 bg-zinc-900/30 p-5">
+      <section className="rounded-xl border border-zinc-800 bg-white/30 p-5">
         <h2 className="text-sm font-semibold text-zinc-100">{def.heroQuestion}</h2>
         <p className="mt-2 text-xs leading-relaxed text-zinc-400">
           {def.faqAnswerPrefix}{' '}

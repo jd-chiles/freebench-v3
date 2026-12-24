@@ -256,14 +256,14 @@ export function CompareClient({ allModels, initialIds }: CompareClientProps) {
   return (
     <div className="space-y-4">
       {/* Add model + share link bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-800 bg-zinc-900/50 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-800 bg-white/50 p-3">
         <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
           <select
             value={candidateId}
             onChange={(e) => setCandidateId(e.target.value)}
             disabled={selectedIds.length >= 4}
             aria-label="Add model to comparison"
-            className="min-w-0 max-w-full rounded-md border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-100 focus:border-emerald-500 focus:outline-none"
+            className="min-w-0 max-w-full rounded-md border border-zinc-700 bg-white px-3 py-1.5 text-xs text-zinc-100 focus:border-emerald-500 focus:outline-none"
           >
             <option value="">
               {selectedIds.length >= 4 ? 'Max 4 models selected' : 'Select a model to add...'}
@@ -289,7 +289,7 @@ export function CompareClient({ allModels, initialIds }: CompareClientProps) {
         <button
           type="button"
           onClick={handleCopyShareLink}
-          className="inline-flex items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-1.5 font-mono text-xs text-zinc-200 hover:border-emerald-500/50 hover:text-emerald-300"
+          className="inline-flex items-center gap-1.5 rounded-md border border-zinc-700 bg-white px-3 py-1.5 font-mono text-xs text-zinc-200 hover:border-emerald-500/50 hover:text-emerald-300"
         >
           {linkCopied ? (
             <>
@@ -306,10 +306,10 @@ export function CompareClient({ allModels, initialIds }: CompareClientProps) {
       </div>
 
       {/* Comparison Matrix */}
-      <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-900/40">
+      <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-white/40">
         <table className="w-full min-w-[740px] border-collapse text-left">
           <thead>
-            <tr className="border-b border-zinc-800 bg-zinc-950/70">
+            <tr className="border-b border-zinc-800 bg-white/70">
               <th className="w-52 px-4 py-3 font-mono text-[11px] uppercase tracking-wider text-zinc-400">
                 Metric
               </th>
@@ -337,7 +337,7 @@ export function CompareClient({ allModels, initialIds }: CompareClientProps) {
           </thead>
           <tbody className="divide-y divide-zinc-800/70">
             {metricRows.map((row) => (
-              <tr key={row.label} className="hover:bg-zinc-900/60">
+              <tr key={row.label} className="hover:bg-white/60">
                 <td className="px-4 py-3 font-mono text-xs text-zinc-400">{row.label}</td>
                 {selectedModels.map((model) => {
                   const isWinner = row.winners?.has(model.canonical_id) ?? false;

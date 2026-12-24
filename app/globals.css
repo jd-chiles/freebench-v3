@@ -3,16 +3,71 @@
 @theme inline {
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Keep the existing utility vocabulary while moving the product to its light atlas palette. */
+  --color-zinc-50: #103c40;
+  --color-zinc-100: #173f42;
+  --color-zinc-200: #294d50;
+  --color-zinc-300: #405b5e;
+  --color-zinc-400: #5b7072;
+  --color-zinc-500: #52686a;
+  --color-zinc-600: #8a9b9c;
+  --color-zinc-700: #bdcdca;
+  --color-zinc-800: #d9e4e1;
+  --color-zinc-900: #f8faf9;
+  --color-zinc-950: #102f32;
+
+  --color-emerald-200: #138078;
+  --color-emerald-300: #08746e;
+  --color-emerald-400: #08746e;
+  --color-emerald-500: #9bd9d1;
+  --color-emerald-600: #08746e;
+  --color-emerald-700: #075b57;
+  --color-emerald-800: #d6eeea;
+  --color-emerald-900: #e9f5f3;
+  --color-emerald-950: #f2f9f8;
+
+  --color-amber-200: #805300;
+  --color-amber-300: #805300;
+  --color-amber-400: #a86c00;
+  --color-rose-200: #9f1239;
+  --color-rose-300: #be123c;
+  --color-rose-400: #be123c;
+  --color-red-200: #991b1b;
+  --color-red-300: #b91c1c;
+  --color-red-400: #b91c1c;
+  --color-cyan-100: #155e75;
+  --color-cyan-200: #0e7490;
+  --color-cyan-300: #0e7490;
+  --color-cyan-400: #0e7490;
+  --color-violet-100: #5b21b6;
+  --color-violet-200: #6d28d9;
+  --color-violet-300: #6d28d9;
+  --color-violet-400: #7c3aed;
+  --color-blue-200: #1d4ed8;
+  --color-blue-300: #1d4ed8;
+  --color-blue-400: #2563eb;
+  --color-sky-200: #0369a1;
+  --color-sky-300: #0369a1;
+  --color-sky-400: #0284c7;
 }
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 }
 
 body {
-  background-color: #09090b;
-  color: #f4f4f5;
+  background-color: #f5f8f7;
+  color: #103c40;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+.atlas-hero {
+  background-color: #fff;
+  background-image: url('/brand/topographic-atlas.png');
+  background-position: right top;
+  background-repeat: no-repeat;
+  background-size: 100% auto;
 }
 
 .tabular-nums {
@@ -24,7 +79,7 @@ a:focus-visible,
 input:focus-visible,
 select:focus-visible,
 [tabindex]:focus-visible {
-  outline: 2px solid #34d399;
+  outline: 2px solid #08746e;
   outline-offset: 2px;
 }
 
@@ -35,14 +90,14 @@ select:focus-visible,
 }
 
 ::-webkit-scrollbar-track {
-  background: #09090b;
+  background: #f5f8f7;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #27272a;
+  background: #bdcdca;
   border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #3f3f46;
+  background: #849b98;
 }

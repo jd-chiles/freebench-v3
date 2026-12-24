@@ -5,7 +5,7 @@ import Link from 'next/link';
  */
 export default function NotFound() {
   return (
-    <div className="mx-auto my-12 max-w-lg rounded-xl border border-zinc-800 bg-zinc-900/60 p-8 text-center">
+    <div className="mx-auto my-12 max-w-lg rounded-xl border border-zinc-800 bg-white/60 p-8 text-center">
       <div className="font-mono text-xs font-semibold uppercase tracking-wider text-emerald-400">
         404 · Not Found
       </div>
@@ -22,7 +22,7 @@ export default function NotFound() {
         </Link>
         <Link
           href="/status"
-          className="rounded-md border border-zinc-700 bg-zinc-950 px-4 py-2 text-xs font-medium text-zinc-200 hover:border-zinc-600"
+          className="rounded-md border border-zinc-700 bg-white px-4 py-2 text-xs font-medium text-zinc-200 hover:border-zinc-600"
         >
           System Status
         </Link>

@@ -101,7 +101,7 @@ export default async function ModelDetailPage({
 
         <Link
           href={`/compare?models=${encodeURIComponent(model.canonical_id)}`}
-          className="inline-flex items-center gap-1.5 rounded-md border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:border-emerald-500/40"
+          className="inline-flex items-center gap-1.5 rounded-md border border-zinc-800 bg-white px-3 py-1.5 text-xs font-medium text-zinc-200 hover:border-emerald-500/40"
         >
           <GitCompare className="h-3.5 w-3.5" />
           <span>Compare Model</span>
@@ -109,13 +109,13 @@ export default async function ModelDetailPage({
       </div>
 
       {/* Model Header */}
-      <section className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-6">
+      <section className="atlas-hero rounded-xl border border-zinc-800 p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
               <h1 data-journey-entity={model.canonical_id} className="text-2xl font-bold text-zinc-50 sm:text-3xl">{model.display_name}</h1>
               {model.is_open_weights ? (
-                <span className="rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 font-mono text-xs text-zinc-300">
+                <span className="rounded border border-zinc-700 bg-white px-2 py-0.5 font-mono text-xs text-zinc-300">
                   Open Weights
                 </span>
               ) : null}
@@ -163,7 +163,7 @@ export default async function ModelDetailPage({
                 />
               </div>
               <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-zinc-300">
-                <code className="max-w-[260px] truncate rounded bg-zinc-950 px-1.5 py-0.5 text-zinc-200">
+                <code className="max-w-[260px] truncate rounded bg-white px-1.5 py-0.5 text-zinc-200">
                   {bestProvider.provider_model_id}
                 </code>
                 <CopyButton text={bestProvider.provider_model_id} label="Copy ID" />
@@ -200,7 +200,7 @@ export default async function ModelDetailPage({
           <div className="mt-6 space-y-3">
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {model.freebench_score !== null ? (
-                <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3">
+                <div className="rounded-lg border border-zinc-800 bg-white/70 p-3">
                   <div className="text-[11px] text-zinc-400">FreeBench Composite</div>
                   <div className="mt-1">
                     <ScoreBar value={model.freebench_score} accent="emerald" />
@@ -208,7 +208,7 @@ export default async function ModelDetailPage({
                 </div>
               ) : null}
               {model.agentic_coding_score !== null ? (
-                <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3">
+                <div className="rounded-lg border border-zinc-800 bg-white/70 p-3">
                   <div className="text-[11px] text-zinc-400">Agentic Coding</div>
                   <div className="mt-1">
                     <ScoreBar value={model.agentic_coding_score} accent="cyan" />
@@ -216,7 +216,7 @@ export default async function ModelDetailPage({
                 </div>
               ) : null}
               {model.livebench_global !== null ? (
-                <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3">
+                <div className="rounded-lg border border-zinc-800 bg-white/70 p-3">
                   <div className="text-[11px] text-zinc-400">LiveBench Global</div>
                   <div className="mt-1">
                     <ScoreBar value={model.livebench_global} accent="cyan" />
@@ -224,7 +224,7 @@ export default async function ModelDetailPage({
                 </div>
               ) : null}
               {model.bfcl_overall !== null ? (
-                <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3">
+                <div className="rounded-lg border border-zinc-800 bg-white/70 p-3">
                   <div className="text-[11px] text-zinc-400">BFCL Tool Use</div>
                   <div className="mt-1">
                     <ScoreBar value={model.bfcl_overall} accent="amber" />
@@ -232,7 +232,7 @@ export default async function ModelDetailPage({
                 </div>
               ) : null}
               {model.eci_score !== null ? (
-                <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3">
+                <div className="rounded-lg border border-zinc-800 bg-white/70 p-3">
                   <div className="text-[11px] text-zinc-400">Epoch ECI</div>
                   <div className="mt-1 font-mono text-sm font-semibold text-zinc-100">
                     {formatScore(model.eci_score)}
@@ -240,7 +240,7 @@ export default async function ModelDetailPage({
                 </div>
               ) : null}
               {model.livebench_coding !== null ? (
-                <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3">
+                <div className="rounded-lg border border-zinc-800 bg-white/70 p-3">
                   <div className="text-[11px] text-zinc-400">LiveBench Coding</div>
                   <div className="mt-1 font-mono text-sm font-semibold text-zinc-100">
                     {formatScore(model.livebench_coding)}
@@ -248,7 +248,7 @@ export default async function ModelDetailPage({
                 </div>
               ) : null}
               {model.livebench_reasoning !== null ? (
-                <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3">
+                <div className="rounded-lg border border-zinc-800 bg-white/70 p-3">
                   <div className="text-[11px] text-zinc-400">LiveBench Reasoning</div>
                   <div className="mt-1 font-mono text-sm font-semibold text-zinc-100">
                     {formatScore(model.livebench_reasoning)}
@@ -256,7 +256,7 @@ export default async function ModelDetailPage({
                 </div>
               ) : null}
               {model.livebench_math !== null ? (
-                <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3">
+                <div className="rounded-lg border border-zinc-800 bg-white/70 p-3">
                   <div className="text-[11px] text-zinc-400">LiveBench Math</div>
                   <div className="mt-1 font-mono text-sm font-semibold text-zinc-100">
                     {formatScore(model.livebench_math)}
@@ -264,7 +264,7 @@ export default async function ModelDetailPage({
                 </div>
               ) : null}
               {typeof model.swebench_verified === 'number' ? (
-                <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3">
+                <div className="rounded-lg border border-zinc-800 bg-white/70 p-3">
                   <div className="text-[11px] text-zinc-400">SWE-bench Verified</div>
                   <div className="mt-1 font-mono text-sm font-semibold text-zinc-100">
                     {formatScore(model.swebench_verified)}%
@@ -272,7 +272,7 @@ export default async function ModelDetailPage({
                 </div>
               ) : null}
               {typeof model.aider_polyglot === 'number' ? (
-                <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3">
+                <div className="rounded-lg border border-zinc-800 bg-white/70 p-3">
                   <div className="text-[11px] text-zinc-400">Aider Polyglot</div>
                   <div className="mt-1 font-mono text-sm font-semibold text-zinc-100">
                     {formatScore(model.aider_polyglot)}%
@@ -405,10 +405,10 @@ export default async function ModelDetailPage({
           separate checks. See the <Link className="text-emerald-300 underline" href="/guides">setup guides</Link> and{' '}
           <Link className="text-emerald-300 underline" href="/research/free-llm-availability">probe methodology</Link>.
         </p>
-        <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-900/40">
+        <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-white/40">
           <table className="w-full min-w-[780px] border-collapse text-left">
             <thead>
-              <tr className="border-b border-zinc-800 bg-zinc-950/70 font-mono text-[11px] uppercase tracking-wider text-zinc-400">
+              <tr className="border-b border-zinc-800 bg-white/70 font-mono text-[11px] uppercase tracking-wider text-zinc-400">
                 <th className="px-4 py-3">Provider</th>
                 <th className="px-4 py-3">Tier</th>
                 <th className="px-4 py-3">Exact API Model ID</th>
@@ -521,7 +521,7 @@ export default async function ModelDetailPage({
                         href={`/go/${offering.provider_slug}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 rounded-md border border-zinc-700 bg-zinc-950 px-2.5 py-1 text-xs font-medium text-zinc-200 hover:border-emerald-500/50 hover:text-emerald-300"
+                        className="inline-flex items-center gap-1 rounded-md border border-zinc-700 bg-white px-2.5 py-1 text-xs font-medium text-zinc-200 hover:border-emerald-500/50 hover:text-emerald-300"
                       >
                         <span>Get Key</span>
                         <ExternalLink className="h-3 w-3" />

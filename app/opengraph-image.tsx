@@ -21,8 +21,8 @@ export default async function OpenGraphImage() {
           display: 'flex',
           flexDirection: 'column',
           justifyContent: 'space-between',
-          backgroundColor: '#09090b',
-          color: '#f4f4f5',
+          backgroundColor: '#f5f8f7',
+          color: '#103c40',
           padding: '56px',
           fontFamily: 'sans-serif',
         }}
@@ -34,9 +34,9 @@ export default async function OpenGraphImage() {
                 width: '48px',
                 height: '48px',
                 borderRadius: '10px',
-                backgroundColor: '#064e3b',
-                border: '2px solid #10b981',
-                color: '#34d399',
+                backgroundColor: '#e9f5f3',
+                border: '2px solid #08746e',
+                color: '#08746e',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -48,7 +48,7 @@ export default async function OpenGraphImage() {
             </div>
             <div style={{ fontSize: '28px', fontWeight: 700 }}>{`FreeBench ${APP_VERSION_TAG}`}</div>
           </div>
-          <div style={{ fontSize: '18px', color: '#34d399' }}>
+          <div style={{ fontSize: '18px', color: '#08746e' }}>
             {`${providerCount} Free Providers · Epoch ECI · LiveBench · BFCL`}
           </div>
         </div>
@@ -57,7 +57,7 @@ export default async function OpenGraphImage() {
           <div style={{ fontSize: '48px', fontWeight: 800, lineHeight: 1.1 }}>
             Best Free LLMs You Can Use Right Now
           </div>
-          <div style={{ fontSize: '22px', color: '#a1a1aa' }}>
+          <div style={{ fontSize: '22px', color: '#5b7072' }}>
             Verified live every 6 hours with zero-data-training filters and agentic coding scores.
           </div>
         </div>
@@ -73,13 +73,13 @@ export default async function OpenGraphImage() {
                 gap: '6px',
                 padding: '20px',
                 borderRadius: '12px',
-                backgroundColor: '#18181b',
-                border: '1px solid #27272a',
+                backgroundColor: '#ffffff',
+                border: '1px solid #d9e4e1',
               }}
             >
-              <div style={{ fontSize: '15px', color: '#34d399' }}>{`#${idx + 1} Free`}</div>
+              <div style={{ fontSize: '15px', color: '#08746e' }}>{`#${idx + 1} Free`}</div>
               <div style={{ fontSize: '22px', fontWeight: 700 }}>{model.display_name}</div>
-              <div style={{ fontSize: '16px', color: '#a1a1aa' }}>
+              <div style={{ fontSize: '16px', color: '#5b7072' }}>
                 {`Composite ${model.freebench_score?.toFixed(1) ?? '—'} · ${model.providers.length} providers`}
               </div>
             </div>

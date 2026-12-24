@@ -45,7 +45,7 @@ export default async function ProvidersPage() {
         },
       }} />
 
-      <header className="space-y-3">
+      <header className="atlas-hero space-y-3 rounded-xl border border-zinc-800 p-5 sm:p-6">
         <Link href="/" className="text-xs text-zinc-400 hover:text-zinc-100">← Model leaderboard</Link>
         <h1 className="text-2xl font-bold tracking-tight text-zinc-50 sm:text-3xl">{title}</h1>
         <p className="max-w-3xl text-sm leading-6 text-zinc-300">
@@ -63,10 +63,10 @@ export default async function ProvidersPage() {
           come from linked vendor documentation or the FreeBench catalog. Check your account for exact limits.
         </p>
         <p className="text-xs text-zinc-400 md:hidden">Scroll the table for rate limits and catalog dates.</p>
-        <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-900/40" role="region" aria-labelledby="provider-comparison" tabIndex={0}>
+        <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-white/40" role="region" aria-labelledby="provider-comparison" tabIndex={0}>
           <table className="w-full min-w-[740px] border-collapse text-left text-sm">
             <caption className="sr-only">Free LLM API providers, access, rate limits and catalog observations</caption>
-            <thead className="border-b border-zinc-800 bg-zinc-950/70 text-xs text-zinc-400">
+            <thead className="border-b border-zinc-800 bg-white/70 text-xs text-zinc-400">
               <tr>
                 <th scope="col" className="px-4 py-3">Provider</th>
                 <th scope="col" className="px-4 py-3">Access</th>

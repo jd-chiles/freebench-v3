@@ -34,7 +34,7 @@ const research = [
 export default function ResearchPage() {
   return (
     <article className="max-w-4xl space-y-6">
-      <header className="space-y-2">
+      <header className="atlas-hero space-y-2 rounded-xl border border-zinc-800 p-5 sm:p-6">
         <h1 className="text-2xl font-bold tracking-tight text-zinc-50 sm:text-3xl">
           Free AI Inference Research
         </h1>
@@ -46,7 +46,7 @@ export default function ResearchPage() {
       </header>
       <ul className="grid gap-3 md:grid-cols-3">
         {research.map((entry) => (
-          <li key={entry.href} className="space-y-2 rounded-xl border border-zinc-800 bg-zinc-900/50 p-4">
+          <li key={entry.href} className="space-y-2 rounded-xl border border-zinc-800 bg-white/50 p-4">
             <h2 className="font-semibold text-zinc-50">
               <Link className="text-emerald-300 hover:underline" href={entry.href}>{entry.title}</Link>
             </h2>

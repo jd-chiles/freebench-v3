@@ -375,7 +375,7 @@ export function StackBuilderClient({ models }: StackBuilderClientProps) {
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
       {/* Left column: Keys & Constraints */}
-      <section className="min-w-0 space-y-4 rounded-xl border border-zinc-800 bg-zinc-900/50 p-5 lg:col-span-5">
+      <section className="min-w-0 space-y-4 rounded-xl border border-zinc-800 bg-white/50 p-5 lg:col-span-5">
         <div className="flex items-center justify-between gap-2 border-b border-zinc-800 pb-3">
           <div className="flex items-center gap-2">
             <Layers className="h-4 w-4 text-emerald-400" />
@@ -421,8 +421,8 @@ export function StackBuilderClient({ models }: StackBuilderClientProps) {
                         checked
                           ? 'border-emerald-500/50 bg-emerald-500/10 text-zinc-100'
                           : isTrial
-                            ? 'border-dashed border-amber-500/35 bg-zinc-950/60 text-zinc-300 hover:border-amber-400/60'
-                            : 'border-zinc-800 bg-zinc-950/60 text-zinc-300 hover:border-zinc-700'
+                            ? 'border-dashed border-amber-500/35 bg-white/60 text-zinc-300 hover:border-amber-400/60'
+                            : 'border-zinc-800 bg-white/60 text-zinc-300 hover:border-zinc-700'
                       }`}
                     >
                       <span className="flex items-center gap-2 truncate">
@@ -430,7 +430,7 @@ export function StackBuilderClient({ models }: StackBuilderClientProps) {
                           type="checkbox"
                           checked={checked}
                           onChange={() => toggleProvider(slug)}
-                          className="h-3.5 w-3.5 rounded border-zinc-700 bg-zinc-950 accent-emerald-500"
+                          className="h-3.5 w-3.5 rounded border-zinc-700 bg-white accent-emerald-500"
                         />
                         <span className="truncate">
                           {cfg.display_name.replace(' (Free)', '')}
@@ -465,7 +465,7 @@ export function StackBuilderClient({ models }: StackBuilderClientProps) {
               <select
                 value={task}
                 onChange={(e) => setTask(e.target.value as SortCategory)}
-                className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100"
+                className="w-full rounded-md border border-zinc-800 bg-white px-2.5 py-1.5 text-xs text-zinc-100"
               >
                 {TASK_OPTIONS.map((opt) => (
                   <option key={opt.id} value={opt.id}>
@@ -480,7 +480,7 @@ export function StackBuilderClient({ models }: StackBuilderClientProps) {
               <select
                 value={minContext}
                 onChange={(e) => setMinContext(Number(e.target.value))}
-                className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-100"
+                className="w-full rounded-md border border-zinc-800 bg-white px-2.5 py-1.5 font-mono text-xs text-zinc-100"
               >
                 {CONTEXT_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -496,7 +496,7 @@ export function StackBuilderClient({ models }: StackBuilderClientProps) {
             <select
               value={strategy}
               onChange={(e) => setStrategy(e.target.value as CascadeStrategy)}
-              className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100"
+              className="w-full rounded-md border border-zinc-800 bg-white px-2.5 py-1.5 text-xs text-zinc-100"
             >
               {STRATEGY_OPTIONS.map((opt) => (
                 <option key={opt.id} value={opt.id}>
@@ -529,7 +529,7 @@ export function StackBuilderClient({ models }: StackBuilderClientProps) {
               className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors ${
                 alwaysFreeOnly
                   ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
-                  : 'border-zinc-800 bg-zinc-950 text-zinc-300'
+                  : 'border-zinc-800 bg-white text-zinc-300'
               }`}
             >
               <InfinityIcon className="h-3.5 w-3.5" />
@@ -543,7 +543,7 @@ export function StackBuilderClient({ models }: StackBuilderClientProps) {
               className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors ${
                 directApiOnly
                   ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
-                  : 'border-zinc-800 bg-zinc-950 text-zinc-300'
+                  : 'border-zinc-800 bg-white text-zinc-300'
               }`}
             >
               <Globe className="h-3.5 w-3.5" />
@@ -557,7 +557,7 @@ export function StackBuilderClient({ models }: StackBuilderClientProps) {
               className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors ${
                 zeroTrainingOnly
                   ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
-                  : 'border-zinc-800 bg-zinc-950 text-zinc-300'
+                  : 'border-zinc-800 bg-white text-zinc-300'
               }`}
             >
               <ShieldCheck className="h-3.5 w-3.5" />
@@ -569,7 +569,7 @@ export function StackBuilderClient({ models }: StackBuilderClientProps) {
 
       {/* Right column: Gen 2 Cascade Chain + Quarantined Models + Exportable Configs */}
       <section className="min-w-0 space-y-4 lg:col-span-7">
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-5">
+        <div className="rounded-xl border border-zinc-800 bg-white/50 p-5">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-3">
             <div>
               <h2 className="text-sm font-semibold text-zinc-100">
@@ -635,7 +635,7 @@ export function StackBuilderClient({ models }: StackBuilderClientProps) {
                 return (
                   <div
                     key={`${candidate.offering.provider_slug}-${candidate.offering.provider_model_id}-${idx}`}
-                    className="flex flex-col justify-between gap-2 rounded-lg border border-zinc-800 bg-zinc-950/70 p-3 sm:flex-row sm:items-center"
+                    className="flex flex-col justify-between gap-2 rounded-lg border border-zinc-800 bg-white/70 p-3 sm:flex-row sm:items-center"
                   >
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
@@ -688,7 +688,7 @@ export function StackBuilderClient({ models }: StackBuilderClientProps) {
           )}
         </div>
 
-        <div className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/50 p-5">
+        <div className="space-y-3 rounded-xl border border-zinc-800 bg-white/50 p-5">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-3">
             <div>
               <h2 className="text-sm font-semibold text-zinc-100">
@@ -717,7 +717,7 @@ export function StackBuilderClient({ models }: StackBuilderClientProps) {
                     setTestPrompt(preset.text);
                     void runPromptPreview(preset.text);
                   }}
-                  className="rounded border border-zinc-700 bg-zinc-950 px-2 py-0.5 text-zinc-300 hover:border-cyan-500/50 hover:text-cyan-300"
+                  className="rounded border border-zinc-700 bg-white px-2 py-0.5 text-zinc-300 hover:border-cyan-500/50 hover:text-cyan-300"
                 >
                   {preset.label}
                 </button>
@@ -734,7 +734,7 @@ export function StackBuilderClient({ models }: StackBuilderClientProps) {
                 if (e.key === 'Enter') void runPromptPreview();
               }}
               placeholder="Paste a prompt to preview live Gen 2 routing..."
-              className="min-w-0 flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none"
+              className="min-w-0 flex-1 rounded-lg border border-zinc-700 bg-white px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none"
             />
             <button
               type="button"
@@ -753,7 +753,7 @@ export function StackBuilderClient({ models }: StackBuilderClientProps) {
           ) : null}
 
           {testResult ? (
-            <div className="space-y-2 rounded-lg border border-zinc-800 bg-zinc-950/70 p-3 text-xs">
+            <div className="space-y-2 rounded-lg border border-zinc-800 bg-white/70 p-3 text-xs">
               <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
                 <span className="rounded border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 text-cyan-300">
                   task: {testResult.analysis?.task ?? testResult.task}
@@ -795,7 +795,7 @@ export function StackBuilderClient({ models }: StackBuilderClientProps) {
         </div>
 
         {activeConfig ? (
-          <div className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/50 p-5">
+          <div className="space-y-3 rounded-xl border border-zinc-800 bg-white/50 p-5">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-3">
               <div className="flex flex-wrap gap-1.5">
                 {stack.configs.map((cfg) => (
@@ -806,7 +806,7 @@ export function StackBuilderClient({ models }: StackBuilderClientProps) {
                     className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                       activeConfig.id === cfg.id
                         ? 'bg-emerald-500 font-semibold text-zinc-950'
-                        : 'bg-zinc-950 text-zinc-300 hover:bg-zinc-800'
+                        : 'bg-white text-zinc-300 hover:bg-zinc-800'
                     }`}
                   >
                     {cfg.label}
@@ -823,7 +823,7 @@ export function StackBuilderClient({ models }: StackBuilderClientProps) {
                 <button
                   type="button"
                   onClick={() => handleDownload(activeConfig)}
-                  className="inline-flex items-center gap-1 rounded border border-zinc-700 bg-zinc-950 px-2 py-1 font-mono text-[11px] text-zinc-200 hover:border-emerald-500/60 hover:text-emerald-300"
+                  className="inline-flex items-center gap-1 rounded border border-zinc-700 bg-white px-2 py-1 font-mono text-[11px] text-zinc-200 hover:border-emerald-500/60 hover:text-emerald-300"
                 >
                   <Download className="h-3 w-3" />
                   <span>{activeConfig.filename}</span>
@@ -847,7 +847,7 @@ export function StackBuilderClient({ models }: StackBuilderClientProps) {
               </div>
             ) : null}
 
-            <pre className="max-h-96 overflow-auto rounded-lg border border-zinc-800 bg-zinc-950 p-3 font-mono text-xs leading-relaxed text-zinc-200">
+            <pre className="max-h-96 overflow-auto rounded-lg border border-zinc-800 bg-white p-3 font-mono text-xs leading-relaxed text-zinc-200">
               <code>{activeConfig.code}</code>
             </pre>
           </div>

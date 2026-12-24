@@ -61,7 +61,7 @@ export function EvalExplorerClient({ runs, modelMap }: EvalExplorerClientProps) 
 
   if (runs.length === 0) {
     return (
-      <div className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-10 text-center">
+      <div className="rounded-xl border border-zinc-800 bg-white/40 p-10 text-center">
         <p className="text-sm font-medium text-zinc-200">
           No FB-Eval v2 runs recorded yet.
         </p>
@@ -81,7 +81,7 @@ export function EvalExplorerClient({ runs, modelMap }: EvalExplorerClientProps) 
           {showAllRuns ? 'total eval runs' : 'evaluated models'} — click any row to inspect all 20
           prompts
         </span>
-        <div className="inline-flex rounded-lg border border-zinc-800 bg-zinc-950 p-1">
+        <div className="inline-flex rounded-lg border border-zinc-800 bg-white p-1">
           <button
             type="button"
             onClick={() => setShowAllRuns(false)}
@@ -107,10 +107,10 @@ export function EvalExplorerClient({ runs, modelMap }: EvalExplorerClientProps) 
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-900/40">
+      <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-white/40">
         <table className="w-full min-w-[820px] border-collapse text-left text-xs">
           <thead>
-            <tr className="border-b border-zinc-800 bg-zinc-950/70 font-mono text-[11px] uppercase tracking-wider text-zinc-400">
+            <tr className="border-b border-zinc-800 bg-white/70 font-mono text-[11px] uppercase tracking-wider text-zinc-400">
               <th className="w-8 px-3 py-3" />
               <th className="px-3 py-3">Model</th>
               <th className="px-3 py-3">FB-Eval</th>
@@ -132,7 +132,7 @@ export function EvalExplorerClient({ runs, modelMap }: EvalExplorerClientProps) 
                 <Fragment key={run.id}>
                   <tr
                     onClick={() => setExpandedRunId(isExpanded ? null : run.id)}
-                    className="cursor-pointer transition-colors hover:bg-zinc-900/80"
+                    className="cursor-pointer transition-colors hover:bg-white/80"
                   >
                     <td className="px-3 py-3 text-zinc-400">
                       {isExpanded ? (
@@ -211,7 +211,7 @@ export function EvalExplorerClient({ runs, modelMap }: EvalExplorerClientProps) 
                   </tr>
 
                   {isExpanded ? (
-                    <tr className="bg-zinc-950/60">
+                    <tr className="bg-white/60">
                       <td colSpan={10} className="px-4 py-4">
                         <PromptBreakdownMatrix
                           results={Array.isArray(run.prompt_results) ? run.prompt_results : []}

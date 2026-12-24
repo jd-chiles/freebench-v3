@@ -74,7 +74,7 @@ export default async function GuidePage(props: GuidePageProps) {
               <h3 className="font-semibold text-zinc-100">{step.title}</h3>
               <p>{step.detail}</p>
               {step.command && (
-                <pre className="whitespace-pre-wrap break-words rounded-lg border border-zinc-800 bg-zinc-900/60 p-3 text-xs text-zinc-100">
+                <pre className="whitespace-pre-wrap break-words rounded-lg border border-zinc-800 bg-white/60 p-3 text-xs text-zinc-100">
                   <code>{step.command}</code>
                 </pre>
               )}
