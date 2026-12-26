@@ -19,6 +19,7 @@ import { PaidEscapeHatchCard } from '@/components/PaidEscapeHatchCard';
 import { ResetCountdown } from '@/components/ResetCountdown';
 import { ScoreBar } from '@/components/ScoreBar';
 import { SessionViabilityBadge } from '@/components/SessionViabilityBadge';
+import { ModelRadar } from '@/components/ModelRadar';
 import { SnippetPanel } from '@/components/SnippetPanel';
 import { getLatestEvalRunForModel, getModelById } from '@/lib/data/queries';
 import { formatContextWindow, formatRelativeTime, formatScore } from '@/lib/format';
@@ -87,7 +88,7 @@ export default async function ModelDetailPage({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="portfolio-page space-y-6">
       <JsonLd data={breadcrumbs} />
 
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -394,6 +395,8 @@ export default async function ModelDetailPage({
       </section>
 
       {/* Free Providers Table */}
+      <ModelRadar model={model} />
+
       <section className="space-y-3">
         <h2 className="text-base font-semibold text-zinc-100">
           Listed Free-Tier Options for {model.display_name} ({sortedProviders.length})

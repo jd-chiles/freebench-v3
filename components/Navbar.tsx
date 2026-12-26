@@ -2,9 +2,8 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Cpu, FlaskConical, GitCompare, Layers, Radio, Shuffle } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { formatRelativeTime } from '@/lib/format';
-import { APP_VERSION_TAG } from '@/lib/version';
 
 interface NavbarProps {
   isDemoData: boolean;
@@ -13,12 +12,11 @@ interface NavbarProps {
 }
 
 const NAV_LINKS = [
-  { href: '/', label: 'Leaderboard', icon: Cpu },
-  { href: '/proxy', label: 'Auto-Router', icon: Shuffle },
-  { href: '/stack', label: 'Stack Builder', icon: Layers },
-  { href: '/eval', label: 'FB-Eval', icon: FlaskConical },
-  { href: '/compare', label: 'Compare', icon: GitCompare },
-  { href: '/pulse', label: 'Model Pulse', icon: Radio },
+  { href: '/models', label: 'Models' },
+  { href: '/providers', label: 'Providers' },
+  { href: '/benchmarks', label: 'Benchmarks' },
+  { href: '/research', label: 'Research' },
+  { href: '/guides', label: 'Guides' },
 ] as const;
 
 export function Navbar({ isDemoData, latestSyncAt, latestStatus }: NavbarProps) {
@@ -52,35 +50,28 @@ export function Navbar({ isDemoData, latestSyncAt, latestStatus }: NavbarProps) 
     <header className="sticky top-0 z-40 border-b border-zinc-800/80 bg-zinc-950/90 backdrop-blur-md">
       <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         <div className="flex items-center gap-6">
-          <Link href="/" className="flex items-center gap-2.5 text-sm font-semibold tracking-tight">
-            <span className="flex h-7 w-7 items-center justify-center rounded-md border border-emerald-500/40 bg-emerald-500/15 font-mono text-xs font-bold text-emerald-400">
-              FB
+          <Link href="/models" className="flex items-center gap-2.5 text-sm font-semibold tracking-tight">
+            <span className="flex h-8 w-8 items-center justify-center text-teal-800" aria-hidden="true">
+              <svg viewBox="0 0 32 32" fill="currentColor" className="h-8 w-8"><path d="m2 23 8-14 5 8 4-6 11 12H2Zm9-3h12l-4-4-4 5-4-6-3 5h3Z"/></svg>
             </span>
-            <span className="text-zinc-100">FreeBench</span>
-            <span className="rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 font-mono text-[10px] font-medium text-zinc-400">
-              {APP_VERSION_TAG}
-            </span>
+            <span className="brand-copy"><span className="block text-lg font-bold text-zinc-100">FreeBench</span><span className="block text-[10px] text-zinc-400">Research Atlas for Free AI</span></span>
           </Link>
 
           <nav className="hidden items-center gap-1 lg:flex" aria-label="Primary">
             {NAV_LINKS.map((item) => {
-              const Icon = item.icon;
               const isActive =
-                item.href === '/'
-                  ? pathname === '/'
-                  : pathname === item.href || pathname.startsWith(`${item.href}/`);
+                pathname === item.href || pathname.startsWith(`${item.href}/`);
 
               return (
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                  className={`flex items-center rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors ${
                     isActive
                       ? 'bg-zinc-800 text-zinc-50'
                       : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'
                   }`}
                 >
-                  <Icon className="h-3.5 w-3.5" />
                   <span>{item.label}</span>
                 </Link>
               );
@@ -97,6 +88,7 @@ export function Navbar({ isDemoData, latestSyncAt, latestStatus }: NavbarProps) 
             <span className={`h-1.5 w-1.5 rounded-full ${dotColor}`} />
             <span>{badgeText}</span>
           </Link>
+          <Link href="/models" aria-label="Open model catalog" className="rounded-md p-2 text-zinc-400 hover:text-zinc-100"><Search className="h-4 w-4" /></Link>
         </div>
       </div>
 
@@ -107,9 +99,7 @@ export function Navbar({ isDemoData, latestSyncAt, latestStatus }: NavbarProps) 
       >
         {NAV_LINKS.map((item) => {
           const isActive =
-            item.href === '/'
-              ? pathname === '/'
-              : pathname === item.href || pathname.startsWith(`${item.href}/`);
+            pathname === item.href || pathname.startsWith(`${item.href}/`);
           return (
             <Link
               key={item.href}

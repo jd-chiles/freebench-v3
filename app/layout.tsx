@@ -6,6 +6,7 @@ import { SpeedInsights } from '@vercel/speed-insights/next';
 import { Footer } from '@/components/Footer';
 import { Navbar } from '@/components/Navbar';
 import { JourneyObserver } from '@/components/JourneyObserver';
+import { PortfolioTheme } from '@/components/PortfolioTheme';
 import { getLeaderboardData } from '@/lib/data/queries';
 import { getSiteUrl } from '@/lib/site';
 import './globals.css';
@@ -51,6 +52,7 @@ export default async function RootLayout({
   return (
     <html lang="en" className={`${inter.variable} ${jetbrainsMono.variable}`}>
       <body className="min-h-screen bg-zinc-950 font-sans text-zinc-100 antialiased selection:bg-emerald-500/30 selection:text-emerald-200">
+        <PortfolioTheme />
         <div className="flex min-h-screen flex-col">
           <Navbar
             isDemoData={isDemoData}

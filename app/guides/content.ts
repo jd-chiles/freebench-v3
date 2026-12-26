@@ -1,6 +1,6 @@
 type GuideLink = { readonly label: string; readonly href: string };
 
-type Guide = {
+export type Guide = {
   readonly slug: string;
   readonly agent: string;
   readonly title: string;

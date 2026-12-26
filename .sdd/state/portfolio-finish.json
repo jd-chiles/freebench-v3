@@ -1,0 +1,30 @@
+{
+  "created_at": "2026-12-26T05:41:57Z",
+  "history": [
+    {
+      "at": "2026-12-26T05:41:57Z",
+      "from": null,
+      "to": "draft"
+    },
+    {
+      "at": "2026-12-26T05:42:31Z",
+      "from": "draft",
+      "to": "specified"
+    },
+    {
+      "at": "2026-12-26T05:42:31Z",
+      "from": "specified",
+      "to": "planned"
+    },
+    {
+      "at": "2026-12-26T05:42:32Z",
+      "from": "planned",
+      "to": "implementing"
+    }
+  ],
+  "schema_version": 1,
+  "slug": "portfolio-finish",
+  "stage": "implementing",
+  "title": "Portfolio finish implementation",
+  "updated_at": "2026-12-26T05:42:32Z"
+}

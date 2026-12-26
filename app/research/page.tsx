@@ -32,11 +32,15 @@ const research = [
 ] as const;
 
 export default function ResearchPage() {
+  const editions = getMonthlyEditions();
+  const latest = editions[0];
+  const topChanges = latest ? [...latest.providers].sort((a, b) => (b.model_added + b.model_dropped + b.quota_changed) - (a.model_added + a.model_dropped + a.quota_changed)).slice(0, 6) : [];
+  const maxChange = Math.max(1, ...topChanges.map((item) => item.model_added + item.model_dropped + item.quota_changed));
   return (
-    <article className="max-w-4xl space-y-6">
+    <article className="portfolio-page max-w-5xl space-y-6">
       <header className="space-y-2">
-        <h1 className="text-2xl font-bold tracking-tight text-zinc-50 sm:text-3xl">
-          Free AI Inference Research
+        <h1 className="text-4xl font-bold tracking-tight text-zinc-50 sm:text-5xl">
+          Research on free AI
         </h1>
         <p className="max-w-3xl text-sm leading-relaxed text-zinc-300">
           FreeBench tracks what providers list, which endpoints respond to test requests, and how
@@ -54,10 +58,23 @@ export default function ResearchPage() {
           </li>
         ))}
       </ul>
+      {latest && <section className="research-snapshot grid gap-4 lg:grid-cols-[1fr_2fr]" aria-labelledby="snapshot-title">
+        <div className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/50 p-4">
+          <p className="text-xs font-bold uppercase tracking-wide text-emerald-300">Availability snapshot</p>
+          <h2 id="snapshot-title" className="text-xl font-semibold text-zinc-50">{latest.syncTotals.success + latest.syncTotals.partial} provider syncs completed</h2>
+          <p className="text-sm text-zinc-300">{latest.coveredDays} of {latest.days} days covered. Edition captured {latest.capturedOn}.</p>
+          <Link href={monthlyEditionPath(latest.edition)} className="font-semibold">Read {monthFormat.format(Date.parse(latest.start))} report →</Link>
+        </div>
+        <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-4">
+          <h2 className="mb-1 font-semibold text-zinc-50">Catalog changes by provider</h2>
+          <p className="mb-4 text-xs text-zinc-400">One monthly snapshot · additions, removals and quota changes. Not a model performance trend.</p>
+          <ul className="space-y-3">{topChanges.map((item) => { const total = item.model_added + item.model_dropped + item.quota_changed; return <li key={item.provider} className="grid grid-cols-[7rem_1fr_2rem] items-center gap-3 text-sm"><span className="truncate">{item.provider}</span><span className="h-2 rounded bg-zinc-800"><span className="block h-full rounded bg-emerald-500" style={{ width: `${total / maxChange * 100}%` }} /></span><span className="font-mono tabular-nums">{total}</span></li>; })}</ul>
+        </div>
+      </section>}
       <section aria-labelledby="published-monthly-editions" className="space-y-2">
         <h2 id="published-monthly-editions" className="font-semibold text-zinc-100">Monthly report archive</h2>
         <ul className="space-y-1 text-sm">
-          {getMonthlyEditions().map(({ edition, start }) => (
+          {editions.map(({ edition, start }) => (
             <li key={edition}><Link className="text-emerald-300 hover:underline" href={monthlyEditionPath(edition)}>
               State of Free AI Inference for {monthFormat.format(Date.parse(start))}
             </Link></li>
