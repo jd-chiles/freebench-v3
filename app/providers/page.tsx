@@ -37,7 +37,7 @@ export default async function ProvidersPage() {
     return {
       slug,
       name: provider.display_name,
-      tier: provider.tier_type === 'trial_credit' ? 'Trial credit' : 'Recurring free',
+      tier: provider.tier_type === 'trial_credit' ? 'Trial credit' : slug === 'opencode' ? 'Listed free' : 'Recurring free',
       mode: provider.access_mode === 'harness_only' ? `Use with ${provider.harness_name ?? provider.display_name}` : 'Direct API',
       limits: quota?.label ?? `${provider.rpm_limit} · ${provider.rpd_limit}`,
       limitsHref: quota?.source ?? null,

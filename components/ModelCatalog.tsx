@@ -4,13 +4,14 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import type { LeaderboardModel } from '@/lib/supabase/types';
 import { getProvidersConfig } from '@/lib/providers/types';
+import { filterCatalog, type CatalogTask } from '@/lib/portfolio/catalog';
 import { formatContextWindow, formatScore } from '@/lib/format';
 
 export function ModelCatalog({ models }: { models: LeaderboardModel[] }) {
   const [query, setQuery] = useState('');
   const [provider, setProvider] = useState('');
   const [tier, setTier] = useState('');
-  const [task, setTask] = useState('All tasks');
+  const [task, setTask] = useState<CatalogTask>('All tasks');
   const [sort, setSort] = useState<'score' | 'name'>('score');
   const providerNames = getProvidersConfig();
   useEffect(() => {
@@ -19,7 +20,7 @@ export function ModelCatalog({ models }: { models: LeaderboardModel[] }) {
     setProvider(params.get('provider') ?? '');
     setTier(params.get('tier') ?? '');
     const selectedTask = params.get('task');
-    if (['Chat', 'Coding', 'Reasoning', 'Writing', 'Vision'].includes(selectedTask ?? '')) setTask(selectedTask!);
+    if (['Chat', 'Coding', 'Reasoning', 'Writing', 'Vision'].includes(selectedTask ?? '')) setTask(selectedTask as CatalogTask);
     setSort(params.get('sort') === 'name' ? 'name' : 'score');
   }, []);
   useEffect(() => {
@@ -33,16 +34,11 @@ export function ModelCatalog({ models }: { models: LeaderboardModel[] }) {
     window.history.replaceState(null, '', search ? `/models?${search}` : '/models');
   }, [provider, query, sort, task, tier]);
   const providers = useMemo(() => [...new Set(models.flatMap((m) => m.providers.map((p) => p.provider_slug)))].sort(), [models]);
-  const rows = useMemo(() => models.filter((m) => {
-    const matchesQuery = `${m.display_name} ${m.family ?? ''} ${m.canonical_id}`.toLowerCase().includes(query.toLowerCase());
-    const offerings = provider ? m.providers.filter((p) => p.provider_slug === provider) : m.providers;
-    const matchesTask = task === 'All tasks' || task === 'Chat' || (task === 'Vision' ? m.supports_vision : task === 'Coding' ? m.livebench_coding !== null : task === 'Reasoning' ? m.livebench_reasoning !== null : task === 'Writing' ? m.livebench_if !== null : m.livebench_data !== null);
-    return matchesQuery && matchesTask && offerings.length > 0 && (!tier || offerings.some((p) => tier === 'recurring' ? p.tier_type === 'always_free' : p.tier_type === 'trial_credit'));
-  }).sort((a, b) => sort === 'name' ? a.display_name.localeCompare(b.display_name) : (b.freebench_score ?? -1) - (a.freebench_score ?? -1)), [models, provider, query, sort, task, tier]);
+  const rows = useMemo(() => filterCatalog(models, { query, provider, tier, task, sort }), [models, provider, query, sort, task, tier]);
 
   return <section className="catalog" aria-label="Model catalog">
     <label className="catalog-search"><span className="sr-only">Search models</span><span aria-hidden="true">⌕</span><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={'Search models (e.g. “Llama”, “coding”, “128k context”)'} /></label>
-    <div className="catalog-filters"><div className="task-pills" aria-label="Browse by capability"><span>Task</span>{['All tasks','Chat','Coding','Reasoning','Writing','Vision'].map((item) => <button key={item} type="button" className={task === item ? 'selected' : ''} aria-pressed={task === item} onClick={() => setTask(item)}>{item}</button>)}</div>
+    <div className="catalog-filters"><div className="task-pills" aria-label="Browse by capability"><span>Task</span>{(['All tasks','Chat','Coding','Reasoning','Writing','Vision'] as const).map((item) => <button key={item} type="button" className={task === item ? 'selected' : ''} aria-pressed={task === item} onClick={() => setTask(item)}>{item}</button>)}</div>
       <label>Provider <select value={provider} onChange={(e) => setProvider(e.target.value)}><option value="">All providers</option>{providers.map((slug) => <option key={slug} value={slug}>{providerNames[slug as keyof typeof providerNames]?.display_name ?? slug}</option>)}</select></label>
       <label>Free tier <select value={tier} onChange={(e) => setTier(e.target.value)}><option value="">Any</option><option value="recurring">Recurring free</option><option value="trial">Trial credit</option></select></label>
       <button className="reset-filters" type="button" onClick={() => { setQuery(''); setProvider(''); setTier(''); setTask('All tasks'); setSort('score'); }}>Reset</button>

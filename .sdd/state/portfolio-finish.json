@@ -20,11 +20,27 @@
       "at": "2026-12-26T05:42:32Z",
       "from": "planned",
       "to": "implementing"
+    },
+    {
+      "at": "2026-12-26T07:40:46Z",
+      "from": "implementing",
+      "reason": "Continuing the portfolio sprint after its first commit to correct two data labels and add regression coverage for catalog filters.",
+      "to": "specified"
+    },
+    {
+      "at": "2026-12-26T07:42:01Z",
+      "from": "specified",
+      "to": "planned"
+    },
+    {
+      "at": "2026-12-26T07:42:01Z",
+      "from": "planned",
+      "to": "implementing"
     }
   ],
   "schema_version": 1,
   "slug": "portfolio-finish",
   "stage": "implementing",
   "title": "Portfolio finish implementation",
-  "updated_at": "2026-12-26T05:42:32Z"
+  "updated_at": "2026-12-26T07:42:01Z"
 }

@@ -61,7 +61,7 @@ export default function ResearchPage() {
       {latest && <section className="research-snapshot grid gap-4 lg:grid-cols-[1fr_2fr]" aria-labelledby="snapshot-title">
         <div className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/50 p-4">
           <p className="text-xs font-bold uppercase tracking-wide text-emerald-300">Availability snapshot</p>
-          <h2 id="snapshot-title" className="text-xl font-semibold text-zinc-50">{latest.syncTotals.success + latest.syncTotals.partial} provider syncs completed</h2>
+          <h2 id="snapshot-title" className="text-xl font-semibold text-zinc-50">{latest.syncTotals.success + latest.syncTotals.partial} catalog sync runs completed</h2>
           <p className="text-sm text-zinc-300">{latest.coveredDays} of {latest.days} days covered. Edition captured {latest.capturedOn}.</p>
           <Link href={monthlyEditionPath(latest.edition)} className="font-semibold">Read {monthFormat.format(Date.parse(latest.start))} report →</Link>
         </div>
