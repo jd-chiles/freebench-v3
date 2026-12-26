@@ -26,15 +26,15 @@ export function ProviderModelTable({
         inference request. Tool support is provider-declared, and benchmark scores describe the model.
       </p>
       {listings.length === 0 ? (
-        <p className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-5 text-sm text-zinc-300">
+        <p className="rounded-xl border border-zinc-800 bg-white/40 p-5 text-sm text-zinc-300">
           No active listings appear in this catalog. <Link href="/providers" className="text-emerald-300 underline">Compare other providers</Link>.
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-900/40" role="region" aria-labelledby="provider-models" tabIndex={0}>
+        <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-white/40" role="region" aria-labelledby="provider-models" tabIndex={0}>
           <table className="w-full min-w-[920px] border-collapse text-left">
             <caption className="sr-only">Model IDs, benchmarks, context windows and availability observations</caption>
             <thead>
-              <tr className="border-b border-zinc-800 bg-zinc-950/70 font-mono text-[11px] uppercase tracking-wider text-zinc-400">
+              <tr className="border-b border-zinc-800 bg-white/70 font-mono text-[11px] uppercase tracking-wider text-zinc-400">
                 <th scope="col" className="px-4 py-3">#</th>
                 <th scope="col" className="px-4 py-3">Model</th>
                 <th scope="col" className="px-4 py-3">Provider model ID</th>
@@ -47,7 +47,7 @@ export function ProviderModelTable({
             </thead>
             <tbody className="divide-y divide-zinc-800/70">
               {listings.map(({ model, offering }, index) => (
-                <tr key={offering.provider_model_id} className="hover:bg-zinc-900/80">
+                <tr key={offering.provider_model_id} className="hover:bg-white/80">
                   <td className="px-4 py-3 font-mono text-xs text-zinc-500">{index + 1}</td>
                   <th scope="row" className="px-4 py-3">
                     <Link href={`/models/${encodeURIComponent(model.canonical_id)}`} className="text-sm font-semibold text-zinc-100 hover:text-emerald-400">

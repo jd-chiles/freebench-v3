@@ -8,7 +8,7 @@ interface SessionViabilityBadgeProps {
 const STYLE_MAP: Record<SessionViability['level'], string> = {
   full_agent: 'border-emerald-500/40 bg-emerald-500/12 text-emerald-300',
   short_tasks: 'border-cyan-500/40 bg-cyan-500/12 text-cyan-300',
-  one_shot: 'border-zinc-700 bg-zinc-900 text-zinc-300',
+  one_shot: 'border-zinc-700 bg-white text-zinc-300',
 };
 
 /**

@@ -96,7 +96,7 @@ export default async function HomePage() {
       <JsonLd data={websiteJsonLd} />
 
       {/* Compact Above-the-Fold Hero */}
-      <section className="space-y-3 rounded-xl border border-zinc-800 bg-gradient-to-br from-zinc-900/90 via-zinc-950 to-zinc-950 p-4 sm:p-5">
+      <section className="atlas-hero space-y-3 rounded-xl border border-zinc-800 p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-0.5 font-mono text-[11px] text-emerald-300">
             <Sparkles className="h-3 w-3" />
@@ -111,7 +111,7 @@ export default async function HomePage() {
               <Link
                 key={task.slug}
                 href={`/best/${task.slug}`}
-                className="inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-900/80 px-2 py-0.5 text-[11px] text-zinc-300 transition-colors hover:border-emerald-500/40 hover:text-emerald-300"
+                className="inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-white/80 px-2 py-0.5 text-[11px] text-zinc-300 transition-colors hover:border-emerald-500/40 hover:text-emerald-300"
               >
                 <span>{task.shortLabel}</span>
                 <ArrowRight className="h-2.5 w-2.5 opacity-60" />
@@ -151,7 +151,7 @@ export default async function HomePage() {
             {topOverall ? (
               <Link
                 href={`/models/${encodeURIComponent(topOverall.canonical_id)}`}
-                className="rounded-lg border border-zinc-800 bg-zinc-900/75 p-3 transition-colors hover:border-emerald-500/50"
+                className="rounded-lg border border-zinc-800 bg-white/75 p-3 transition-colors hover:border-emerald-500/50"
               >
                 <div className="flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-emerald-400">
                   <Trophy className="h-3 w-3" />
@@ -175,7 +175,7 @@ export default async function HomePage() {
             {topAgentic ? (
               <Link
                 href={`/models/${encodeURIComponent(topAgentic.canonical_id)}`}
-                className="rounded-lg border border-zinc-800 bg-zinc-900/75 p-3 transition-colors hover:border-cyan-500/50"
+                className="rounded-lg border border-zinc-800 bg-white/75 p-3 transition-colors hover:border-cyan-500/50"
               >
                 <div className="flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-cyan-400">
                   <Terminal className="h-3 w-3" />
@@ -199,7 +199,7 @@ export default async function HomePage() {
             {topZeroTraining ? (
               <Link
                 href={`/models/${encodeURIComponent(topZeroTraining.canonical_id)}`}
-                className="rounded-lg border border-zinc-800 bg-zinc-900/75 p-3 transition-colors hover:border-emerald-500/50"
+                className="rounded-lg border border-zinc-800 bg-white/75 p-3 transition-colors hover:border-emerald-500/50"
               >
                 <div className="flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-emerald-300">
                   <ShieldCheck className="h-3 w-3" />
@@ -223,7 +223,7 @@ export default async function HomePage() {
             {topVerified ? (
               <Link
                 href={`/models/${encodeURIComponent(topVerified.canonical_id)}`}
-                className="rounded-lg border border-zinc-800 bg-zinc-900/75 p-3 transition-colors hover:border-violet-500/50"
+                className="rounded-lg border border-zinc-800 bg-white/75 p-3 transition-colors hover:border-violet-500/50"
               >
                 <div className="flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-violet-400">
                   <CheckCircle2 className="h-3 w-3" />
@@ -275,7 +275,7 @@ export default async function HomePage() {
 
       <Suspense
         fallback={
-          <div className="h-96 animate-pulse rounded-xl border border-zinc-800 bg-zinc-900/40" />
+          <div className="h-96 animate-pulse rounded-xl border border-zinc-800 bg-white/40" />
         }
       >
         <LeaderboardClient models={models} />
@@ -285,7 +285,7 @@ export default async function HomePage() {
       {recentPulse.length > 0 ? (
         <section
           aria-label="Live Model Pulse"
-          className="rounded-xl border border-zinc-800 bg-zinc-900/40 px-4 py-3"
+          className="rounded-xl border border-zinc-800 bg-white/40 px-4 py-3"
         >
           <div className="mb-2 flex items-center justify-between">
             <div className="flex items-center gap-2 font-mono text-xs font-semibold text-zinc-200">
@@ -307,7 +307,7 @@ export default async function HomePage() {
                 href={pulseDestination(item.url, modelIds)}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="rounded-lg border border-zinc-800/80 bg-zinc-950/70 p-2.5 transition-colors hover:border-zinc-700"
+                className="rounded-lg border border-zinc-800/80 bg-white/70 p-2.5 transition-colors hover:border-zinc-700"
               >
                 <div className="flex items-center justify-between gap-2 font-mono text-[10px] text-zinc-400">
                   <span className="truncate text-emerald-400">{item.source_name}</span>

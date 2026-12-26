@@ -4,18 +4,19 @@ import { getProvidersConfig } from '@/lib/providers/types';
 import type { ProviderSlug } from '@/lib/supabase/types';
 import { APP_VERSION_TAG } from '@/lib/version';
 import { NewsletterSignup } from './NewsletterSignup';
+import { Mountain } from 'lucide-react';
 
 export function Footer() {
   const providersConfig = getProvidersConfig();
   const providerSlugs = Object.keys(providersConfig) as ProviderSlug[];
 
   return (
-    <footer className="mt-12 border-t border-zinc-800/80 bg-zinc-950">
+    <footer className="mt-12 border-t border-zinc-800/80 bg-white">
       <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:px-6 lg:grid-cols-4 lg:px-8">
         <div className="space-y-2">
           <div className="flex items-center gap-2 text-sm font-semibold text-zinc-100">
-            <span className="flex h-6 w-6 items-center justify-center rounded border border-emerald-500/40 bg-emerald-500/15 font-mono text-[11px] font-bold text-emerald-400">
-              FB
+            <span className="flex h-6 w-6 items-center justify-center rounded bg-emerald-500/15 text-emerald-400">
+              <Mountain className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" />
             </span>
             <span>FreeBench {APP_VERSION_TAG}</span>
           </div>

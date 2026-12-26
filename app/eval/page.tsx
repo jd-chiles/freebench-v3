@@ -88,7 +88,7 @@ export default async function EvalExplorerPage() {
       </div>
 
       {/* Hero */}
-      <section className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/50 p-6">
+      <section className="space-y-3 rounded-xl border border-zinc-800 bg-white/50 p-6">
         <div className="inline-flex items-center gap-2 rounded-full border border-violet-500/35 bg-violet-500/10 px-3 py-1 font-mono text-[11px] text-violet-200">
           <FlaskConical className="h-3.5 w-3.5" />
           <span>FB-Eval {FB_EVAL_SUITE_VERSION} · FreeBench Self-Eval</span>
@@ -101,11 +101,11 @@ export default async function EvalExplorerPage() {
         <p className="max-w-3xl text-sm leading-relaxed text-zinc-300">
           New and stealth models often launch weeks before Epoch ECI, LiveBench, or BFCL publish
           scores. FB-Eval v2 uses 20 prompts from a monthly seed and requests{' '}
-          <code className="rounded bg-zinc-950 px-1.5 py-0.5 font-mono text-xs text-zinc-100">
+          <code className="rounded bg-white px-1.5 py-0.5 font-mono text-xs text-zinc-100">
             temperature: 0
           </code>. FreeBench grades outputs with programmatic checks and runs coding tests in a sandbox.
           Responses can vary across providers or repeated runs. The third-party{' '}
-          <code className="rounded bg-zinc-950 px-1.5 py-0.5 font-mono text-xs text-zinc-100">
+          <code className="rounded bg-white px-1.5 py-0.5 font-mono text-xs text-zinc-100">
             freebench_score
           </code>{' '}
           remains strictly independent.
@@ -113,23 +113,23 @@ export default async function EvalExplorerPage() {
 
         {/* Live Stats Strip */}
         <div className="grid grid-cols-2 gap-3 pt-2 sm:grid-cols-4">
-          <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3">
+          <div className="rounded-lg border border-zinc-800 bg-white/70 p-3">
             <div className="font-mono text-[10px] uppercase text-zinc-400">Models Evaluated</div>
             <div className="mt-0.5 font-mono text-lg font-bold text-zinc-100">
               {uniqueModelsCount}
             </div>
           </div>
-          <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3">
+          <div className="rounded-lg border border-zinc-800 bg-white/70 p-3">
             <div className="font-mono text-[10px] uppercase text-zinc-400">Stored Eval Runs</div>
             <div className="mt-0.5 font-mono text-lg font-bold text-zinc-100">{runs.length}</div>
           </div>
-          <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3">
+          <div className="rounded-lg border border-zinc-800 bg-white/70 p-3">
             <div className="font-mono text-[10px] uppercase text-zinc-400">Active Suite</div>
             <div className="mt-0.5 font-mono text-lg font-bold text-violet-300">
               {FB_EVAL_SUITE_VERSION}
             </div>
           </div>
-          <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3">
+          <div className="rounded-lg border border-zinc-800 bg-white/70 p-3">
             <div className="font-mono text-[10px] uppercase text-zinc-400">
               Anchor Correlation{seed ? ` · ${seed}` : ''}
             </div>
@@ -153,7 +153,7 @@ export default async function EvalExplorerPage() {
             return (
               <div
                 key={p.title}
-                className="space-y-1.5 rounded-xl border border-zinc-800 bg-zinc-900/40 p-4"
+                className="space-y-1.5 rounded-xl border border-zinc-800 bg-white/40 p-4"
               >
                 <div className={`flex items-center gap-2 font-mono text-xs font-semibold ${p.color}`}>
                   <Icon className="h-4 w-4" />

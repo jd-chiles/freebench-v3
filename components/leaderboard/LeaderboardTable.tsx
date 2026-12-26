@@ -254,10 +254,10 @@ export function LeaderboardTable({
     <div className="space-y-3">
       {/* Scope & View Mode Toolbar */}
       {showToolbar ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800/80 bg-zinc-900/40 px-3 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800/80 bg-white/40 px-3 py-2.5">
           {onChangeScope ? (
             <div
-              className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-950 p-1"
+              className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-zinc-800 bg-white p-1"
               role="tablist"
               aria-label="Model ranking scope"
             >
@@ -297,7 +297,7 @@ export function LeaderboardTable({
                 className={`rounded-md border px-2.5 py-1 font-mono text-[11px] transition-colors ${
                   showLegacy
                     ? 'border-amber-500/50 bg-amber-500/15 text-amber-200'
-                    : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
+                    : 'border-zinc-800 bg-white text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
                 }`}
               >
                 {showLegacy
@@ -308,7 +308,7 @@ export function LeaderboardTable({
 
             {onChangeTableViewMode && scope !== 'unranked' ? (
               <div
-                className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-950 p-1"
+                className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-white p-1"
                 role="group"
                 aria-label="Table column density"
               >
@@ -343,7 +343,7 @@ export function LeaderboardTable({
       ) : null}
 
       {models.length === 0 ? (
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-10 text-center">
+        <div className="rounded-xl border border-zinc-800 bg-white/40 p-10 text-center">
           <p className="text-sm font-medium text-zinc-200">
             No free models match your filters in this view.
           </p>
@@ -390,7 +390,7 @@ export function LeaderboardTable({
               return (
                 <div
                   key={model.canonical_id}
-                  className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/50 p-4"
+                  className="space-y-3 rounded-xl border border-zinc-800 bg-white/50 p-4"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -424,7 +424,7 @@ export function LeaderboardTable({
                           disabled={!isChecked && compareIds.length >= 4}
                           onChange={() => onToggleCompare(model.canonical_id)}
                           aria-label={`Select ${model.display_name} to compare`}
-                          className="h-3.5 w-3.5 rounded border-zinc-700 bg-zinc-950 accent-emerald-500"
+                          className="h-3.5 w-3.5 rounded border-zinc-700 bg-white accent-emerald-500"
                         />
                         <span>Cmp</span>
                       </label>
@@ -437,7 +437,7 @@ export function LeaderboardTable({
                           className={`rounded-md border p-1.5 transition-colors ${
                             pinnedIds?.has(model.canonical_id)
                               ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-300'
-                              : 'border-zinc-700 bg-zinc-950 text-zinc-400 hover:text-zinc-100'
+                              : 'border-zinc-700 bg-white text-zinc-400 hover:text-zinc-100'
                           }`}
                         >
                           <Bookmark className="h-3.5 w-3.5" />
@@ -446,7 +446,7 @@ export function LeaderboardTable({
                       <button
                         type="button"
                         onClick={() => onSelectModel(model)}
-                        className="inline-flex items-center gap-1 rounded-md border border-zinc-700 bg-zinc-950 px-2.5 py-1 text-xs font-medium text-zinc-200 hover:border-emerald-500/50"
+                        className="inline-flex items-center gap-1 rounded-md border border-zinc-700 bg-white px-2.5 py-1 text-xs font-medium text-zinc-200 hover:border-emerald-500/50"
                       >
                         <PanelRightOpen className="h-3.5 w-3.5" />
                         <span>Inspect</span>
@@ -455,7 +455,7 @@ export function LeaderboardTable({
                   </div>
 
                   {ranked ? (
-                    <div className="space-y-2 rounded-lg border border-zinc-800/80 bg-zinc-950/60 p-2.5">
+                    <div className="space-y-2 rounded-lg border border-zinc-800/80 bg-white/60 p-2.5">
                       <div className="flex items-center justify-between gap-3">
                         <span className="font-mono text-[10px] uppercase text-zinc-400">
                           {categoryScore.label}
@@ -470,7 +470,7 @@ export function LeaderboardTable({
                             <span
                               key={signal.key}
                               title={signal.label}
-                              className="rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300"
+                              className="rounded border border-zinc-800 bg-white px-1.5 py-0.5 font-mono text-[10px] text-zinc-300"
                             >
                               {signal.shortLabel}{' '}
                               <strong className="text-zinc-100">{signal.formatted}</strong>
@@ -523,7 +523,7 @@ export function LeaderboardTable({
                       />
                     ))}
                     {sortedProviders.length > 3 ? (
-                      <span className="rounded border border-zinc-800 bg-zinc-950 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
+                      <span className="rounded border border-zinc-800 bg-white px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
                         +{sortedProviders.length - 3}
                       </span>
                     ) : null}
@@ -534,10 +534,10 @@ export function LeaderboardTable({
           </div>
 
           {/* Desktop Table (md+) */}
-          <div className="hidden overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-900/40 md:block">
+          <div className="hidden overflow-x-auto rounded-xl border border-zinc-800 bg-white/40 md:block">
             <table className="w-full min-w-[960px] border-collapse text-left">
               <thead>
-                <tr className="border-b border-zinc-800 bg-zinc-950/70">
+                <tr className="border-b border-zinc-800 bg-white/70">
                   <th className="w-10 px-3 py-3 text-center font-mono text-[11px] text-zinc-400">
                     Cmp
                   </th>
@@ -660,7 +660,7 @@ export function LeaderboardTable({
                     <tr
                       key={model.canonical_id}
                       onClick={() => onSelectModel(model)}
-                      className="group cursor-pointer transition-colors hover:bg-zinc-900/90"
+                      className="group cursor-pointer transition-colors hover:bg-white/90"
                     >
                       <td
                         className="px-3 py-3 text-center"
@@ -674,7 +674,7 @@ export function LeaderboardTable({
                           disabled={!isChecked && compareIds.length >= 4}
                           onChange={() => onToggleCompare(model.canonical_id)}
                           aria-label={`Select ${model.display_name} to compare`}
-                          className="h-3.5 w-3.5 rounded border-zinc-700 bg-zinc-950 accent-emerald-500"
+                          className="h-3.5 w-3.5 rounded border-zinc-700 bg-white accent-emerald-500"
                         />
                       </td>
 
@@ -796,7 +796,7 @@ export function LeaderboardTable({
                                     className={
                                       signal.key === 'fb_eval'
                                         ? 'rounded border border-violet-500/35 bg-violet-500/15 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-violet-200'
-                                        : 'rounded border border-zinc-800 bg-zinc-950 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-zinc-300'
+                                        : 'rounded border border-zinc-800 bg-white px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-zinc-300'
                                     }
                                   >
                                     {signal.shortLabel}{' '}
@@ -922,7 +922,7 @@ export function LeaderboardTable({
                               />
                             ))}
                             {sortedProviders.length > 3 ? (
-                              <span className="rounded border border-zinc-800 bg-zinc-950 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
+                              <span className="rounded border border-zinc-800 bg-white px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
                                 +{sortedProviders.length - 3}
                               </span>
                             ) : null}
@@ -932,7 +932,7 @@ export function LeaderboardTable({
                               className="flex items-center gap-1.5"
                               onClick={(e) => e.stopPropagation()}
                             >
-                              <code className="max-w-[165px] truncate rounded bg-zinc-950 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
+                              <code className="max-w-[165px] truncate rounded bg-white px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
                                 {primaryProvider.provider_model_id}
                               </code>
                               <CopyButton text={primaryProvider.provider_model_id} />
@@ -958,7 +958,7 @@ export function LeaderboardTable({
                               className={`rounded-md border p-1 transition-colors ${
                                 pinnedIds?.has(model.canonical_id)
                                   ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-300'
-                                  : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700 hover:text-zinc-100'
+                                  : 'border-zinc-800 bg-white text-zinc-400 hover:border-zinc-700 hover:text-zinc-100'
                               }`}
                             >
                               <Bookmark className="h-3 w-3" />
@@ -968,7 +968,7 @@ export function LeaderboardTable({
                             type="button"
                             onClick={() => onSelectModel(model)}
                             aria-label={`Inspect ${model.display_name}`}
-                            className="inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1 font-mono text-[11px] text-zinc-300 transition-colors hover:border-emerald-500/50 hover:text-emerald-300"
+                            className="inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-white px-2 py-1 font-mono text-[11px] text-zinc-300 transition-colors hover:border-emerald-500/50 hover:text-emerald-300"
                           >
                             <PanelRightOpen className="h-3 w-3" />
                             <span>Use</span>
@@ -986,7 +986,7 @@ export function LeaderboardTable({
 
       {/* Stealth & Unranked Discovery Footer */}
       {scope === 'ranked' && effectiveUnrankedCount > 0 && onChangeScope ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800/80 bg-zinc-900/35 px-4 py-2.5 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800/80 bg-white/35 px-4 py-2.5 text-xs">
           <div className="flex items-center gap-2 text-zinc-300">
             <Compass className="h-4 w-4 shrink-0 text-amber-400" />
             <span>

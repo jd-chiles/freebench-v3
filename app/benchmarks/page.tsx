@@ -56,7 +56,7 @@ export default async function BenchmarksPage() {
           },
         }} />
       ) : null}
-      <header className="space-y-2">
+      <header className="atlas-hero space-y-2 rounded-xl border border-zinc-800 p-5 sm:p-6">
         <h1 className="text-2xl font-bold tracking-tight text-zinc-50 sm:text-3xl">Free AI Model and Agent Benchmarks</h1>
         <p className="max-w-3xl text-sm leading-relaxed text-zinc-300">
           Start with the benchmark that matches your task. The workload rankings combine evidence
@@ -67,7 +67,7 @@ export default async function BenchmarksPage() {
 
       <ul className="grid gap-3 md:grid-cols-3">
         {benchmarks.map((benchmark) => (
-          <li key={benchmark.title} className="space-y-2 rounded-xl border border-zinc-800 bg-zinc-900/50 p-4">
+          <li key={benchmark.title} className="space-y-2 rounded-xl border border-zinc-800 bg-white/50 p-4">
             <h2 className="font-semibold text-zinc-50">
               <Link className="text-emerald-300 hover:underline" href={benchmark.href}>{benchmark.title} ranking</Link>
             </h2>
@@ -96,7 +96,7 @@ export default async function BenchmarksPage() {
             <div className="overflow-x-auto rounded-xl border border-zinc-800">
               <table className="w-full text-left text-sm text-zinc-300">
                 <caption className="sr-only">FreeBench benchmark scores by model endpoint</caption>
-                <thead className="bg-zinc-900 text-zinc-100">
+                <thead className="bg-white text-zinc-100">
                   <tr>
                     <th scope="col" className="p-3">Provider and model ID</th>
                     <th scope="col" className="p-3">Overall</th>
@@ -143,7 +143,7 @@ export default async function BenchmarksPage() {
       <section aria-labelledby="benchmark-reproduce" className="space-y-2 text-sm leading-relaxed text-zinc-300">
         <h2 id="benchmark-reproduce" className="text-lg font-semibold text-zinc-50">Reproduce the grading checks</h2>
         <p>Check out the suite version used by the cohort and replace <code>YYYY-MM</code> with its reported seed.</p>
-        <pre className="overflow-x-auto rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-100"><code>npm run eval -- --dry-run --seed=YYYY-MM</code></pre>
+        <pre className="overflow-x-auto rounded-lg border border-zinc-800 bg-white px-3 py-2 text-xs text-zinc-100"><code>npm run eval -- --dry-run --seed=YYYY-MM</code></pre>
         <p>
           This exercises the local checks with reference answers. Repeating an endpoint measurement
           also requires the provider&apos;s API access and the same endpoint ID. Tool-call grades use the

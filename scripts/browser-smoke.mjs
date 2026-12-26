@@ -17,7 +17,7 @@ export async function checkSite(origin) {
           const response = await page.goto(origin + path);
           assert.equal(response.status(), 200);
           if (path === '/') {
-            const search = page.getByLabel('Search models', { exact: true });
+            const search = page.getByRole('searchbox', { name: 'Search models', exact: true });
             await search.fill('no-such-fixture');
             await page.getByRole('button', { name: 'Clear search', exact: true }).click();
             assert.equal(await search.inputValue(), '');

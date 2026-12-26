@@ -90,7 +90,7 @@ export function PulseClient({ items, watchlist, xListUrl }: PulseClientProps) {
     <div className="grid gap-6 lg:grid-cols-3">
       {/* Main live feed */}
       <div className="space-y-4 lg:col-span-2">
-        <div className="space-y-2.5 rounded-xl border border-zinc-800 bg-zinc-900/40 p-3">
+        <div className="space-y-2.5 rounded-xl border border-zinc-800 bg-white/40 p-3">
           <div className="flex flex-wrap items-center gap-1.5">
             {SOURCE_FILTERS.map((tab) => (
               <button
@@ -100,7 +100,7 @@ export function PulseClient({ items, watchlist, xListUrl }: PulseClientProps) {
                 className={`rounded-md border px-3 py-1.5 text-xs font-medium transition-colors ${
                   filter === tab.id
                     ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
-                    : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-100'
+                    : 'border-zinc-800 bg-white text-zinc-400 hover:text-zinc-100'
                 }`}
               >
                 {tab.label}
@@ -114,7 +114,7 @@ export function PulseClient({ items, watchlist, xListUrl }: PulseClientProps) {
               className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors ${
                 myStackOnly
                   ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-300'
-                  : 'border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-zinc-700'
+                  : 'border-zinc-800 bg-white text-zinc-300 hover:border-zinc-700'
               }`}
             >
               <Bookmark className="h-3.5 w-3.5" />
@@ -130,13 +130,13 @@ export function PulseClient({ items, watchlist, xListUrl }: PulseClientProps) {
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search drops, OpenCode, Hermes, DeepSeek, provider news..."
               aria-label="Search Pulse items"
-              className="w-full rounded-md border border-zinc-800 bg-zinc-950 py-1.5 pl-9 pr-3 text-xs text-zinc-100 placeholder-zinc-400 focus:border-emerald-500 focus:outline-none"
+              className="w-full rounded-md border border-zinc-800 bg-white py-1.5 pl-9 pr-3 text-xs text-zinc-100 placeholder-zinc-400 focus:border-emerald-500 focus:outline-none"
             />
           </div>
         </div>
 
         {filtered.length === 0 ? (
-          <div className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-8 text-center text-xs text-zinc-400">
+          <div className="rounded-xl border border-zinc-800 bg-white/40 p-8 text-center text-xs text-zinc-400">
             {myStackOnly && stackKeywords.length === 0
               ? 'Pin models or select your saved free keys on the leaderboard to filter Pulse signals for your stack.'
               : 'No Pulse signals match your current search/filter.'}
@@ -146,7 +146,7 @@ export function PulseClient({ items, watchlist, xListUrl }: PulseClientProps) {
             {filtered.map((item) => (
               <article
                 key={item.url}
-                className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-4 transition-colors hover:border-zinc-700"
+                className="rounded-xl border border-zinc-800 bg-white/40 p-4 transition-colors hover:border-zinc-700"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
@@ -190,7 +190,7 @@ export function PulseClient({ items, watchlist, xListUrl }: PulseClientProps) {
                     {item.category_tags.map((tag) => (
                       <span
                         key={tag}
-                        className="rounded bg-zinc-950 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400"
+                        className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] text-zinc-400"
                       >
                         #{tag}
                       </span>
@@ -205,7 +205,7 @@ export function PulseClient({ items, watchlist, xListUrl }: PulseClientProps) {
 
       {/* Curated X Watchlist Sidebar */}
       <aside className="space-y-3">
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-4">
+        <div className="rounded-xl border border-zinc-800 bg-white/50 p-4">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-zinc-200">
               <Radio className="h-3.5 w-3.5 text-emerald-400" />
@@ -234,7 +234,7 @@ export function PulseClient({ items, watchlist, xListUrl }: PulseClientProps) {
                 href={account.profile_url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="block rounded-lg border border-zinc-800/80 bg-zinc-950/70 p-3 transition-colors hover:border-emerald-500/40"
+                className="block rounded-lg border border-zinc-800/80 bg-white/70 p-3 transition-colors hover:border-emerald-500/40"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-zinc-100">{account.name}</span>
@@ -245,7 +245,7 @@ export function PulseClient({ items, watchlist, xListUrl }: PulseClientProps) {
                   {account.tags.map((tag) => (
                     <span
                       key={tag}
-                      className="rounded bg-zinc-900 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400"
+                      className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] text-zinc-400"
                     >
                       {tag}
                     </span>

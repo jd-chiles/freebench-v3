@@ -60,7 +60,7 @@ export default async function AvailabilityResearchPage() {
               <div className="overflow-x-auto rounded-xl border border-zinc-800">
                 <table className="w-full text-left text-sm text-zinc-300">
                   <caption className="sr-only">Recorded probe results by provider</caption>
-                  <thead className="bg-zinc-900 text-zinc-100">
+                  <thead className="bg-white text-zinc-100">
                     <tr>
                       <th scope="col" className="p-3">Provider</th>
                       <th scope="col" className="p-3">Endpoints</th>

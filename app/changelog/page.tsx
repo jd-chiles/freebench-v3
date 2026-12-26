@@ -55,7 +55,7 @@ export default async function ChangelogPage() {
 
         <Link
           href="/feed.xml"
-          className="inline-flex items-center gap-1.5 rounded-md border border-zinc-800 bg-zinc-900 px-3 py-1.5 font-mono text-xs text-zinc-200 hover:border-emerald-500/40"
+          className="inline-flex items-center gap-1.5 rounded-md border border-zinc-800 bg-white px-3 py-1.5 font-mono text-xs text-zinc-200 hover:border-emerald-500/40"
         >
           <Rss className="h-3.5 w-3.5 text-amber-400" />
           <span>Subscribe via RSS</span>

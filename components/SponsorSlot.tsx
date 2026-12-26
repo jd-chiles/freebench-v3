@@ -18,7 +18,7 @@ export function SponsorSlot() {
     return (
       <aside
         aria-label="Sponsored partner"
-        className="flex flex-col justify-between gap-3 rounded-lg border border-zinc-800 bg-zinc-900/50 px-4 py-3 sm:flex-row sm:items-center"
+        className="flex flex-col justify-between gap-3 rounded-lg border border-zinc-800 bg-white/50 px-4 py-3 sm:flex-row sm:items-center"
       >
         <div className="flex items-start gap-3">
           <span className="mt-0.5 shrink-0 rounded border border-zinc-700 bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-zinc-400">

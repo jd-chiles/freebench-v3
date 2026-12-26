@@ -45,7 +45,7 @@ export function NewsletterSignup() {
   }
 
   return (
-    <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-4">
+    <div className="rounded-lg border border-zinc-800 bg-white/60 p-4">
       <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-zinc-200">
         <Mail className="h-3.5 w-3.5 text-emerald-400" />
         <span>Free LLM Radar</span>
@@ -61,7 +61,7 @@ export function NewsletterSignup() {
           onChange={(e) => setEmail(e.target.value)}
           placeholder="dev@company.com"
           aria-label="Email address"
-          className="min-w-0 w-full rounded-md border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-100 placeholder-zinc-500 focus:border-emerald-500 focus:outline-none"
+          className="min-w-0 w-full rounded-md border border-zinc-700 bg-white px-3 py-1.5 text-xs text-zinc-100 placeholder-zinc-500 focus:border-emerald-500 focus:outline-none"
         />
         <button
           type="submit"

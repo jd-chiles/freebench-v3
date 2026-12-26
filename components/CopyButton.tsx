@@ -32,7 +32,7 @@ export function CopyButton({ text, label, journeyFormat, className = '' }: CopyB
       type="button"
       onClick={handleCopy}
       title={`Copy ${label ?? text}`}
-      className={`inline-flex items-center gap-1 rounded border border-zinc-700 bg-zinc-950 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300 transition-colors hover:border-zinc-500 hover:text-zinc-100 ${className}`}
+      className={`inline-flex items-center gap-1 rounded border border-zinc-700 bg-white px-1.5 py-0.5 font-mono text-[10px] text-zinc-300 transition-colors hover:border-zinc-500 hover:text-zinc-100 ${className}`}
     >
       {state === 'copied' ? (
         <>

@@ -57,7 +57,7 @@ export default function BenchmarkEvidencePage() {
           ['Matched to FreeBench ID', String(matchedCount)],
           ['Unmatched source IDs', String(unmatchedCount)],
         ].map(([label, value]) => (
-          <div key={label} className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-4">
+          <div key={label} className="rounded-xl border border-zinc-800 bg-white/50 p-4">
             <dt className="text-xs text-zinc-400">{label}</dt>
             <dd className="mt-1 text-xl font-semibold text-zinc-50">{value}</dd>
           </div>
@@ -81,7 +81,7 @@ export default function BenchmarkEvidencePage() {
         <div className="overflow-x-auto rounded-xl border border-zinc-800">
           <table className="w-full min-w-[980px] text-left text-sm text-zinc-300">
             <caption className="sr-only">LiveBench 2.0 results by source model ID and category</caption>
-            <thead className="bg-zinc-900 text-zinc-100">
+            <thead className="bg-white text-zinc-100">
               <tr>
                 <th scope="col" className="p-3">Source model ID</th>
                 <th scope="col" className="p-3">FreeBench match</th>

@@ -40,19 +40,19 @@ export default async function ModelOgImage({
           display: 'flex',
           flexDirection: 'column',
           justifyContent: 'space-between',
-          backgroundColor: '#09090b',
-          color: '#f4f4f5',
+          backgroundColor: '#f5f8f7',
+          color: '#103c40',
           padding: '56px',
           fontFamily: 'sans-serif',
         }}
       >
-        <div style={{ fontSize: '24px', color: '#34d399', fontWeight: 700 }}>
+        <div style={{ fontSize: '24px', color: '#08746e', fontWeight: 700 }}>
           {`FreeBench ${APP_VERSION_TAG} · Live Free LLM Report`}
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           <div style={{ fontSize: '56px', fontWeight: 800, lineHeight: 1.1 }}>{title}</div>
-          <div style={{ fontSize: '24px', color: '#a1a1aa' }}>{`Free on: ${providerList}`}</div>
+          <div style={{ fontSize: '24px', color: '#5b7072' }}>{`Free on: ${providerList}`}</div>
         </div>
 
         <div style={{ display: 'flex', gap: '20px' }}>
@@ -61,14 +61,14 @@ export default async function ModelOgImage({
               flex: 1,
               padding: '22px',
               borderRadius: '12px',
-              backgroundColor: '#18181b',
-              border: '1px solid #27272a',
+              backgroundColor: '#ffffff',
+              border: '1px solid #d9e4e1',
               display: 'flex',
               flexDirection: 'column',
             }}
           >
-            <span style={{ fontSize: '16px', color: '#a1a1aa' }}>Composite Score</span>
-            <span style={{ fontSize: '36px', fontWeight: 700, color: '#34d399' }}>
+            <span style={{ fontSize: '16px', color: '#5b7072' }}>Composite Score</span>
+            <span style={{ fontSize: '36px', fontWeight: 700, color: '#08746e' }}>
               {composite}
             </span>
           </div>
@@ -77,27 +77,27 @@ export default async function ModelOgImage({
               flex: 1,
               padding: '22px',
               borderRadius: '12px',
-              backgroundColor: '#18181b',
-              border: '1px solid #27272a',
+              backgroundColor: '#ffffff',
+              border: '1px solid #d9e4e1',
               display: 'flex',
               flexDirection: 'column',
             }}
           >
-            <span style={{ fontSize: '16px', color: '#a1a1aa' }}>Agentic Coding</span>
-            <span style={{ fontSize: '36px', fontWeight: 700, color: '#22d3ee' }}>{agentic}</span>
+            <span style={{ fontSize: '16px', color: '#5b7072' }}>Agentic Coding</span>
+            <span style={{ fontSize: '36px', fontWeight: 700, color: '#0e7490' }}>{agentic}</span>
           </div>
           <div
             style={{
               flex: 1,
               padding: '22px',
               borderRadius: '12px',
-              backgroundColor: '#18181b',
-              border: '1px solid #27272a',
+              backgroundColor: '#ffffff',
+              border: '1px solid #d9e4e1',
               display: 'flex',
               flexDirection: 'column',
             }}
           >
-            <span style={{ fontSize: '16px', color: '#a1a1aa' }}>Context Window</span>
+            <span style={{ fontSize: '16px', color: '#5b7072' }}>Context Window</span>
             <span style={{ fontSize: '36px', fontWeight: 700 }}>{context}</span>
           </div>
         </div>

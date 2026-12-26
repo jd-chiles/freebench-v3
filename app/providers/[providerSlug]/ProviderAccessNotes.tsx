@@ -23,14 +23,14 @@ function ChatRequest({ url, keyName, model }: {
   return (
     <>
       <p>Set <code>{keyName}</code> in your shell, then send a test request.</p>
-      <pre className="overflow-x-auto rounded-md border border-zinc-800 bg-zinc-950 p-3 text-xs leading-5"><code>{command}</code></pre>
+      <pre className="overflow-x-auto rounded-md border border-zinc-800 bg-white p-3 text-xs leading-5"><code>{command}</code></pre>
     </>
   );
 }
 
 export function OpenRouterNotes() {
   return (
-    <section aria-labelledby="access-and-limits" className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/40 p-5 text-sm leading-6 text-zinc-300">
+    <section aria-labelledby="access-and-limits" className="space-y-3 rounded-xl border border-zinc-800 bg-white/40 p-5 text-sm leading-6 text-zinc-300">
       <h2 id="access-and-limits" className="text-base font-semibold text-zinc-100">OpenRouter free model access and rate limits</h2>
       <p>
         Use an OpenRouter API key with the exact model ID ending in <code>:free</code> for free inference without a credit
@@ -66,7 +66,7 @@ export function OpenRouterNotes() {
 
 export function GroqNotes() {
   return (
-    <section aria-labelledby="access-and-limits" className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/40 p-5 text-sm leading-6 text-zinc-300">
+    <section aria-labelledby="access-and-limits" className="space-y-3 rounded-xl border border-zinc-800 bg-white/40 p-5 text-sm leading-6 text-zinc-300">
       <h2 id="access-and-limits" className="text-base font-semibold text-zinc-100">Groq Free Plan requests and token limits</h2>
       <p>
         Use a Groq API key with the OpenAI-compatible base URL <code className="break-all">https://api.groq.com/openai/v1</code>.
@@ -97,7 +97,7 @@ export function GroqNotes() {
 
 export function KiloNotes() {
   return (
-    <section aria-labelledby="access-and-limits" className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/40 p-5 text-sm leading-6 text-zinc-300">
+    <section aria-labelledby="access-and-limits" className="space-y-3 rounded-xl border border-zinc-800 bg-white/40 p-5 text-sm leading-6 text-zinc-300">
       <h2 id="access-and-limits" className="text-base font-semibold text-zinc-100">Kilo Gateway free access and rate limits</h2>
       <p>
         Eligible <code>:free</code> model IDs support anonymous requests at the OpenAI-compatible base URL{' '}
@@ -120,7 +120,7 @@ export function KiloNotes() {
 
 export function OpenCodeNotes() {
   return (
-    <section aria-labelledby="access-and-limits" className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/40 p-5 text-sm leading-6 text-zinc-300">
+    <section aria-labelledby="access-and-limits" className="space-y-3 rounded-xl border border-zinc-800 bg-white/40 p-5 text-sm leading-6 text-zinc-300">
       <h2 id="access-and-limits" className="text-base font-semibold text-zinc-100">OpenCode Console free chat models</h2>
       <p>
         OpenCode Console, formerly Zen, requires the OpenCode client for its free chat models. Use the{' '}

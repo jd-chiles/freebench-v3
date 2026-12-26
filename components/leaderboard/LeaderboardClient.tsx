@@ -107,7 +107,10 @@ export function LeaderboardClient({
       filters: defaults.filters,
       sortKey: defaults.sortKey,
     });
-    const nextUrl = query ? `${window.location.pathname}?${query}` : window.location.pathname;
+    const hash = window.location.hash;
+    const nextUrl = query
+      ? `${window.location.pathname}?${query}${hash}`
+      : `${window.location.pathname}${hash}`;
     window.history.replaceState(null, '', nextUrl);
   }, [filters, sortKey, sortAsc, syncUrl, defaults]);
 
@@ -318,7 +321,7 @@ export function LeaderboardClient({
       ) : null}
 
       {pinnedAlerts.length > 0 ? (
-        <div className="space-y-2 rounded-xl border border-zinc-800 bg-zinc-900/50 px-4 py-3">
+        <div className="space-y-2 rounded-xl border border-zinc-800 bg-white/50 px-4 py-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 font-mono text-xs font-semibold text-zinc-200">
               <Bookmark className="h-3.5 w-3.5 text-cyan-400" />
@@ -345,7 +348,7 @@ export function LeaderboardClient({
                     ? 'border-rose-500/45 bg-rose-500/10 text-rose-200'
                     : alert.status === 'overtaken'
                       ? 'border-amber-500/45 bg-amber-500/10 text-amber-200'
-                      : 'border-zinc-800 bg-zinc-950/80 text-zinc-200'
+                      : 'border-zinc-800 bg-white/80 text-zinc-200'
                 }`}
               >
                 {alert.status !== 'healthy' ? (
@@ -420,7 +423,7 @@ export function LeaderboardClient({
 
       {/* Sticky Compare Tray */}
       {compareIds.length > 0 ? (
-        <div className="fixed bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 rounded-full border border-emerald-500/40 bg-zinc-900/95 px-4 py-2 shadow-2xl backdrop-blur-md">
+        <div className="fixed bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 rounded-full border border-emerald-500/40 bg-white/95 px-4 py-2 shadow-2xl backdrop-blur-md">
           <span className="font-mono text-xs text-zinc-200">{compareIds.length}/4 selected</span>
           <Link
             href={`/compare?models=${encodeURIComponent(compareIds.join(','))}`}

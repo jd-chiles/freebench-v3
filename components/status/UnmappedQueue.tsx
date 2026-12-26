@@ -58,7 +58,7 @@ export function UnmappedQueue({ entities }: UnmappedQueueProps) {
               className={`rounded-md border px-2.5 py-1 font-mono text-xs ${
                 originFilter === tab
                   ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
-                  : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200'
+                  : 'border-zinc-800 bg-white text-zinc-400 hover:text-zinc-200'
               }`}
             >
               {tab}
@@ -68,14 +68,14 @@ export function UnmappedQueue({ entities }: UnmappedQueueProps) {
       </div>
 
       {filtered.length === 0 ? (
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-6 text-xs text-zinc-400">
+        <div className="rounded-xl border border-zinc-800 bg-white/40 p-6 text-xs text-zinc-400">
           All discovered provider and benchmark model IDs matched `config/aliases.json`.
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-900/40">
+        <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-white/40">
           <table className="w-full min-w-[700px] border-collapse text-left">
             <thead>
-              <tr className="border-b border-zinc-800 bg-zinc-950/70 font-mono text-[11px] uppercase tracking-wider text-zinc-400">
+              <tr className="border-b border-zinc-800 bg-white/70 font-mono text-[11px] uppercase tracking-wider text-zinc-400">
                 <th className="px-4 py-3">Origin</th>
                 <th className="px-4 py-3">Source</th>
                 <th className="px-4 py-3">Raw ID</th>
@@ -107,7 +107,7 @@ export function UnmappedQueue({ entities }: UnmappedQueueProps) {
                       <button
                         type="button"
                         onClick={() => copyAliasSnippet(entity)}
-                        className="inline-flex items-center gap-1 rounded border border-zinc-700 bg-zinc-950 px-2.5 py-1 font-mono text-[11px] text-zinc-200 hover:border-emerald-500/50"
+                        className="inline-flex items-center gap-1 rounded border border-zinc-700 bg-white px-2.5 py-1 font-mono text-[11px] text-zinc-200 hover:border-emerald-500/50"
                       >
                         {isCopied ? (
                           <>

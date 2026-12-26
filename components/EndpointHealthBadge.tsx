@@ -27,7 +27,7 @@ export function EndpointHealthBadge({ offering }: EndpointHealthBadgeProps) {
         </span>
       ) : (
         <span
-          className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-950 px-1.5 py-0.5 text-zinc-400"
+          className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-white px-1.5 py-0.5 text-zinc-400"
           title="Awaiting rotating canary probe telemetry"
         >
           <Activity className="h-2.5 w-2.5 text-zinc-500" />
@@ -36,13 +36,13 @@ export function EndpointHealthBadge({ offering }: EndpointHealthBadgeProps) {
       )}
 
       {typeof offering.ttft_ms === 'number' ? (
-        <span className="rounded border border-zinc-800 bg-zinc-950 px-1.5 py-0.5 text-zinc-300">
+        <span className="rounded border border-zinc-800 bg-white px-1.5 py-0.5 text-zinc-300">
           {offering.ttft_ms}ms TTFT
         </span>
       ) : null}
 
       {typeof offering.tokens_per_sec === 'number' ? (
-        <span className="rounded border border-zinc-800 bg-zinc-950 px-1.5 py-0.5 text-zinc-300">
+        <span className="rounded border border-zinc-800 bg-white px-1.5 py-0.5 text-zinc-300">
           {offering.tokens_per_sec.toFixed(0)} tok/s
         </span>
       ) : null}

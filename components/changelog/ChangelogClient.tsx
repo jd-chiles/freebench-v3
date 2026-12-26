@@ -86,7 +86,7 @@ export function ChangelogClient({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-900/50 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-white/50 p-3">
         <div className="flex flex-wrap items-center gap-1.5">
           {TABS.map((item) => (
             <button
@@ -96,7 +96,7 @@ export function ChangelogClient({
               className={`rounded-md border px-3 py-1.5 text-xs font-medium transition-colors ${
                 tab === item.id
                   ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
-                  : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-100'
+                  : 'border-zinc-800 bg-white text-zinc-400 hover:text-zinc-100'
               }`}
             >
               {item.label}
@@ -110,7 +110,7 @@ export function ChangelogClient({
             className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors ${
               pinnedOnly
                 ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-300'
-                : 'border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-zinc-700'
+                : 'border-zinc-800 bg-white text-zinc-300 hover:border-zinc-700'
             }`}
           >
             <Bookmark className="h-3.5 w-3.5" />
@@ -120,7 +120,7 @@ export function ChangelogClient({
 
         <Link
           href={rssHref}
-          className="inline-flex items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-1.5 font-mono text-xs text-zinc-200 hover:border-amber-500/50"
+          className="inline-flex items-center gap-1.5 rounded-md border border-zinc-700 bg-white px-3 py-1.5 font-mono text-xs text-zinc-200 hover:border-amber-500/50"
         >
           <Rss className="h-3.5 w-3.5 text-amber-400" />
           <span>{pinnedOnly || tab === 'drops_quota' ? 'Filtered RSS' : 'RSS Feed'}</span>
@@ -128,7 +128,7 @@ export function ChangelogClient({
       </div>
 
       {filteredEvents.length === 0 ? (
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-8 text-center text-xs text-zinc-400">
+        <div className="rounded-xl border border-zinc-800 bg-white/40 p-8 text-center text-xs text-zinc-400">
           {pinnedOnly && pinnedStack.length === 0
             ? 'No models pinned in your stack yet. Pin models from the leaderboard to track their drops and quota changes here.'
             : 'No changelog events match your current filter.'}
@@ -166,7 +166,7 @@ export function ChangelogClient({
               <article
                 key={evt.id}
                 id={`event-${evt.id}`}
-                className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-4"
+                className="rounded-xl border border-zinc-800 bg-white/40 p-4"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">

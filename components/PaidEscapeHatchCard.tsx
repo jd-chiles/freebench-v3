@@ -21,7 +21,7 @@ export function PaidEscapeHatchCard({
   if (options.length === 0) return null;
 
   return (
-    <div className="space-y-2.5 rounded-xl border border-zinc-800 bg-zinc-900/40 p-4">
+    <div className="space-y-2.5 rounded-xl border border-zinc-800 bg-white/40 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs font-semibold text-zinc-200">
           <Wallet className="h-4 w-4 text-amber-400" />
@@ -41,7 +41,7 @@ export function PaidEscapeHatchCard({
               href={opt.url}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-center justify-between gap-3 rounded-lg border border-zinc-800/80 bg-zinc-950/70 p-3 transition-colors hover:border-amber-500/40"
+              className="flex items-center justify-between gap-3 rounded-lg border border-zinc-800/80 bg-white/70 p-3 transition-colors hover:border-amber-500/40"
             >
               <div className="space-y-0.5">
                 <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-100">

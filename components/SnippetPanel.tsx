@@ -92,7 +92,7 @@ export function SnippetPanel({ providers, canonicalId }: SnippetPanelProps) {
 
   if (!activeProvider) {
     return (
-      <div className="rounded-lg border border-zinc-800 bg-zinc-900/50 p-4 text-xs text-zinc-400">
+      <div className="rounded-lg border border-zinc-800 bg-white/50 p-4 text-xs text-zinc-400">
         No active free providers available for this filter.
       </div>
     );
@@ -228,7 +228,7 @@ export function SnippetPanel({ providers, canonicalId }: SnippetPanelProps) {
   }
 
   return (
-    <div className="min-w-0 space-y-3 rounded-lg border border-zinc-800 bg-zinc-900/60 p-4">
+    <div className="min-w-0 space-y-3 rounded-lg border border-zinc-800 bg-white/60 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs font-semibold text-zinc-200">
           <Terminal className="h-4 w-4 text-emerald-400" />
@@ -242,7 +242,7 @@ export function SnippetPanel({ providers, canonicalId }: SnippetPanelProps) {
             className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 font-mono text-[11px] transition-colors ${
               report429State === 'reported'
                 ? 'border-amber-500/50 bg-amber-500/15 text-amber-300'
-                : 'border-zinc-700 bg-zinc-950 text-zinc-300 hover:border-amber-500/50 hover:text-amber-300'
+                : 'border-zinc-700 bg-white text-zinc-300 hover:border-amber-500/50 hover:text-amber-300'
             }`}
             title="Report live HTTP 429 rate-limit pressure on this endpoint"
           >
@@ -262,7 +262,7 @@ export function SnippetPanel({ providers, canonicalId }: SnippetPanelProps) {
             type="button"
             onClick={() => setPingOpen((prev) => !prev)}
             aria-expanded={pingOpen}
-            className="inline-flex items-center gap-1 rounded-md border border-zinc-700 bg-zinc-950 px-2 py-1 font-mono text-[11px] text-zinc-300 hover:border-cyan-500/50 hover:text-cyan-300"
+            className="inline-flex items-center gap-1 rounded-md border border-zinc-700 bg-white px-2 py-1 font-mono text-[11px] text-zinc-300 hover:border-cyan-500/50 hover:text-cyan-300"
           >
             <Activity className="h-3 w-3" />
             <span>Live Ping (BYOK)</span>
@@ -306,8 +306,8 @@ export function SnippetPanel({ providers, canonicalId }: SnippetPanelProps) {
                 isSelected
                   ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
                   : isTrial
-                    ? 'border-dashed border-amber-500/40 bg-zinc-950 text-amber-200/80 hover:border-amber-400'
-                    : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
+                    ? 'border-dashed border-amber-500/40 bg-white text-amber-200/80 hover:border-amber-400'
+                    : 'border-zinc-800 bg-white text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
               }`}
             >
               <span>{cfg.display_name.replace(' (Free)', '')}</span>
@@ -323,7 +323,7 @@ export function SnippetPanel({ providers, canonicalId }: SnippetPanelProps) {
       </div>
 
       {/* Active offering metadata strip + health telemetry */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-zinc-800/80 bg-zinc-950/70 px-3 py-1.5 font-mono text-[11px] text-zinc-400">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-zinc-800/80 bg-white/70 px-3 py-1.5 font-mono text-[11px] text-zinc-400">
         <span className="truncate text-zinc-200">{activeProvider.provider_model_id}</span>
         <div className="flex flex-wrap items-center gap-2">
           <span>
@@ -345,7 +345,7 @@ export function SnippetPanel({ providers, canonicalId }: SnippetPanelProps) {
 
       {/* Collapsible Live BYOK Ping Tester */}
       {pingOpen ? (
-        <div className="space-y-2 rounded-md border border-cyan-500/30 bg-zinc-950/80 p-3">
+        <div className="space-y-2 rounded-md border border-cyan-500/30 bg-white/80 p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-[11px] text-zinc-300">
               Runs directly from your browser to {activeConfig.display_name}. Your key is never
@@ -360,7 +360,7 @@ export function SnippetPanel({ providers, canonicalId }: SnippetPanelProps) {
                 onChange={(e) => setByokKey(e.target.value)}
                 placeholder={`Paste ${activeConfig.env_var}...`}
                 aria-label="API key for browser ping"
-                className="min-w-[200px] flex-1 rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 font-mono text-xs text-zinc-100 placeholder-zinc-500"
+                className="min-w-[200px] flex-1 rounded border border-zinc-800 bg-white px-2.5 py-1 font-mono text-xs text-zinc-100 placeholder-zinc-500"
               />
             ) : (
               <span className="font-mono text-xs text-emerald-300">
@@ -430,7 +430,7 @@ export function SnippetPanel({ providers, canonicalId }: SnippetPanelProps) {
         <button
           type="button"
           onClick={handleCopy}
-          className="inline-flex items-center gap-1 rounded border border-zinc-700 bg-zinc-950 px-2 py-1 font-mono text-[11px] text-zinc-300 transition-colors hover:border-zinc-600 hover:text-white"
+          className="inline-flex items-center gap-1 rounded border border-zinc-700 bg-white px-2 py-1 font-mono text-[11px] text-zinc-300 transition-colors hover:border-zinc-600 hover:text-zinc-50"
         >
           {copyState === 'copied' ? (
             <>
@@ -448,7 +448,7 @@ export function SnippetPanel({ providers, canonicalId }: SnippetPanelProps) {
         </button>
       </div>
 
-      <pre className="overflow-x-auto rounded-md border border-zinc-800 bg-zinc-950 p-3 font-mono text-xs leading-relaxed text-zinc-200">
+      <pre className="overflow-x-auto rounded-md border border-zinc-800 bg-white p-3 font-mono text-xs leading-relaxed text-zinc-200">
         <code>{activeTab?.code ?? ''}</code>
       </pre>
     </div>

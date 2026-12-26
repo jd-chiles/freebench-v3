@@ -73,7 +73,7 @@ export default async function StatusPage() {
                 className={`rounded-xl border p-4 transition-colors ${
                   isKeyExpired
                     ? 'border-rose-500/40 bg-rose-950/20 hover:border-rose-400/60'
-                    : 'border-zinc-800 bg-zinc-900/40 hover:border-zinc-700'
+                    : 'border-zinc-800 bg-white/40 hover:border-zinc-700'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
@@ -128,10 +128,10 @@ export default async function StatusPage() {
             Rolling 7d canary probe telemetry across direct API endpoints
           </span>
         </div>
-        <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-900/40">
+        <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-white/40">
           <table className="w-full min-w-[680px] border-collapse text-left">
             <thead>
-              <tr className="border-b border-zinc-800 bg-zinc-950/70 font-mono text-[11px] uppercase tracking-wider text-zinc-400">
+              <tr className="border-b border-zinc-800 bg-white/70 font-mono text-[11px] uppercase tracking-wider text-zinc-400">
                 <th className="px-4 py-3">Provider</th>
                 <th className="px-4 py-3">7d Uptime</th>
                 <th className="px-4 py-3">Median TTFT</th>
@@ -144,7 +144,7 @@ export default async function StatusPage() {
               {healthSummaries.map((row) => {
                 const uptimeClass =
                   row.avgUptime7d === null
-                    ? 'border-zinc-800 bg-zinc-950 text-zinc-400'
+                    ? 'border-zinc-800 bg-white text-zinc-400'
                     : row.avgUptime7d >= 95
                       ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300'
                       : row.avgUptime7d >= 80
@@ -195,10 +195,10 @@ export default async function StatusPage() {
       {/* Recent Sync Runs */}
       <section className="space-y-3">
         <h2 className="text-base font-semibold text-zinc-100">Recent Sync Runs</h2>
-        <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-900/40">
+        <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-white/40">
           <table className="w-full min-w-[700px] border-collapse text-left">
             <thead>
-              <tr className="border-b border-zinc-800 bg-zinc-950/70 font-mono text-[11px] uppercase tracking-wider text-zinc-400">
+              <tr className="border-b border-zinc-800 bg-white/70 font-mono text-[11px] uppercase tracking-wider text-zinc-400">
                 <th className="px-4 py-3">Status</th>
                 <th className="px-4 py-3">Started</th>
                 <th className="px-4 py-3">Providers OK / Err</th>

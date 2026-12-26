@@ -35,7 +35,7 @@ export function ProviderBadge({ offering, compact = false }: ProviderBadgeProps)
       ? 'border border-rose-500/45 bg-rose-500/10 text-rose-200 hover:border-rose-400'
       : isHarnessOnly
         ? 'border border-violet-500/45 bg-violet-500/10 text-violet-200 hover:border-violet-400'
-        : 'border border-zinc-700/80 bg-zinc-900 text-zinc-200 hover:border-emerald-500/50';
+        : 'border border-zinc-700/80 bg-white text-zinc-200 hover:border-emerald-500/50';
 
   const trigger = (
     <span className="inline-flex items-center gap-1">

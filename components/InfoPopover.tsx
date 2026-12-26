@@ -74,7 +74,7 @@ export function InfoPopover({
           id={popoverId}
           role="tooltip"
           onClick={(e) => e.stopPropagation()}
-          className={`absolute top-full z-50 mt-1.5 w-64 rounded-lg border border-zinc-700 bg-zinc-950 p-3 text-left text-xs text-zinc-200 shadow-2xl ${
+          className={`absolute top-full z-50 mt-1.5 w-64 rounded-lg border border-zinc-700 bg-white p-3 text-left text-xs text-zinc-200 shadow-2xl ${
             align === 'right' ? 'right-0' : 'left-0'
           }`}
         >

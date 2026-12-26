@@ -77,7 +77,7 @@ export default async function ProviderPage({
         <span>Free API providers</span>
       </Link>
 
-      <section className="flex flex-col justify-between gap-4 rounded-xl border border-zinc-800 bg-zinc-900/50 p-6 sm:flex-row sm:items-center">
+      <section className="flex flex-col justify-between gap-4 rounded-xl border border-zinc-800 bg-white/50 p-6 sm:flex-row sm:items-center">
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 data-journey-entity={slug} className="text-2xl font-bold text-zinc-50">{cfg.display_name} Free Models and Rate Limits</h1>
@@ -136,7 +136,7 @@ export default async function ProviderPage({
               href={cfg.upgrade_url}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-950 px-3.5 py-2 text-xs font-medium text-zinc-200 hover:border-zinc-600"
+              className="inline-flex items-center gap-1.5 rounded-md border border-zinc-700 bg-white px-3.5 py-2 text-xs font-medium text-zinc-200 hover:border-zinc-600"
             >
               <span>Need Higher Limits?</span>
               <ExternalLink className="h-3.5 w-3.5" />
