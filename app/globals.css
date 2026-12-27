@@ -41,6 +41,7 @@ body.portfolio-theme .portfolio-page .catalog { display:grid; grid-template-colu
 body.portfolio-theme .catalog-search { display:flex; align-items:center; gap:12px; min-height:50px; border:1px solid #a9c0c8; border-radius:14px; background:#fff; padding:0 16px; box-shadow:0 1px 4px #092f340a; }
 body.portfolio-theme .catalog-search > span { color:#123d44; font-size:24px; }
 body.portfolio-theme .catalog-search input { width:100%; min-width:0; border:0; outline:none; background:transparent; color:#092f34; }
+body.portfolio-theme .catalog-search:focus-within { outline:2px solid #006e6c; outline-offset:2px; }
 body.portfolio-theme .catalog-filters,.catalog-summary { display:flex; align-items:center; gap:12px; flex-wrap:wrap; color:#092f34; font-size:13px; }
 body.portfolio-theme .catalog-filters label,.catalog-summary label { display:flex; align-items:center; gap:7px; }
 body.portfolio-theme .catalog select,.catalog-table { color:#092f34; }
