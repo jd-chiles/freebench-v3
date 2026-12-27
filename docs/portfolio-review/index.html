@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FreeBench portfolio review</title>
+<style>
+  :root { font: 16px/1.5 Inter, system-ui, sans-serif; color: #092f34; background: #f2f8f9; }
+  body { max-width: 1540px; margin: 0 auto; padding: clamp(18px, 3vw, 48px); }
+  h1, h2, p { margin: 0; }
+  h1 { font-size: clamp(30px, 4vw, 52px); line-height: 1.08; letter-spacing: -.045em; }
+  h2 { font-size: 20px; letter-spacing: -.035em; }
+  header { margin-bottom: 28px; }
+  header p { max-width: 76ch; margin-top: 10px; color: #416169; }
+  .eyebrow { font-size: 12px; font-weight: 800; letter-spacing: .12em; color: #006e6c; text-transform: uppercase; }
+  main { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 26px 18px; }
+  article { min-width: 0; }
+  article img { display: block; width: 100%; margin-top: 8px; border: 1px solid #c4d5da; border-radius: 10px; box-shadow: 0 8px 20px #092f3414; }
+  article p { margin-top: 7px; color: #416169; font-size: 13px; }
+  a { color: #006e6c; }
+  .phones { margin-top: 40px; }
+  .phones > p { color: #416169; margin: 4px 0 18px; }
+  .phone-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; }
+  .phone-grid figure { margin: 0; min-width: 0; }
+  .phone-grid img { width: 100%; border: 1px solid #c4d5da; border-radius: 8px; }
+  figcaption { font-size: 12px; font-weight: 700; }
+  footer { border-top: 1px solid #c4d5da; margin-top: 36px; padding-top: 14px; color: #416169; font-size: 13px; }
+  @media (max-width: 850px) { main { grid-template-columns: repeat(2, minmax(0, 1fr)); } .phone-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 560px) { main { grid-template-columns: 1fr; } .phone-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+</style>
+<header>
+  <div class="eyebrow">FreeBench / portfolio sprint</div>
+  <h1>Six-screen review</h1>
+  <p>Actual seed-data captures at 1200 × 1050 CSS pixels, in the supplied rendering order. Open each image for a full-size view. The reference rendering is supplied in the project conversation and is not embedded here.</p>
+</header>
+<main>
+  <article><h2>01 · Models</h2><a href="captures/desktop-models.png"><img src="captures/desktop-models.png" alt="Models catalog desktop capture"></a><p>Search, capability and provider filters, sorting, evidence rows.</p></article>
+  <article><h2>02 · Model Detail</h2><a href="captures/desktop-model-detail.png"><img src="captures/desktop-model-detail.png" alt="Model detail desktop capture"></a><p>Scores, access offers and dated model evidence.</p></article>
+  <article><h2>03 · Providers</h2><a href="captures/desktop-providers.png"><img src="captures/desktop-providers.png" alt="Providers desktop capture"></a><p>Source-linked limits and dated catalog sightings.</p></article>
+  <article><h2>04 · Benchmarks</h2><a href="captures/desktop-benchmarks.png"><img src="captures/desktop-benchmarks.png" alt="Benchmarks desktop capture"></a><p>Task ranking with methodology and cohort disclosure.</p></article>
+  <article><h2>05 · Research</h2><a href="captures/desktop-research.png"><img src="captures/desktop-research.png" alt="Research desktop capture"></a><p>Published catalog-change evidence and report links.</p></article>
+  <article><h2>06 · Guides</h2><a href="captures/desktop-guides.png"><img src="captures/desktop-guides.png" alt="Guides desktop capture"></a><p>Guide filters, setup steps and command copy.</p></article>
+</main>
+<section class="phones">
+  <h2>Phone views</h2>
+  <p>375 × 812 CSS pixels. Each image opens at capture size.</p>
+  <div class="phone-grid">
+    <figure><a href="captures/phone-models.png"><img src="captures/phone-models.png" alt="Models phone capture"></a><figcaption>Models</figcaption></figure>
+    <figure><a href="captures/phone-model-detail.png"><img src="captures/phone-model-detail.png" alt="Model detail phone capture"></a><figcaption>Model Detail</figcaption></figure>
+    <figure><a href="captures/phone-providers.png"><img src="captures/phone-providers.png" alt="Providers phone capture"></a><figcaption>Providers</figcaption></figure>
+    <figure><a href="captures/phone-benchmarks.png"><img src="captures/phone-benchmarks.png" alt="Benchmarks phone capture"></a><figcaption>Benchmarks</figcaption></figure>
+    <figure><a href="captures/phone-research.png"><img src="captures/phone-research.png" alt="Research phone capture"></a><figcaption>Research</figcaption></figure>
+    <figure><a href="captures/phone-guides.png"><img src="captures/phone-guides.png" alt="Guides phone capture"></a><figcaption>Guides</figcaption></figure>
+  </div>
+</section>
+<footer>Seed snapshot · Local Chromium · Motion reduced · Viewport captures. WebKit and final reference overlay review remain open.</footer>
+</html>
